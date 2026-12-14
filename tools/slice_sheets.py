@@ -1,0 +1,215 @@
+"""Cuts the green-screen sheets in source/ into game sprites.
+
+Run:  python tools/slice_sheets.py      (needs Pillow and numpy, only to build)
+
+Each sheet is 4 x 4 frames, read left to right, top to bottom.  Outputs
+sprites/<name>/<stage>/{swim,turn,sick}_<n>.png with the fish facing right,
+sprites/meta.json (frame size and mouth position) and preview/.
+"""
+import json
+import os
+
+import numpy as np
+from PIL import Image
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SHEETS = {"blue": False, "rainbow": False, "redblue": True,      # name: faces left
+          "crowntail": False, "violet": True, "nemo": True, "mustard": True,
+          "scarlet": True, "wild": False}
+MIN_BLOB = 0.02             # loose specks smaller than this share of the fish are dropped
+COLS, ROWS = 4, 4
+SCALE = 0.5                 # sheet pixels -> sprite pixels
+COLOURS = 64                # one shared palette per fish, so colours don't flicker
+FRAME_MS = 100
+STAGES = {"baby": 0.55, "juvenile": 0.75, "adult": 1.0}
+STEADY = 110               # colour changes smaller than this are sheet noise, not motion
+
+
+def neighbours(mask):
+    """True where any pixel within one step is True."""
+    m = np.pad(mask, 1)
+    return (m[:-2, 1:-1] | m[2:, 1:-1] | m[1:-1, :-2] | m[1:-1, 2:] |
+            m[:-2, :-2] | m[2:, 2:] | m[:-2, 2:] | m[2:, :-2])
+
+
+def key_out(cell):
+    """RGB cell -> (rgb, solid mask) with the green screen and its fringe removed."""
+    rgb = cell.astype(np.int16)
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    solid = ~((g - np.maximum(r, b) > 70) & (g > 130))
+    edge = ~solid
+    for _ in range(3):                      # green spill only happens near the screen
+        edge = neighbours(edge)
+    spill = solid & edge & (g > np.maximum(r, b))
+    warm = r > b + 40                       # green on a red edge must go red, not olive
+    g[spill] = np.where(warm, r // 4, np.maximum(r, b))[spill]
+    return rgb.astype(np.uint8), solid
+
+
+def drop_specks(solid):
+    """Remove stray fragments that aren't attached to the fish."""
+    todo = set(zip(*np.nonzero(solid)))
+    total = len(todo)
+    keep = np.zeros_like(solid)
+    while todo:
+        blob = [todo.pop()]
+        for y, x in blob:                                  # grows while we walk it
+            for p in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1),
+                      (y - 1, x - 1), (y + 1, x + 1), (y - 1, x + 1), (y + 1, x - 1)):
+                if p in todo:
+                    todo.remove(p)
+                    blob.append(p)
+        if len(blob) >= total * MIN_BLOB:
+            keep[tuple(zip(*blob))] = True
+    return keep
+
+
+def snout(solid):
+    x = np.nonzero(solid.any(axis=0))[0][-1]
+    return int(x), int(np.median(np.nonzero(solid[:, x - 3:x + 1].any(axis=1))[0]))
+
+
+def align(frames):
+    """Offset of every frame's head, so the body stays still and only the fins move."""
+    rgb0, solid0 = frames[0]
+    ax, ay = snout(solid0)
+    patch = rgb0[ay - 30:ay + 31, ax - 80:ax + 1].astype(np.int32)
+    anchors = []
+    for rgb, solid in frames:
+        sx, sy = snout(solid)
+        best = None
+        for dx in range(-10, 11):
+            for dy in range(-10, 11):
+                x, y = sx + dx, sy + dy
+                got = rgb[y - 30:y + 31, x - 80:x + 1]
+                if got.shape == patch.shape:
+                    err = np.abs(got - patch).sum()
+                    if best is None or err < best[0]:
+                        best = (err, x, y)
+        anchors.append(best[1:])
+    return anchors
+
+
+def cut(name, mirrored, factor=1.0):
+    sheet = np.array(Image.open(os.path.join(ROOT, "source", name + ".webp")).convert("RGB"))
+    ch, cw = sheet.shape[0] // ROWS, sheet.shape[1] // COLS
+    frames = []
+    for row in range(ROWS):
+        for col in range(COLS):
+            cell = sheet[row * ch:(row + 1) * ch, col * cw:(col + 1) * cw]
+            rgb, solid = key_out(cell[:, ::-1] if mirrored else cell)
+            frames.append((rgb, drop_specks(solid)))
+
+    # put every head at the same spot on a roomy canvas
+    anchors = align(frames)
+    pad = 40
+    canvas = []
+    for (rgb, solid), (x, y) in zip(frames, anchors):
+        big = np.zeros((ch + pad * 2, cw + pad * 2, 4), np.uint8)
+        ox, oy = pad + anchors[0][0] - x, pad + anchors[0][1] - y
+        big[oy:oy + ch, ox:ox + cw, :3] = rgb
+        big[oy:oy + ch, ox:ox + cw, 3] = solid * 255
+        canvas.append(big)
+
+    used = np.any([f[..., 3] > 0 for f in canvas], axis=0)
+    ys, xs = np.nonzero(used)
+    box = (xs.min() - 4, ys.min() - 4, xs.max() + 5, ys.max() + 5)
+    size = (round((box[2] - box[0]) * SCALE * factor), round((box[3] - box[1]) * SCALE * factor))
+
+    small = []
+    for big in canvas:
+        a = big[..., 3:] / 255.0
+        pre = np.dstack([big[..., :3] * a, big[..., 3]]).astype(np.uint8)   # no green bleed
+        s = np.array(Image.fromarray(pre, "RGBA").crop(box).resize(size, Image.BOX)).astype(float)
+        solid = s[..., 3] >= 128
+        rgb = np.clip(s[..., :3] * 255 / np.maximum(s[..., 3:], 1), 0, 255).astype(np.uint8)
+        small.append((rgb, solid))
+
+    # Hold a pixel's colour when the next frame only differs slightly, so scales
+    # and ruffles don't sparkle. Two passes so the last frame agrees with the first.
+    for i in range(1, len(small) * 2):
+        (rgb, solid), (prev, was) = small[i % len(small)], small[(i - 1) % len(small)]
+        same = solid & was & (np.abs(rgb.astype(int) - prev.astype(int)).sum(-1) < STEADY)
+        rgb[same] = prev[same]
+
+    every = np.concatenate([rgb[solid] for rgb, solid in small])
+    palette = Image.fromarray(every[None]).quantize(COLOURS, method=Image.MEDIANCUT)
+    out = []
+    for rgb, solid in small:
+        flat = Image.fromarray(rgb).quantize(palette=palette, dither=Image.NONE).convert("RGBA")
+        flat.putalpha(Image.fromarray((solid * 255).astype(np.uint8)))
+        clean = np.array(flat)
+        clean[~solid] = 0
+        clean[(clean[..., :3] == (1, 2, 3)).all(-1) & solid, 2] = 4     # the window key colour
+        out.append(Image.fromarray(clean))
+    return out
+
+
+def squash(img, factor):
+    w, h = img.size
+    thin = img.resize((round(w * factor), h), Image.NEAREST)
+    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    out.paste(thin, ((w - thin.width) // 2, 0))
+    return out
+
+
+def sicken(img):
+    a = np.array(img).astype(np.int32)
+    grey = (a[..., 0] * 30 + a[..., 1] * 59 + a[..., 2] * 11) // 100
+    for i, tint in enumerate((95, 105, 95)):
+        a[..., i] = np.minimum((a[..., i] + grey * 2) // 3 * tint // 100, 255)
+    a[a[..., 3] == 0] = 0
+    return Image.fromarray(a.astype(np.uint8))
+
+
+def preview(fish):
+    out = os.path.join(ROOT, "preview")
+    os.makedirs(out, exist_ok=True)
+    w = max(f[0].width for f in fish.values()) + 20
+    h = max(f[0].height for f in fish.values()) + 20
+    gif = []
+    for n in range(COLS * ROWS):
+        rows = -(-len(fish) // 3)
+        page = Image.new("RGBA", (w * 6, h * rows), (240, 242, 246, 255))
+        page.paste((26, 30, 42, 255), (w * 3, 0, page.width, page.height))
+        for i, frames in enumerate(fish.values()):
+            for side in range(2):
+                page.alpha_composite(frames[n], ((side * 3 + i % 3) * w + 10, i // 3 * h + 10))
+        gif.append(page.convert("RGB"))
+    gif[0].save(os.path.join(out, "sheet_swim.gif"), save_all=True, append_images=gif[1:],
+                duration=FRAME_MS, loop=0)
+    gif[0].resize((gif[0].width * 2, gif[0].height * 2), Image.NEAREST).save(
+        os.path.join(out, "sheet_still.png"))
+
+
+def main():
+    fish, meta = {}, {}
+    for name, mirrored in SHEETS.items():
+        meta[name] = {}
+        for stage, factor in STAGES.items():
+            swim = cut(name, mirrored, factor)
+            folder = os.path.join(ROOT, "sprites", name, stage)
+            os.makedirs(folder, exist_ok=True)
+            sets = {"swim": swim,
+                    "turn": [squash(swim[0], 0.66), squash(swim[0], 0.34)],
+                    "sick": [sicken(swim[0]), sicken(swim[8])]}
+            for anim, frames in sets.items():
+                for i, img in enumerate(frames):
+                    assert {c for _, c in img.getchannel("A").getcolors()} <= {0, 255}
+                    assert all(c[:3] != (1, 2, 3) for _, c in img.getcolors(100000)), "key colour"
+                    box = img.getbbox()
+                    assert box[0] > 0 and box[1] > 0 and box[2] < img.width and box[3] < img.height, \
+                        (name, anim, i, "clipped")
+                    img.save(os.path.join(folder, f"{anim}_{i}.png"))
+            x, y = snout(np.array(swim[0])[..., 3] > 0)
+            meta[name][stage] = {"size": list(swim[0].size), "mouth": [x, y]}
+            if stage == "adult":
+                fish[name] = swim
+            print(name, stage, swim[0].size)
+    with open(os.path.join(ROOT, "sprites", "meta.json"), "w", encoding="utf-8") as f:
+        json.dump(meta, f, indent=1)
+    preview(fish)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,181 @@
+"""The Windows bits Tk can't do: global shortcut, tray icon, fullscreen detection."""
+import ctypes
+import ctypes.wintypes as wt
+import queue
+import threading
+import traceback
+
+user32 = ctypes.WinDLL("user32", use_last_error=True)
+shell32 = ctypes.WinDLL("shell32")
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+LRESULT = ctypes.c_ssize_t
+WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM)
+
+
+class WNDCLASS(ctypes.Structure):
+    _fields_ = [("style", wt.UINT), ("lpfnWndProc", WNDPROC), ("cbClsExtra", ctypes.c_int),
+                ("cbWndExtra", ctypes.c_int), ("hInstance", wt.HINSTANCE), ("hIcon", wt.HICON),
+                ("hCursor", wt.HANDLE), ("hbrBackground", wt.HBRUSH),
+                ("lpszMenuName", wt.LPCWSTR), ("lpszClassName", wt.LPCWSTR)]
+
+
+class NOTIFYICONDATA(ctypes.Structure):
+    _fields_ = [("cbSize", wt.DWORD), ("hWnd", wt.HWND), ("uID", wt.UINT), ("uFlags", wt.UINT),
+                ("uCallbackMessage", wt.UINT), ("hIcon", wt.HICON), ("szTip", wt.WCHAR * 128),
+                ("dwState", wt.DWORD), ("dwStateMask", wt.DWORD), ("szInfo", wt.WCHAR * 256),
+                ("uVersion", wt.UINT), ("szInfoTitle", wt.WCHAR * 64),
+                ("dwInfoFlags", wt.DWORD), ("guidItem", ctypes.c_byte * 16),
+                ("hBalloonIcon", wt.HICON)]
+
+
+user32.DefWindowProcW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM]
+user32.DefWindowProcW.restype = LRESULT
+user32.RegisterClassW.argtypes = [ctypes.POINTER(WNDCLASS)]
+user32.CreateWindowExW.argtypes = [wt.DWORD, wt.LPCWSTR, wt.LPCWSTR, wt.DWORD] + [ctypes.c_int] * 4 + \
+    [wt.HWND, wt.HMENU, wt.HINSTANCE, wt.LPVOID]
+user32.CreateWindowExW.restype = wt.HWND
+user32.PostMessageW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM]
+user32.RegisterHotKey.argtypes = [wt.HWND, ctypes.c_int, wt.UINT, wt.UINT]
+user32.UnregisterHotKey.argtypes = [wt.HWND, ctypes.c_int]
+user32.GetMessageW.argtypes = [ctypes.POINTER(wt.MSG), wt.HWND, wt.UINT, wt.UINT]
+user32.LoadImageW.argtypes = [wt.HINSTANCE, wt.LPCWSTR, wt.UINT, ctypes.c_int, ctypes.c_int, wt.UINT]
+user32.LoadImageW.restype = wt.HANDLE
+user32.RegisterWindowMessageW.argtypes = [wt.LPCWSTR]
+shell32.Shell_NotifyIconW.argtypes = [wt.DWORD, ctypes.POINTER(NOTIFYICONDATA)]
+
+WM_HOTKEY, WM_TRAY, WM_REBIND, WM_STOP = 0x0312, 0x8001, 0x8002, 0x8003
+MODS = {"alt": 1, "ctrl": 2, "shift": 4, "win": 8}
+MOD_VKS = {"ctrl": (0x11,), "alt": (0x12,), "shift": (0x10,), "win": (0x5B, 0x5C)}
+KEYS = {**{chr(c).lower(): c for c in range(0x30, 0x3A)},
+        **{chr(c).lower(): c for c in range(0x41, 0x5B)},
+        **{f"f{i}": 0x6F + i for i in range(1, 13)}, "space": 0x20}
+
+
+def parse_hotkey(text):
+    """'ctrl+alt+f' -> (modifier flags, key code), or None if it isn't usable."""
+    *mods, key = text.lower().split("+")
+    if key not in KEYS or any(m not in MODS for m in mods) or not set(mods) - {"shift"}:
+        return None
+    flags = 0
+    for m in mods:
+        flags |= MODS[m]
+    return flags, KEYS[key]
+
+
+def key_down(vk):
+    return bool(user32.GetAsyncKeyState(vk) & 0x8000)
+
+
+def dpi_aware():
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    except (AttributeError, OSError):
+        pass
+
+
+def single_instance(name):
+    """False if another copy is already running."""
+    kernel32.CreateMutexW(None, False, name)
+    return ctypes.get_last_error() != 183          # ERROR_ALREADY_EXISTS
+
+
+def work_area():
+    r = wt.RECT()
+    user32.SystemParametersInfoW(0x30, 0, ctypes.byref(r), 0)
+    return r.left, r.top, r.right, r.bottom
+
+
+def fullscreen_busy():
+    """True during fullscreen apps, games and presentations."""
+    state = ctypes.c_int()
+    shell32.SHQueryUserNotificationState(ctypes.byref(state))
+    return state.value in (2, 3, 4)
+
+
+class Shell(threading.Thread):
+    """Hidden window on its own thread; reports to the app through `events`."""
+
+    def __init__(self, icon_path, hotkey, log):
+        super().__init__(daemon=True)
+        self.icon_path, self.hotkey, self.log = icon_path, hotkey, log
+        self.events = queue.Queue()
+        self.hwnd = None
+        self.ready = threading.Event()
+
+    def run(self):
+        try:
+            self._run()
+        except Exception:
+            self.log("shell thread: " + traceback.format_exc())
+            self.ready.set()
+
+    def _run(self):
+        self._proc = WNDPROC(self._on_message)
+        cls = WNDCLASS(lpfnWndProc=self._proc, lpszClassName="BettaTankShell")
+        cls.hInstance = kernel32.GetModuleHandleW(None)
+        user32.RegisterClassW(ctypes.byref(cls))
+        self.hwnd = user32.CreateWindowExW(0, cls.lpszClassName, "Betta Tank", 0, 0, 0, 0, 0,
+                                           None, None, cls.hInstance, None)
+        self._taskbar_created = user32.RegisterWindowMessageW("TaskbarCreated")
+        self._add_icon()
+        self._bind(self.hotkey)
+        self.ready.set()
+        msg = wt.MSG()
+        while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            user32.TranslateMessage(ctypes.byref(msg))
+            user32.DispatchMessageW(ctypes.byref(msg))
+
+    def _data(self, flags):
+        d = NOTIFYICONDATA(cbSize=ctypes.sizeof(NOTIFYICONDATA), hWnd=self.hwnd, uID=1, uFlags=flags)
+        d.uCallbackMessage = WM_TRAY
+        return d
+
+    def _add_icon(self):
+        d = self._data(1 | 2 | 4)                  # message, icon, tip
+        d.hIcon = user32.LoadImageW(None, self.icon_path, 1, 0, 0, 0x10 | 0x40)
+        d.szTip = "Betta Tank"
+        shell32.Shell_NotifyIconW(0, ctypes.byref(d))
+
+    def _bind(self, text):
+        user32.UnregisterHotKey(self.hwnd, 1)
+        parsed = parse_hotkey(text)
+        ok = bool(parsed and user32.RegisterHotKey(self.hwnd, 1, parsed[0] | 0x4000, parsed[1]))
+        if ok:
+            self.hotkey = text
+        self.log(f"shortcut {text}: {'registered' if ok else 'NOT available'}")
+        self.events.put(("bound", ok, text))
+
+    def _on_message(self, hwnd, msg, wparam, lparam):
+        if msg == WM_HOTKEY:
+            self.events.put(("hotkey",))
+        elif msg == WM_TRAY and lparam in (0x202, 0x205):      # left / right button up
+            self.events.put(("menu",))
+        elif msg == WM_REBIND:
+            old = self.hotkey
+            self._bind(self._wanted)
+            if self.hotkey != self._wanted:
+                self._bind(old)
+        elif msg == WM_STOP:
+            shell32.Shell_NotifyIconW(2, ctypes.byref(self._data(0)))
+            user32.UnregisterHotKey(hwnd, 1)
+            user32.PostQuitMessage(0)
+        elif msg == getattr(self, "_taskbar_created", None):
+            self._add_icon()                        # Explorer restarted
+        else:
+            return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
+        return 0
+
+    # -- called from the Tk thread
+    def rebind(self, text):
+        self._wanted = text
+        user32.PostMessageW(self.hwnd, WM_REBIND, 0, 0)
+
+    def notify(self, title, text):
+        d = self._data(0x10)                       # balloon / toast
+        d.szInfoTitle, d.szInfo = title, text
+        shell32.Shell_NotifyIconW(1, ctypes.byref(d))
+
+    def stop(self):
+        user32.PostMessageW(self.hwnd, WM_STOP, 0, 0)
+        self.join(timeout=2)

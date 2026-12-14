@@ -1,0 +1,13 @@
+# local data
+save*.json
+*.tmp
+*.bak
+error.log
+__pycache__/
+
+# previews and the early hand-drawn sprites, not used by the game
+preview/
+sprites/crimson/
+sprites/royal/
+sprites/koi/
+tools/make_sprites.py
