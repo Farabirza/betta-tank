@@ -42,9 +42,12 @@ user32.GetMessageW.argtypes = [ctypes.POINTER(wt.MSG), wt.HWND, wt.UINT, wt.UINT
 user32.LoadImageW.argtypes = [wt.HINSTANCE, wt.LPCWSTR, wt.UINT, ctypes.c_int, ctypes.c_int, wt.UINT]
 user32.LoadImageW.restype = wt.HANDLE
 user32.RegisterWindowMessageW.argtypes = [wt.LPCWSTR]
+user32.FindWindowW.argtypes = [wt.LPCWSTR, wt.LPCWSTR]
+user32.FindWindowW.restype = wt.HWND
 shell32.Shell_NotifyIconW.argtypes = [wt.DWORD, ctypes.POINTER(NOTIFYICONDATA)]
 
-WM_HOTKEY, WM_TRAY, WM_REBIND, WM_STOP = 0x0312, 0x8001, 0x8002, 0x8003
+WM_HOTKEY, WM_TRAY, WM_REBIND, WM_STOP, WM_HELLO = 0x0312, 0x8001, 0x8002, 0x8003, 0x8004
+SHELL_CLASS = "BettaTankShell"
 MODS = {"alt": 1, "ctrl": 2, "shift": 4, "win": 8}
 MOD_VKS = {"ctrl": (0x11,), "alt": (0x12,), "shift": (0x10,), "win": (0x5B, 0x5C)}
 KEYS = {**{chr(c).lower(): c for c in range(0x30, 0x3A)},
@@ -80,6 +83,13 @@ def single_instance(name):
     return ctypes.get_last_error() != 183          # ERROR_ALREADY_EXISTS
 
 
+def wake_running():
+    """Tell the copy that is already running that someone tried to start another."""
+    hwnd = user32.FindWindowW(SHELL_CLASS, None)
+    if hwnd:
+        user32.PostMessageW(hwnd, WM_HELLO, 0, 0)
+
+
 def work_area():
     r = wt.RECT()
     user32.SystemParametersInfoW(0x30, 0, ctypes.byref(r), 0)
@@ -112,7 +122,7 @@ class Shell(threading.Thread):
 
     def _run(self):
         self._proc = WNDPROC(self._on_message)
-        cls = WNDCLASS(lpfnWndProc=self._proc, lpszClassName="BettaTankShell")
+        cls = WNDCLASS(lpfnWndProc=self._proc, lpszClassName=SHELL_CLASS)
         cls.hInstance = kernel32.GetModuleHandleW(None)
         user32.RegisterClassW(ctypes.byref(cls))
         self.hwnd = user32.CreateWindowExW(0, cls.lpszClassName, "Betta Tank", 0, 0, 0, 0, 0,
@@ -151,6 +161,8 @@ class Shell(threading.Thread):
             self.events.put(("hotkey",))
         elif msg == WM_TRAY and lparam in (0x202, 0x205):      # left / right button up
             self.events.put(("menu",))
+        elif msg == WM_HELLO:
+            self.events.put(("hello",))
         elif msg == WM_REBIND:
             old = self.hotkey
             self._bind(self._wanted)

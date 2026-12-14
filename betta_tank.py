@@ -612,6 +612,11 @@ class App:
                 event = self.shell.events.get_nowait()
                 if event[0] == "hotkey":
                     self.toggle_feeder()
+                elif event[0] == "hello":              # launched a second time
+                    if self.user_hidden:
+                        self.toggle_hidden()
+                    self.raise_all()
+                    self.say("I'm already here!", 3)
                 elif event[0] == "menu":
                     self.root.after(1, self.menu)     # the menu blocks, keep the loop running
                 elif event[0] == "bound":
@@ -698,6 +703,8 @@ def demo(app):
 def main():
     sys.excepthook = lambda *e: log("".join(traceback.format_exception(*e)))
     if not win.single_instance("BettaTankDemo" if DEMO else "BettaTank"):
+        if not DEMO:
+            win.wake_running()                        # only one betta at a time
         return
     win.dpi_aware()
     root = tk.Tk()

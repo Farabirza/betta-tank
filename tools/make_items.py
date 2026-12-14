@@ -184,6 +184,30 @@ def tray():
     square.save(os.path.join(OUT, "tray.ico"), sizes=[(16, 16), (24, 24), (32, 32)])
 
 
+def app_icon():
+    """The shortcut icon: the blue betta on a little tank, cut from the sheet at full size."""
+    import numpy as np
+    from slice_sheets import key_out
+
+    cell = np.array(Image.open(os.path.join(ROOT, "source", "blue.webp")).convert("RGB"))[:256, :384]
+    rgb, solid = key_out(cell)
+    fish = Image.fromarray(np.dstack([rgb, solid * 255]).astype(np.uint8), "RGBA")
+    fish = fish.crop(fish.getbbox())
+    fish = fish.resize((236, round(fish.height * 236 / fish.width)), Image.LANCZOS)
+
+    icon = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+    d = ImageDraw.Draw(icon)
+    d.rounded_rectangle([0, 0, 255, 255], 56, fill=(176, 232, 255, 255))
+    d.rounded_rectangle([8, 8, 247, 247], 50, fill=(120, 206, 244, 255))
+    d.rectangle([8, 196, 247, 214], fill=(232, 204, 140, 255))                 # sand
+    d.rounded_rectangle([8, 204, 247, 247], 40, fill=(232, 204, 140, 255))
+    for x, y, r in ((196, 36, 17), (222, 72, 9), (172, 58, 6)):                # bubbles
+        d.ellipse([x - r, y - r, x + r, y + r], outline=(255, 255, 255, 255), width=5)
+    icon.alpha_composite(fish, (10, (256 - fish.height) // 2))
+    icon.save(os.path.join(ROOT, "betta.ico"),
+              sizes=[(n, n) for n in (16, 24, 32, 48, 64, 128, 256)])
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     pellets()
@@ -197,6 +221,7 @@ def main():
     castle()
     cursor()
     tray()
+    app_icon()
     print("ok")
 
 

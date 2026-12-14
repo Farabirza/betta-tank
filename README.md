@@ -11,10 +11,20 @@ You need Windows and Python 3.10 or newer (with tkinter, which the python.org in
 There is nothing else to install.
 
 ```
-git clone <this repository>
+git clone https://github.com/Farabirza/betta-tank.git
 ```
 
 Then double-click `start.bat`, or run `python betta_tank.py`.
+
+For a one-click desktop shortcut with the fish icon, run this once in the folder:
+
+```
+python create_shortcut.py
+```
+
+Run it again if you move the folder. Only one copy runs at a time: starting it again just makes the
+fish say hello.
+
 To quit, right-click the fish or its tray icon and choose **Quit**.
 
 ## Controls
