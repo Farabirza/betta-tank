@@ -1,6 +1,7 @@
 """The Windows bits Tk can't do: global shortcut, tray icon, fullscreen detection."""
 import ctypes
 import ctypes.wintypes as wt
+import os
 import queue
 import threading
 import traceback
@@ -51,6 +52,9 @@ kernel32.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
 kernel32.OpenProcess.restype = wt.HANDLE
 kernel32.QueryFullProcessImageNameW.argtypes = [wt.HANDLE, wt.DWORD, wt.LPWSTR, ctypes.POINTER(wt.DWORD)]
 kernel32.CloseHandle.argtypes = [wt.HANDLE]
+user32.GetWindowRect.argtypes = [wt.HWND, ctypes.POINTER(wt.RECT)]
+user32.GetWindowLongW.argtypes = [wt.HWND, ctypes.c_int]
+user32.IsZoomed.argtypes = [wt.HWND]
 shell32.Shell_NotifyIconW.argtypes = [wt.DWORD, ctypes.POINTER(NOTIFYICONDATA)]
 
 WM_HOTKEY, WM_TRAY, WM_REBIND, WM_STOP, WM_HELLO = 0x0312, 0x8001, 0x8002, 0x8003, 0x8004
@@ -112,9 +116,8 @@ def notification_state():
     return state.value
 
 
-def foreground_app():
-    """'program.exe (window class)' of the window in front, for the log."""
-    hwnd = user32.GetForegroundWindow()
+def window_info(hwnd):
+    """(process id, program.exe, window class)"""
     pid = wt.DWORD()
     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
     kind = ctypes.create_unicode_buffer(256)
@@ -125,7 +128,35 @@ def foreground_app():
     if process:
         kernel32.QueryFullProcessImageNameW(process, 0, path, ctypes.byref(size))
         kernel32.CloseHandle(process)
-    return f"{path.value.rsplit(chr(92), 1)[-1] or 'unknown'} ({kind.value})"
+    return pid.value, path.value.rsplit(chr(92), 1)[-1] or "unknown", kind.value
+
+
+def foreground_app():
+    """'program.exe (window class)' of the window in front, for the log."""
+    _, program, kind = window_info(user32.GetForegroundWindow())
+    return f"{program} ({kind})"
+
+
+# Full-screen parts of Windows itself, which must not hide the tank.
+DESKTOP = ("Progman", "WorkerW")
+SHELL_APPS = ("searchhost.exe", "startmenuexperiencehost.exe", "shellexperiencehost.exe")
+
+
+def fullscreen_busy(state):
+    """Is something really fullscreen?  State 2 alone can't be trusted: Windows sometimes reports
+    it while only the desktop or the tank itself is in front."""
+    if state != 2:
+        return state in FULLSCREEN
+    hwnd = user32.GetForegroundWindow()
+    pid, program, kind = window_info(hwnd)
+    if pid == os.getpid() or kind in DESKTOP or program.lower() in SHELL_APPS:
+        return False
+    if user32.IsZoomed(hwnd) and user32.GetWindowLongW(hwnd, -16) & 0xC00000 == 0xC00000:
+        return False                                # an ordinary maximised window
+    r = wt.RECT()
+    user32.GetWindowRect(hwnd, ctypes.byref(r))
+    return (r.left <= 0 and r.top <= 0 and r.right >= user32.GetSystemMetrics(0)
+            and r.bottom >= user32.GetSystemMetrics(1))
 
 
 class Shell(threading.Thread):

@@ -497,7 +497,7 @@ class App:
 
     def update_visibility(self):
         state = win.notification_state()
-        hide = self.user_hidden or state in win.FULLSCREEN
+        hide = self.user_hidden or win.fullscreen_busy(state)
         if hide == self.hidden:
             return
         self.hidden = Sprite.hidden = hide
