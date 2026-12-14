@@ -21,10 +21,13 @@ SIZES = (0.5, 0.75, 1.0, 1.25, 1.5)
 
 # variety: (real-world tail / colour name, price), cheapest first.  The keys name the art folders.
 FISH = {"blue": ("Royal Blue Halfmoon", 100), "scarlet": ("Super Red Halfmoon", 120),
-        "crowntail": ("Black-Red Crowntail", 160), "wild": ("Wild-type Betta", 200),
+        "crowntail": ("Black-Red Crowntail", 160), "ember": ("Red Dragon Halfmoon", 180),
+        "wild": ("Wild-type Betta", 200), "platinum": ("Platinum White Crowntail", 220),
         "redblue": ("Red-Blue Marble Halfmoon", 250), "mustard": ("Mustard Gas Halfmoon", 300),
-        "violet": ("Purple Butterfly Rosetail", 400), "nemo": ("Koi Halfmoon", 500),
-        "rainbow": ("Candy Rosetail", 600)}
+        "emerald": ("Green-Gold Halfmoon", 350), "violet": ("Purple Butterfly Rosetail", 400),
+        "nemo": ("Koi Halfmoon", 500), "rainbow": ("Candy Rosetail", 600),
+        "alien": ("Turquoise Alien Betta", 700), "dumbo": ("Cotton Candy Dumbo", 800),
+        "sunset": ("Sunset Fire Halfmoon", 900)}
 DECOR = {"grass": ("Green plant", 30), "redplant": ("Red plant", 40),
          "rock": ("Rock", 25), "castle": ("Castle", 80)}
 UPGRADES = {"premium": ("Premium food (twice as filling)", 60),

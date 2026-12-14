@@ -1,4 +1,4 @@
-"""Cuts the green-screen sheets in source/ into game sprites.
+"""Cuts the sheets in source/ (green screen, transparent or white) into game sprites.
 
 Run:  python tools/slice_sheets.py      (needs Pillow and numpy, only to build)
 
@@ -15,11 +15,15 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHEETS = {"blue": False, "rainbow": False, "redblue": True,      # name: faces left
           "crowntail": False, "violet": True, "nemo": True, "mustard": True,
-          "scarlet": True, "wild": False}
+          "scarlet": True, "wild": False, "ember": False, "emerald": True, "dumbo": True,
+          "platinum": True, "alien": True, "sunset": True}
 MIN_BLOB = 0.02             # loose specks smaller than this share of the fish are dropped
 COLS, ROWS = 4, 4
-SCALE = 0.5                 # sheet pixels -> sprite pixels
+SCALE = 0.5                 # sheet pixels -> sprite pixels, for cells CELL wide
+CELL = 384                  # other sheet sizes are scaled to match, so all adults are alike
 COLOURS = 64                # one shared palette per fish, so colours don't flicker
+# Finely shaded art: more colours, each counted once, so small dark eyes don't wash out.
+DETAILED = {"ember", "emerald", "dumbo", "platinum", "alien", "sunset"}
 FRAME_MS = 100
 STAGES = {"baby": 0.55, "juvenile": 0.75, "adult": 1.0}
 STEADY = 110               # colour changes smaller than this are sheet noise, not motion
@@ -44,6 +48,19 @@ def key_out(cell):
     warm = r > b + 40                       # green on a red edge must go red, not olive
     g[spill] = np.where(warm, r // 4, np.maximum(r, b))[spill]
     return rgb.astype(np.uint8), solid
+
+
+def cut_out(cell):
+    """RGBA cell -> (rgb, solid mask), whatever kind of background the sheet has."""
+    rgb, alpha = cell[..., :3], cell[..., 3]
+    if alpha.min() < 128:                   # already transparent
+        return rgb.copy(), alpha >= 128
+    r, g, b = (int(v) for v in rgb[2, 2])
+    if g - max(r, b) > 70:
+        return key_out(rgb)
+    # white or a painted-on checkerboard: bright greys, plus the pale rim they leave
+    backdrop = (rgb.min(-1) > 205) & (rgb.max(-1) - rgb.min(-1) < 20)
+    return rgb.copy(), ~neighbours(backdrop)
 
 
 def drop_specks(solid):
@@ -91,13 +108,13 @@ def align(frames):
 
 
 def cut(name, mirrored, factor=1.0):
-    sheet = np.array(Image.open(os.path.join(ROOT, "source", name + ".webp")).convert("RGB"))
+    sheet = np.array(Image.open(os.path.join(ROOT, "source", name + ".webp")).convert("RGBA"))
     ch, cw = sheet.shape[0] // ROWS, sheet.shape[1] // COLS
     frames = []
     for row in range(ROWS):
         for col in range(COLS):
             cell = sheet[row * ch:(row + 1) * ch, col * cw:(col + 1) * cw]
-            rgb, solid = key_out(cell[:, ::-1] if mirrored else cell)
+            rgb, solid = cut_out(cell[:, ::-1] if mirrored else cell)
             frames.append((rgb, drop_specks(solid)))
 
     # put every head at the same spot on a roomy canvas
@@ -114,7 +131,8 @@ def cut(name, mirrored, factor=1.0):
     used = np.any([f[..., 3] > 0 for f in canvas], axis=0)
     ys, xs = np.nonzero(used)
     box = (xs.min() - 4, ys.min() - 4, xs.max() + 5, ys.max() + 5)
-    size = (round((box[2] - box[0]) * SCALE * factor), round((box[3] - box[1]) * SCALE * factor))
+    scale = SCALE * factor * CELL / cw
+    size = (round((box[2] - box[0]) * scale), round((box[3] - box[1]) * scale))
 
     small = []
     for big in canvas:
@@ -133,7 +151,10 @@ def cut(name, mirrored, factor=1.0):
         rgb[same] = prev[same]
 
     every = np.concatenate([rgb[solid] for rgb, solid in small])
-    palette = Image.fromarray(every[None]).quantize(COLOURS, method=Image.MEDIANCUT)
+    colours = COLOURS
+    if name in DETAILED:
+        every, colours = np.unique(every, axis=0), 255
+    palette = Image.fromarray(every[None]).quantize(colours, method=Image.MEDIANCUT)
     out = []
     for rgb, solid in small:
         flat = Image.fromarray(rgb).quantize(palette=palette, dither=Image.NONE).convert("RGBA")

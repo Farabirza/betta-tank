@@ -3,7 +3,7 @@
 A pixel-art betta that lives on your Windows desktop. Your whole screen is the aquarium: feed it,
 collect its coins, watch it grow, then buy more fish and give each one a name.
 
-![The nine bettas](docs/lineup.png)
+![The fifteen bettas](docs/lineup.png)
 
 ## Run it
 
@@ -70,12 +70,18 @@ Fish types are named after real tail shapes and colours, matched to the artwork 
 | Royal Blue Halfmoon | 100 (first one free) | | Premium food (twice as filling) | 60 |
 | Super Red Halfmoon | 120 | | Snail (collects coins) | 100 |
 | Black-Red Crowntail | 160 | | Green plant | 30 |
-| Wild-type Betta | 200 | | Red plant | 40 |
-| Red-Blue Marble Halfmoon | 250 | | Rock | 25 |
-| Mustard Gas Halfmoon | 300 | | Castle | 80 |
-| Purple Butterfly Rosetail | 400 | | | |
-| Koi Halfmoon | 500 | | | |
-| Candy Rosetail | 600 | | | |
+| Red Dragon Halfmoon | 180 | | Red plant | 40 |
+| Wild-type Betta | 200 | | Rock | 25 |
+| Platinum White Crowntail | 220 | | Castle | 80 |
+| Red-Blue Marble Halfmoon | 250 | |  |  |
+| Mustard Gas Halfmoon | 300 | |  |  |
+| Green-Gold Halfmoon | 350 | |  |  |
+| Purple Butterfly Rosetail | 400 | |  |  |
+| Koi Halfmoon | 500 | |  |  |
+| Candy Rosetail | 600 | |  |  |
+| Turquoise Alien Betta | 700 | |  |  |
+| Cotton Candy Dumbo | 800 | |  |  |
+| Sunset Fire Halfmoon | 900 | |  |  |
 
 ## Notes
 
@@ -96,8 +102,8 @@ Fish types are named after real tail shapes and colours, matched to the artwork 
 | `bubbles.py` | Bubble effects |
 | `win.py` | Global shortcut, tray icon, fullscreen detection |
 
-Fish art is cut from the green-screen sheets in `source/` (4 x 4 frames each). After changing one,
-run these (they need `pip install Pillow numpy`):
+Fish art is cut from the sheets in `source/` (4 x 4 frames each, on a green, white or transparent
+background). After changing one, run these (they need `pip install Pillow numpy`):
 
 ```
 python tools/slice_sheets.py

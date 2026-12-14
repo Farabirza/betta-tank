@@ -496,10 +496,13 @@ class App:
         self.update_visibility()
 
     def update_visibility(self):
-        hide = self.user_hidden or win.fullscreen_busy()
+        state = win.notification_state()
+        hide = self.user_hidden or state in win.FULLSCREEN
         if hide == self.hidden:
             return
         self.hidden = Sprite.hidden = hide
+        why = "from the menu" if self.user_hidden else f"Windows state {state}"
+        log(f"tank {'hidden' if hide else 'shown'}: {why}, in front: {win.foreground_app()}")
         if hide:
             self.stop_feeding()
             self.bubbles.clear()

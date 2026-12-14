@@ -44,6 +44,13 @@ user32.LoadImageW.restype = wt.HANDLE
 user32.RegisterWindowMessageW.argtypes = [wt.LPCWSTR]
 user32.FindWindowW.argtypes = [wt.LPCWSTR, wt.LPCWSTR]
 user32.FindWindowW.restype = wt.HWND
+user32.GetForegroundWindow.restype = wt.HWND
+user32.GetWindowThreadProcessId.argtypes = [wt.HWND, ctypes.POINTER(wt.DWORD)]
+user32.GetClassNameW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
+kernel32.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
+kernel32.OpenProcess.restype = wt.HANDLE
+kernel32.QueryFullProcessImageNameW.argtypes = [wt.HANDLE, wt.DWORD, wt.LPWSTR, ctypes.POINTER(wt.DWORD)]
+kernel32.CloseHandle.argtypes = [wt.HANDLE]
 shell32.Shell_NotifyIconW.argtypes = [wt.DWORD, ctypes.POINTER(NOTIFYICONDATA)]
 
 WM_HOTKEY, WM_TRAY, WM_REBIND, WM_STOP, WM_HELLO = 0x0312, 0x8001, 0x8002, 0x8003, 0x8004
@@ -96,11 +103,29 @@ def work_area():
     return r.left, r.top, r.right, r.bottom
 
 
-def fullscreen_busy():
-    """True during fullscreen apps, games and presentations."""
+FULLSCREEN = (2, 3, 4)     # notification states: fullscreen app, game, presentation
+
+
+def notification_state():
     state = ctypes.c_int()
     shell32.SHQueryUserNotificationState(ctypes.byref(state))
-    return state.value in (2, 3, 4)
+    return state.value
+
+
+def foreground_app():
+    """'program.exe (window class)' of the window in front, for the log."""
+    hwnd = user32.GetForegroundWindow()
+    pid = wt.DWORD()
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    kind = ctypes.create_unicode_buffer(256)
+    user32.GetClassNameW(hwnd, kind, len(kind))
+    path = ctypes.create_unicode_buffer(1024)
+    size = wt.DWORD(len(path))
+    process = kernel32.OpenProcess(0x1000, False, pid.value)      # query limited information
+    if process:
+        kernel32.QueryFullProcessImageNameW(process, 0, path, ctypes.byref(size))
+        kernel32.CloseHandle(process)
+    return f"{path.value.rsplit(chr(92), 1)[-1] or 'unknown'} ({kind.value})"
 
 
 class Shell(threading.Thread):
