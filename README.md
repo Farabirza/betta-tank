@@ -1,7 +1,7 @@
 # Betta Tank
 
 A pixel-art betta that lives on your Windows desktop. Your whole screen is the aquarium: feed it,
-collect its coins, watch it grow and fill the tank.
+collect its coins, watch it grow, then buy more fish and give each one a name.
 
 ![The nine bettas](docs/lineup.png)
 
@@ -32,12 +32,24 @@ To quit, right-click the fish or its tray icon and choose **Quit**.
 | Do this | What happens |
 |---|---|
 | `Ctrl+Alt+F` | Feeder on: click to drop pellets. `Esc`, right-click or the shortcut again to stop. It also stops after 30 s without a click. |
-| Right-click the fish or tray icon | Menu: shop, your fish, medicine, change shortcut, hide, quit |
+| Right-click a fish | Its status and medicine, rename it, put it away, release it, plus the full menu |
+| Right-click the tray icon | Menu: My fish, shop, fish size, show names, change shortcut, hide tank, quit |
 | Click a coin | Collect it |
 | Click a bubble | Pop it |
 | Drag the fish or a decoration | Move it |
 
 The feeder shortcut can be changed from the menu.
+
+## Your fish
+
+- You start with one Royal Blue Halfmoon. Every fish you buy is a **new fish of its own**, with its
+  own name, hunger, growth and health. You can buy the same type as often as you like.
+- Up to **5 fish** swim at once. You can own more: the extras wait in **My fish**.
+- **My fish** (right-click a fish or the tray icon) lists them all. Show or put away each one,
+  rename it (up to 16 characters) or release it.
+- A fish that is put away is **paused**: it doesn't get hungry or sick, and drops no coins.
+- **Show names** writes each name above its fish.
+- **Fish size** sets how big they all are: 50%, 75%, 100%, 125% or 150%.
 
 ## The game
 
@@ -51,22 +63,25 @@ The feeder shortcut can be changed from the menu.
 
 ## Shop
 
-| Fish | Coins | | Extras | Coins |
+Fish types are named after real tail shapes and colours, matched to the artwork by eye.
+
+| Fish | Coins | | Extras (bought once) | Coins |
 |---|---|---|---|---|
-| Blue | free | | Premium food (twice as filling) | 60 |
-| Rainbow | 150 | | Snail (collects coins) | 100 |
-| Red-blue | 150 | | Green plant | 30 |
-| Scarlet | 180 | | Red plant | 40 |
-| Mustard gas | 220 | | Rock | 25 |
-| Nemo koi | 260 | | Castle | 80 |
-| Violet | 300 | | | |
-| Black crowntail | 400 | | | |
-| Wild | 500 | | | |
+| Royal Blue Halfmoon | 100 (first one free) | | Premium food (twice as filling) | 60 |
+| Super Red Halfmoon | 120 | | Snail (collects coins) | 100 |
+| Black-Red Crowntail | 160 | | Green plant | 30 |
+| Wild-type Betta | 200 | | Red plant | 40 |
+| Red-Blue Marble Halfmoon | 250 | | Rock | 25 |
+| Mustard Gas Halfmoon | 300 | | Castle | 80 |
+| Purple Butterfly Rosetail | 400 | | | |
+| Koi Halfmoon | 500 | | | |
+| Candy Rosetail | 600 | | | |
 
 ## Notes
 
 - The tank uses the main monitor only, and hides during fullscreen apps and presentations.
-- It uses about 30-40 MB of RAM.
+- With five fish it uses about 35-70 MB of RAM (more at larger sizes), about a quarter of one CPU
+  core while they swim and up to about 40% while they chase food.
 - Progress is saved in `save.json` next to the program. Problems are written to `error.log`.
 
 ## Changing things
@@ -74,7 +89,10 @@ The feeder shortcut can be changed from the menu.
 | File | What is in it |
 |---|---|
 | `game.py` | Rules: timers, prices, big coin chance |
-| `betta_tank.py` | Windows, movement, menus |
+| `betta_tank.py` | The app: feeder, coins, decorations, menus |
+| `mytank.py` | The My fish window and the rename box |
+| `fish.py` | How one fish looks, swims and eats |
+| `sprite.py` | The small transparent window everything is drawn in |
 | `bubbles.py` | Bubble effects |
 | `win.py` | Global shortcut, tray icon, fullscreen detection |
 

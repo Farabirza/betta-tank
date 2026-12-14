@@ -4,7 +4,7 @@ Run:   pythonw betta_tank.py        (python betta_tank.py shows errors in a cons
        python betta_tank.py --demo  (scripted try-out, uses its own save file)
 
 Feeder shortcut (Ctrl+Alt+F by default): click to drop pellets, Esc / right-click to stop.
-Right-click the fish or the tray icon for the menu.
+Right-click a fish or the tray icon for the menu.
 """
 import json
 import math
@@ -17,8 +17,11 @@ import tkinter as tk
 import traceback
 
 import game as g
+import mytank
 import win
 from bubbles import Bubbles
+from fish import Fish, load_frames
+from sprite import Sprite
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPRITES = os.path.join(HERE, "sprites")
@@ -26,9 +29,8 @@ ITEMS = os.path.join(SPRITES, "items")
 DEMO = "--demo" in sys.argv
 SAVE = os.path.join(HERE, "save_demo.json" if DEMO else "save.json")
 LOG = os.path.join(HERE, "error.log")
-KEY = "#010203"
 TICK_MS = 40
-MAX_PELLETS, MAX_COINS = 10, 15
+MAX_PELLETS, MAX_COINS = 10, 20
 FEEDER_TIMEOUT = 30
 
 
@@ -42,49 +44,11 @@ def log(text):
         pass
 
 
-class Sprite:
-    """One small always-on-top window holding one picture; transparent pixels click through."""
-
-    hidden = False             # nothing may pop up while the tank is hidden
-
-    def __init__(self, root, image):
-        self.win = tk.Toplevel(root)
-        self.win.withdraw()
-        self.win.overrideredirect(True)
-        self.win.attributes("-topmost", True)
-        self.win.attributes("-transparentcolor", KEY)
-        self.canvas = tk.Canvas(self.win, bg=KEY, highlightthickness=0, bd=0, cursor="hand2")
-        self.canvas.pack()
-        self.item = self.canvas.create_image(0, 0, anchor="nw")
-        self.image = self.place = None
-        self.size = (0, 0)
-        self.x = self.y = 0.0
-        self.set_image(image)
-
-    def set_image(self, image):
-        if image is not self.image:
-            self.image = image
-            size = image.width(), image.height()
-            if size != self.size:
-                self.size = size
-                self.canvas.config(width=size[0], height=size[1])
-                self.place = self.place and ()
-            self.canvas.itemconfig(self.item, image=image)
-
-    def move(self, x, y):
-        """(x, y) is the centre."""
-        self.x, self.y = x, y
-        w, h = self.size
-        place = (w, h, int(x - w / 2), int(y - h / 2))
-        if place != self.place:
-            shown = self.place is not None or self.win.state() == "normal"
-            self.place = place
-            self.win.geometry("%dx%d+%d+%d" % place)
-            if not shown and not Sprite.hidden:
-                self.win.deiconify()
-
-    def destroy(self):
-        self.win.destroy()
+def names(pets):
+    """"Coral", "Coral and Pip", "Coral, Pip and 2 more"."""
+    if len(pets) > 2:
+        return f"{pets[0].name}, {pets[1].name} and {len(pets) - 2} more"
+    return " and ".join(p.name for p in pets)
 
 
 class App:
@@ -104,31 +68,24 @@ class App:
         self.bubble_place = None
         self.bubble_until = self.nag_at = 0
         self.ticks = 0
+        self.speaker = None
+        self.frame_cache = {}
+        self.fishes = []
 
-        # fish motion
-        self.facing = 1
-        self.vx = self.vy = 0.0
-        self.mode, self.mode_until = "idle", 0.0
-        self.target = (0, 0)
-        self.turn_queue = []
-        self.eat_until = 0.0
-        self.dragging = None
-        self.dashing = False
-        self.blub_at = time.time() + 4
         self.bubbles = Bubbles(lambda image: Sprite(root, image),
                                [self.picture(ITEMS, f"bubble_{i}.png") for i in range(3)],
                                self.picture(ITEMS, "bubble_pop.png"), self.bubble_click)
-        self.load_fish()
-        self.fish = Sprite(root, self.frames["swim"][1][0])
-        self.fish.move((self.left + self.right) / 2, (self.top + self.bottom) / 2)
-        self.bind_fish()
+        self.size_choice = tk.DoubleVar(value=self.game.size)
+        self.names_choice = tk.BooleanVar(value=self.game.show_names)
+        self.dialogs, self.my_fish_window = [], None
+        self.sync_fish()
         self.sync_shop()
 
         self.shell = win.Shell(os.path.join(ITEMS, "tray.ico"), self.game.hotkey, log)
         self.shell.start()
         self.shell.ready.wait(3)
-        hello = "Press %s to feed me." if self.game.wants_food() else "I'm full for now."
-        self.say("Hello! " + (hello % self.hotkey_label() if "%" in hello else hello), 5)
+        hungry = any(f.pet.wants_food() for f in self.fishes)
+        self.say(f"Hello! Press {self.hotkey_label()} to feed me." if hungry else "Hello! I'm full for now.", 5)
         root.after(TICK_MS, self.loop)
 
     # ------------------------------------------------------------ pictures
@@ -142,59 +99,34 @@ class App:
         self.root.tk.call(flipped, "copy", image, "-subsample", -1, 1)
         return flipped
 
-    def load_fish(self):
-        """Only the current fish at its current size is kept in memory."""
-        self.look = (self.game.fish, self.game.stage)
-        folder = os.path.join(SPRITES, *self.look)
-        self.mouth = self.meta[self.look[0]][self.look[1]]["mouth"]
-        self.frames = {}
-        for anim, count in (("swim", 16), ("turn", 2), ("sick", 2)):
-            right = [tk.PhotoImage(file=os.path.join(folder, f"{anim}_{i}.png")) for i in range(count)]
-            self.frames[anim] = {1: right, -1: [self.mirrored(i) for i in right]}
-        self.half = right[0].width() / 2, right[0].height() / 2
+    def frames(self, look):
+        """Fish pictures for (variety, stage, size), shared by fish that look the same."""
+        if look not in self.frame_cache:
+            kind, stage, size = look
+            self.frame_cache[look] = load_frames(self.root, os.path.join(SPRITES, kind, stage),
+                                                 self.meta[kind][stage]["mouth"], size)
+        return self.frame_cache[look]
 
-    def refresh_fish(self):
-        if (self.game.fish, self.game.stage) != self.look:
-            self.load_fish()
-            self.turn_queue = []
-            self.fish.set_image(self.frames["swim"][self.facing][0])
-            self.fish.move(self.fish.x, self.fish.y)
-
-    def bind_fish(self):
-        c = self.fish.canvas
-        c.bind("<ButtonPress-1>", self.fish_press)
-        c.bind("<B1-Motion>", self.fish_drag)
-        c.bind("<ButtonRelease-1>", self.fish_release)
-        c.bind("<Button-3>", lambda e: self.stop_feeding() if self.overlay else self.menu())
-
-    def fish_press(self, event):
-        if self.overlay:
-            self.drop(event.x_root, event.y_root)
-        else:
-            self.dragging = (event.x_root - self.fish.x, event.y_root - self.fish.y, False)
-
-    def fish_drag(self, event):
-        if self.dragging:
-            dx, dy, _ = self.dragging
-            self.dragging = (dx, dy, True)
-            self.fish.move(event.x_root - dx, event.y_root - dy)
-
-    def fish_release(self, event):
-        if self.dragging and not self.dragging[2]:
-            self.say(f"{self.game.mood} - {self.game.coins} coins\n{self.game.progress()}", 4)
-            if not self.game.sick:
-                self.bubbles.puff(self.mouth_point, 2)
-        self.dragging = None
-        self.vx = self.vy = 0
-        self.mode_until = 0
-
-    # ------------------------------------------------------------ air bubbles
-    def mouth_point(self):
-        mx, my = self.mouth_offset(self.facing)
-        return self.fish.x + mx, self.fish.y + my
-
-    def tail_point(self):
-        return self.fish.x - self.facing * self.half[0] * 0.75, self.fish.y
+    # ------------------------------------------------------------ the fish
+    def sync_fish(self):
+        """Make the swimming fish match the tank in the rules."""
+        for fish in self.fishes[:]:
+            if fish.pet not in self.game.tank:
+                self.fishes.remove(fish)
+                fish.destroy()
+        swimming = [f.pet for f in self.fishes]
+        for pet in self.game.tank:
+            if pet not in swimming:
+                first = not self.fishes
+                x = (self.left + self.right) / 2 if first else random.randint(self.left + 150, self.right - 150)
+                y = (self.top + self.bottom) / 2 if first else random.randint(self.top + 100, self.bottom - 100)
+                self.fishes.append(Fish(self, pet, x, y))
+        for fish in self.fishes:
+            fish.refresh()
+            fish.label()
+        used = {f.look for f in self.fishes}
+        for look in [k for k in self.frame_cache if k not in used]:
+            del self.frame_cache[look]                # free pictures nobody wears
 
     def bubble_click(self, event, sprite):
         if self.overlay:
@@ -202,27 +134,13 @@ class App:
         else:
             self.bubbles.pop(sprite)
 
-    def breathe(self, now):
-        """Bubbles that follow what the fish is doing."""
-        if self.game.sick:
-            return
-        speed = math.hypot(self.vx, self.vy)
-        if speed > 3 and not self.dashing:            # a trail when it bursts into a dash
-            self.dashing = True
-            self.bubbles.puff(self.tail_point, random.randint(2, 4), gap=4)
-        elif speed < 1.5:
-            self.dashing = False
-        if now >= self.blub_at:
-            if self.mode == "sleep":
-                self.bubbles.puff(self.mouth_point)
-                self.blub_at = now + random.uniform(4, 8)
-            else:
-                self.bubbles.puff(self.mouth_point, random.choice((1, 1, 2, 3)),
-                                  size=random.choice((0, 0, 1)), gap=7)
-                self.blub_at = now + random.uniform(7, 18)
+    def describe(self, fish):
+        pet = fish.pet
+        self.say(f"{pet.name}: {pet.mood}\n{pet.type_name}\n{pet.progress()}\n"
+                 f"{self.game.coins} coins", 4, fish)
 
     # ------------------------------------------------------------ speech bubble
-    def say(self, text, seconds=3):
+    def say(self, text, seconds=3, fish=None):
         if not self.bubble:
             self.bubble = tk.Toplevel(self.root)
             self.bubble.withdraw()
@@ -231,6 +149,7 @@ class App:
             self.bubble_label = tk.Label(self.bubble, bg="#fff8e6", fg="#2a1a36", padx=10, pady=5,
                                          font=("Segoe UI", 10, "bold"), bd=2, relief="solid")
             self.bubble_label.pack()
+        self.speaker = fish or self.fishes[0]
         self.bubble_label.config(text=text)
         self.bubble_until = time.time() + seconds
         self.bubble.update_idletasks()
@@ -239,11 +158,12 @@ class App:
             self.bubble.deiconify()
 
     def place_bubble(self):
+        fish = self.speaker if self.speaker in self.fishes else self.fishes[0]
         w, h = self.bubble.winfo_reqwidth(), self.bubble.winfo_reqheight()
-        x = min(max(self.fish.x - w / 2, self.left), self.right - w)
-        y = self.fish.y - self.half[1] - h
+        x = min(max(fish.x - w / 2, self.left), self.right - w)
+        y = fish.y - fish.half[1] - fish.sprite.head - h
         if y < self.top:
-            y = self.fish.y + self.half[1]
+            y = fish.y + fish.half[1]
         place = "+%d+%d" % (x, y)
         if place != self.bubble_place:
             self.bubble_place = place
@@ -297,22 +217,28 @@ class App:
         p.move(x, y)
         p.canvas.bind("<Button-1>", lambda e: self.drop(e.x_root, e.y_root))
         self.pellets.append(p)
-        if not self.game.wants_food():
-            self.say("I'm sick... I need medicine" if self.game.sick else "I'm full!", 3)
+        if not any(f.pet.wants_food() for f in self.fishes):
+            sick = any(f.pet.sick for f in self.fishes)
+            self.say("I'm sick... I need medicine" if sick else "We're all full!"
+                     if len(self.fishes) > 1 else "I'm full!", 3)
+
+    def take_pellet(self, pellet):
+        self.pellets.remove(pellet)
+        pellet.destroy()
 
     # ------------------------------------------------------------ coins, snail, decorations
     def floor(self, sprite):
         return self.bottom - sprite.image.height() / 2
 
-    def drop_coin(self, big=False):
+    def drop_coin(self, fish, big=False):
         if len(self.coins) >= MAX_COINS and not big:  # never lose a rare one to the limit
             return
         c = Sprite(self.root, self.picture(ITEMS, "bigcoin_0.png" if big else "coin_0.png"))
-        c.big = big
+        c.big, c.value = big, g.coin_value(fish.pet.stage, big)
         if big:
             self.bubbles.puff(lambda: (c.x, c.y), 3, size=1, gap=3)
-            self.say("Ooh, a big coin!", 3)
-        c.move(self.fish.x, self.fish.y + 10)
+            self.say("Ooh, a big coin!", 3, fish)
+        c.move(fish.x, fish.y + 10)
         c.canvas.bind("<Button-1>", lambda e, c=c: self.collect(c))
         self.coins.append(c)
 
@@ -320,9 +246,9 @@ class App:
         if coin in self.coins:
             self.coins.remove(coin)
             coin.destroy()
-            value = self.game.collect(coin.big)
+            self.game.coins += coin.value
             if coin.big:
-                self.say(f"+{value} coins!", 2)
+                self.say(f"+{coin.value} coins!", 2)
 
     def sync_shop(self):
         """Create the windows for whatever has been bought."""
@@ -391,127 +317,50 @@ class App:
         if self.snail:
             self.move_snail()
 
-    # ------------------------------------------------------------ the fish
-    def mouth_offset(self, facing):
-        dx = self.mouth[0] - self.half[0]
-        return dx * facing, self.mouth[1] - self.half[1]
-
-    def choose_goal(self, now):
-        """Where the fish wants to be and how fast."""
-        x, y = self.fish.x, self.fish.y
-        hx, hy = self.half
-        lo_x, hi_x = self.left + hx, self.right - hx
-        lo_y, hi_y = self.top + hy, self.bottom - hy
-        if self.game.sick:
-            if abs(x - self.target[0]) < 5 or self.mode != "sick":
-                self.mode, self.target = "sick", (random.uniform(lo_x, hi_x), hi_y)
-            return self.target, 0.6
-        if self.pellets and self.game.wants_food():
-            self.mode = "chase"
-            p = min(self.pellets, key=lambda p: math.hypot(p.x - x, p.y - y))
-            # Turn only for food clearly behind the centre; otherwise the mouth
-            # offset flips sides with the fish and it spins under the pellet.
-            facing = 1 if p.x - x > 20 else -1 if p.x - x < -20 else self.facing
-            self.chase_way = facing
-            mx, my = self.mouth_offset(facing)
-            if math.hypot(x + mx - p.x, y + my - p.y) < 14:
-                self.eat(p, now)
-            return (p.x - mx, p.y - my), 6.0
-        if self.mode in ("chase", "sick"):
-            self.mode, self.mode_until = "idle", now + 1
-        if now >= self.mode_until:
-            hour = time.localtime().tm_hour
-            sleepy = 0.3 if hour >= 22 or hour < 6 else 0.06
-            roll = random.random()
-            if self.mode == "swim":
-                self.mode, self.mode_until = "idle", now + random.uniform(1.5, 5)
-                self.target = (x, y)
-            elif roll < sleepy:
-                self.mode, self.mode_until = "sleep", now + random.uniform(15, 40)
-                self.target = (x, hi_y)
-            else:
-                self.mode, self.mode_until = "swim", now + 20
-                if roll > 0.85:                       # curious about your cursor
-                    px, py = self.root.winfo_pointerxy()
-                    self.target = (px - 90 if px > x else px + 90, py)
-                else:
-                    self.target = (random.uniform(lo_x, hi_x), random.uniform(lo_y, hi_y))
-                self.target = (min(max(self.target[0], lo_x), hi_x), min(max(self.target[1], lo_y), hi_y))
-        if self.mode == "swim" and math.hypot(self.target[0] - x, self.target[1] - y) < 12:
-            self.mode_until = now
-        if self.mode == "idle":
-            return (self.target[0], self.target[1] + math.sin(now * 2) * 6), 0.5
-        if self.mode == "sleep":
-            return self.target, 0.35
-        return self.target, 2.2
-
-    def eat(self, pellet, now):
-        self.pellets.remove(pellet)
-        pellet.destroy()
-        self.eat_until = now + 0.45
-        if self.game.eat():
-            self.say(f"I grew into a {self.game.stage}!", 5)
-            self.refresh_fish()
-        self.vx += 3 * self.facing                    # the lunge
-        self.bubbles.puff(self.mouth_point, random.randint(2, 3), gap=6)
-
-    def move_fish(self, now):
-        if self.dragging:
-            self.animate(now)
-            return
-        (tx, ty), speed = self.choose_goal(now)
-        dx, dy = tx - self.fish.x, ty - self.fish.y
-        dist = math.hypot(dx, dy) or 1
-        want = min(speed, dist / 8)
-        ease = 0.18 if self.mode == "chase" else 0.07
-        self.vx += (dx / dist * want - self.vx) * ease
-        self.vy += (dy / dist * want - self.vy) * ease
-        if self.mode == "chase":
-            way = self.chase_way
-        else:
-            way = 1 if self.vx > 0.35 else -1 if self.vx < -0.35 else self.facing
-        if way != self.facing and not self.turn_queue:
-            t = self.frames["turn"]
-            self.turn_queue = [t[self.facing][0], t[self.facing][1], t[way][1], t[way][0]]
-            self.facing = way
-            if not self.game.sick and random.random() < 0.4:      # flick of the tail
-                self.bubbles.puff(self.tail_point, random.randint(1, 2))
-        hx, hy = self.half
-        low = self.bottom - hy
-        if self.mode == "chase":                      # dip far enough to eat off the floor
-            low = max(low, self.bottom - self.mouth_offset(self.facing)[1] - 6)
-        x = min(max(self.fish.x + self.vx, self.left + hx), self.right - hx)
-        y = min(max(self.fish.y + self.vy, self.top + hy), max(low, min(self.fish.y, low + 4)))
-        self.animate(now)
-        self.fish.move(x, y)
-
-    def animate(self, now):
-        if self.turn_queue:
-            self.fish.set_image(self.turn_queue[0])
-            if self.ticks % 2:
-                self.turn_queue.pop(0)
-            return
-        if self.game.sick:
-            anim, step = "sick", 0.6
-        else:
-            fast = now < self.eat_until or self.mode == "chase" or self.dragging
-            anim, step = "swim", 0.05 if fast else 0.22 if self.mode == "sleep" else 0.1
-        frames = self.frames[anim][self.facing]
-        self.phase = (getattr(self, "phase", 0.0) + TICK_MS / 1000 / step) % 16
-        self.fish.set_image(frames[int(self.phase) % len(frames)])
-
     # ------------------------------------------------------------ menu and shop
-    def menu(self):
+    def menu(self, fish=None):
         m = tk.Menu(self.root, tearoff=0)
         game = self.game
-        m.add_command(label=f"{game.mood}  -  {game.coins} coins", state="disabled")
-        m.add_command(label=game.progress(), state="disabled")
+
+        def note(text):
+            m.add_command(label=text, state="disabled")
+
+        if fish:
+            note(f"{fish.pet.name}  -  {fish.pet.mood}")
+            note(f"{fish.pet.type_name}  -  {fish.pet.progress()}")
+        else:
+            for f in self.fishes:
+                note(f"{f.pet.name}  -  {f.pet.mood}, {f.pet.stage}")
+        note(f"{game.coins} coins")
         m.add_separator()
         m.add_command(label=f"Feeder  ({self.hotkey_label()})", command=self.toggle_feeder)
-        if game.sick:
-            m.add_command(label=f"Give medicine  ({min(g.MEDICINE, game.coins)} coins)", command=self.cure)
+        sick = [f for f in self.fishes if f.pet.sick]
+        if fish and fish.pet.sick:
+            m.add_command(label=f"Give medicine  ({min(g.MEDICINE, game.coins)} coins)",
+                          command=lambda: self.cure([fish]))
+        elif sick:
+            m.add_command(label=f"Give medicine to all sick fish ({len(sick)})",
+                          command=lambda: self.cure(sick))
+
+        if fish:
+            m.add_command(label="Rename...", command=lambda: mytank.ask_name(self, fish.pet))
+            alone = "normal" if len(self.fishes) > 1 else "disabled"
+            m.add_command(label="Put this fish away", state=alone,
+                          command=lambda: self.set_shown(fish.pet, False))
+            m.add_command(label="Release this fish...", state=alone,
+                          command=lambda: mytank.confirm_release(self, fish.pet))
+        m.add_command(label=f"My fish...  ({len(self.fishes)}/{g.MAX_FISH} swimming, {len(game.fish)} owned)",
+                      command=self.show_my_fish)
+
         shop = tk.Menu(m, tearoff=0)
-        for title, goods in (("Fish", g.FISH), ("Upgrades", g.UPGRADES), ("Decorations", g.DECOR)):
+        aisle = tk.Menu(shop, tearoff=0)
+        for key, (label, price) in g.FISH.items():
+            have = sum(p.kind == key for p in game.fish)
+            aisle.add_command(label=f"{label}  -  {price} coins" + (f"  (you have {have})" if have else ""),
+                              command=lambda k=key: self.buy_fish(k),
+                              state="normal" if game.coins >= price else "disabled")
+        shop.add_cascade(label="Fish", menu=aisle)
+        for title, goods in (("Upgrades", g.UPGRADES), ("Decorations", g.DECOR)):
             aisle = tk.Menu(shop, tearoff=0)
             for key, (label, price) in goods.items():
                 if key in game.owned:
@@ -521,34 +370,85 @@ class App:
                                       state="normal" if game.coins >= price else "disabled")
             shop.add_cascade(label=title, menu=aisle)
         m.add_cascade(label="Shop", menu=shop)
-        fish = tk.Menu(m, tearoff=0)
-        for key, (label, _) in g.FISH.items():
-            if key in game.owned:
-                mark = "• " if key == game.fish else "   "
-                fish.add_command(label=mark + label, command=lambda k=key: self.choose(k))
-        m.add_cascade(label="My fish", menu=fish)
+
+        sizes = tk.Menu(m, tearoff=0)
+        self.size_choice.set(game.size)
+        for value in g.SIZES:
+            sizes.add_radiobutton(label=f"{value:.0%}", value=value, variable=self.size_choice,
+                                  command=lambda v=value: self.set_size(v))
+        m.add_cascade(label="Fish size", menu=sizes)
+        self.names_choice.set(game.show_names)
+        m.add_checkbutton(label="Show names", variable=self.names_choice, command=self.set_show_names)
         m.add_separator()
         m.add_command(label="Change shortcut...", command=self.ask_shortcut)
-        m.add_command(label="Show" if self.user_hidden else "Hide", command=self.toggle_hidden)
+        m.add_command(label="Show tank" if self.user_hidden else "Hide tank", command=self.toggle_hidden)
         m.add_command(label="Quit", command=self.quit)
         self.open_menu = m
         self.root.focus_force()                       # so clicking elsewhere closes the menu
         m.tk_popup(*self.root.winfo_pointerxy())
 
-    def cure(self):
-        if self.game.cure():
-            self.say("Much better. Now I'm hungry!", 4)
+    def cure(self, fishes):
+        cured = [f for f in fishes if self.game.cure(f.pet)]
+        if cured:
+            self.say("Much better. Now I'm hungry!", 4, cured[0])
             self.persist()
 
     def buy(self, key):
         if self.game.buy(key):
             self.sync_shop()
-            self.refresh_fish()
             self.persist()
 
-    def choose(self, key):
-        self.game.choose(key)
-        self.refresh_fish()
+    def buy_fish(self, kind):
+        pet = self.game.buy_fish(kind)
+        if not pet:
+            return
+        self.sync_fish()
+        self.persist()
+        if pet.shown:
+            self.say("Hi, I'm new here!", 3, self.fishes[-1])
+        else:
+            self.say("The tank is full, so your new fish\nis waiting in My fish.", 5)
+        mytank.ask_name(self, pet, "Name your new fish")
+
+    def rename(self, pet, text):
+        self.game.rename(pet, text)
+        self.sync_fish()
+        self.persist()
+        self.refresh_my_fish()
+
+    def set_shown(self, pet, shown):
+        if self.game.set_shown(pet, shown):
+            self.sync_fish()
+            self.persist()
+            self.refresh_my_fish()
+
+    def release(self, pet):
+        if self.game.release(pet):
+            self.sync_fish()
+            self.persist()
+            self.refresh_my_fish()
+
+    def set_show_names(self):
+        self.game.show_names = self.names_choice.get()
+        self.sync_fish()
+        self.persist()
+
+    def show_my_fish(self):
+        if self.my_fish_window and self.my_fish_window.alive():
+            self.my_fish_window.win.lift()
+            self.my_fish_window.win.focus_force()
+        else:
+            self.stop_feeding()
+            self.my_fish_window = mytank.MyFish(self)
+
+    def refresh_my_fish(self):
+        if self.my_fish_window and self.my_fish_window.alive():
+            self.my_fish_window.refresh()
+
+    def set_size(self, value):
+        self.game.size = value
+        self.sync_fish()
+        self.persist()
 
     def ask_shortcut(self):
         self.stop_feeding()
@@ -578,7 +478,7 @@ class App:
     # ------------------------------------------------------------ showing and hiding
     def windows(self):
         items = list(self.decor.values()) + ([self.snail] if self.snail else []) + self.bubbles.sprites
-        return [s.win for s in items + self.pellets + self.coins + [self.fish]]
+        return [s.win for s in items + self.pellets + self.coins + [f.sprite for f in self.fishes]]
 
     def raise_all(self):
         if self.overlay:
@@ -587,6 +487,9 @@ class App:
             w.lift()
         if self.bubble:
             self.bubble.lift()
+        self.dialogs = [d for d in self.dialogs if d.winfo_exists()]
+        for d in self.dialogs:                        # fish must not cover a window you're using
+            d.lift()
 
     def toggle_hidden(self):
         self.user_hidden = not self.user_hidden
@@ -602,7 +505,7 @@ class App:
             self.bubbles.clear()
             if self.bubble:
                 self.bubble.withdraw()
-        for w in self.windows():
+        for w in self.windows() + [d for d in self.dialogs if d.winfo_exists()]:
             w.withdraw() if hide else w.deiconify()
 
     # ------------------------------------------------------------ main loop
@@ -630,18 +533,37 @@ class App:
             pass
 
     def rules(self, now):
-        for event in self.game.tick(now, away=self.hidden and not self.user_hidden):
+        hungry, sick = [], []
+        swimming = {f.pet: f for f in self.fishes}
+        for event, pet in self.game.tick(now, away=self.hidden and not self.user_hidden):
             if event in ("coin", "bigcoin"):
-                self.drop_coin(event == "bigcoin")
-            elif event == "hungry":
-                self.shell.notify("Your betta is hungry", f"Press {self.hotkey_label()} to feed it.")
-                self.nag_at = 0
+                self.drop_coin(swimming[pet], event == "bigcoin")
             else:
-                self.shell.notify("Your betta is sick", "Right-click it and give it medicine.")
-                self.nag_at = 0
-        if (self.game.sick or self.game.hunger >= g.HUNGRY) and now >= self.nag_at:
-            self.nag_at = now + 60
-            self.say("I need medicine..." if self.game.sick else "I'm hungry!", 5)
+                (hungry if event == "hungry" else sick).append(pet)
+        if hungry:                                    # one notification, however many fish
+            self.shell.notify(f"{names(hungry)} {'is' if len(hungry) == 1 else 'are'} hungry",
+                              f"Press {self.hotkey_label()} to feed them.")
+        if sick:
+            self.shell.notify(f"{names(sick)} {'is' if len(sick) == 1 else 'are'} sick",
+                              "Right-click a sick fish to give it medicine.")
+        if hungry or sick:
+            self.nag_at = 0
+        if now >= self.nag_at:
+            needy = [f for f in self.fishes if f.pet.sick or f.pet.hunger >= g.HUNGRY]
+            if needy:
+                self.nag_at = now + 60
+                fish = random.choice(needy)
+                self.say("I need medicine..." if fish.pet.sick else "I'm hungry!", 5, fish)
+
+    def move_fishes(self, now):
+        crowd = len(self.fishes)
+        for i, fish in enumerate(self.fishes):
+            # with a crowd, fish that aren't after food take turns, to save CPU
+            relaxed = crowd > 2 and fish.mode != "chase" and not fish.dragging
+            if relaxed and (self.ticks + i) % 2:
+                continue
+            fish.step(now, 2 if relaxed else 1)
+            fish.breathe(now, crowd)
 
     def loop(self):
         try:
@@ -655,8 +577,7 @@ class App:
                 self.stop_feeding()
             if not self.hidden:
                 self.move_items()
-                self.move_fish(now)
-                self.breathe(now)
+                self.move_fishes(now)
                 self.bubbles.update(self.top)
                 if self.ticks % 50 == 0:
                     self.raise_all()
@@ -684,19 +605,25 @@ class App:
 
 
 def demo(app):
-    """Scripted try-out for testing: everything bought, hungry fish, three pellets."""
+    """Scripted try-out for testing: everything bought, five hungry fish, pellets and coins."""
     game = app.game
     game.owned |= set(g.CATALOG)
-    game.xp, game.coins, game.hunger, game.sick, game.fish = 60, 999, float(g.HUNGRY), False, "blue"
+    game.coins = 999
+    del game.fish[1:]
+    game.fish[0].shown = True
+    for kind in ("mustard", "violet", "crowntail", "nemo"):
+        game.new_fish(kind)
+    for pet, name in zip(game.fish, ("Sapphire", "Sunny", "Plum", "Shadow", "Mochi")):
+        pet.name, pet.xp, pet.hunger, pet.sick = name, 60, float(g.HUNGRY), False
     app.sync_shop()
-    app.refresh_fish()
+    app.sync_fish()
     cx, cy = (app.left + app.right) // 2, (app.top + app.bottom) // 2
     app.root.after(2000, app.toggle_feeder)
     for i, x in enumerate((cx - 300, cx + 300, cx)):
         app.root.after(3000 + i * 400, app.drop, x, cy - 200)
     for i in range(3):
-        app.root.after(5000 + i * 300, app.drop_coin)
-    app.root.after(6000, app.drop_coin, True)
+        app.root.after(5000 + i * 300, lambda i=i: app.drop_coin(app.fishes[i]))
+    app.root.after(6000, lambda: app.drop_coin(app.fishes[3], True))
     app.root.after(9000, app.stop_feeding)
 
 

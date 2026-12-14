@@ -15,80 +15,137 @@ def run(game, seconds, step=30):
     return events
 
 
+def names(events):
+    return [name for name, _ in events]
+
+
+def solo(hunger=0):
+    game = g.Game(0)
+    game.tank[0].hunger = hunger
+    return game, game.tank[0]
+
+
 class Rules(unittest.TestCase):
     def test_hunger_thresholds_and_single_notice(self):
-        game = g.Game(0)
-        game.hunger = 0
+        game, pet = solo()
         run(game, g.PECKISH - 1)
-        self.assertEqual(game.mood, "Full")
+        self.assertEqual(pet.mood, "Full")
         run(game, 1)
-        self.assertEqual(game.mood, "Peckish")
-        events = run(game, g.SICK - g.PECKISH)
-        self.assertEqual(events.count("hungry"), 1)
-        self.assertEqual(events.count("sick"), 1)
-        self.assertEqual(game.mood, "Sick")
+        self.assertEqual(pet.mood, "Peckish")
+        events = names(run(game, g.SICK - g.PECKISH))
+        self.assertEqual((events.count("hungry"), events.count("sick"), pet.mood), (1, 1, "Sick"))
 
     def test_coins_only_while_well_fed(self):
-        game = g.Game(0)
-        game.hunger = 0
-        events = run(game, g.PECKISH + 600)
+        game, _ = solo()
+        events = names(run(game, g.PECKISH + 600))
         self.assertEqual(events.count("coin") + events.count("bigcoin"), (g.PECKISH - 1) // g.COIN_EVERY)
 
     def test_big_coins_are_rare_and_worth_more(self):
-        game = g.Game(0)
+        game, pet = solo()
         game.rng.seed(1)
         drops = []
         for _ in range(200):
-            game.hunger = 0
-            drops += run(game, 600)
+            pet.hunger = 0
+            drops += names(run(game, 600))
         self.assertTrue(0.03 < drops.count("bigcoin") / len(drops) < 0.10)
-        self.assertEqual(game.collect(big=True), g.BIG_WORTH * game.collect())
+        self.assertEqual(g.coin_value("adult", True), g.BIG_WORTH * g.coin_value("adult"))
 
     def test_sleeping_pc_never_makes_fish_sick(self):
-        game = g.Game(0)
+        game, pet = solo(g.PECKISH)
         game.tick(10 * 3600)
-        self.assertEqual((game.mood, game.hunger), ("Hungry", g.HUNGRY))
+        self.assertEqual((pet.mood, pet.hunger), ("Hungry", g.HUNGRY))
 
     def test_no_sickness_while_tank_is_hidden(self):
-        game = g.Game(0)
+        game, pet = solo(g.PECKISH)
         for t in range(30, 6 * 3600, 30):
             game.tick(t, away=True)
-        self.assertEqual((game.mood, game.sick), ("Hungry", False))
+        self.assertEqual((pet.mood, pet.sick), ("Hungry", False))
 
     def test_clock_moving_back_is_ignored(self):
         game = g.Game(1000)
         game.tick(0)
-        self.assertEqual(game.hunger, g.PECKISH)
+        self.assertEqual(game.tank[0].hunger, g.PECKISH)
 
     def test_feeding_and_growth(self):
-        self.assertTrue(g.Game(0).wants_food())        # a brand-new fish eats at once
-        game = g.Game(0)
-        game.hunger = 0
-        self.assertFalse(game.eat())                   # full: ignores food
-        self.assertEqual(game.xp, 0)
+        self.assertTrue(g.Game(0).tank[0].wants_food())     # a brand-new fish eats at once
+        game, pet = solo()
+        self.assertFalse(game.eat(pet))                     # full: ignores food
         grew = []
         for _ in range(50):
-            game.hunger = g.HUNGRY
-            grew.append(game.eat())
-        self.assertEqual((game.stage, sum(grew)), ("adult", 2))
+            pet.hunger = g.HUNGRY
+            grew.append(game.eat(pet))
+        self.assertEqual((pet.stage, sum(grew)), ("adult", 2))
 
     def test_medicine_with_no_coins(self):
+        game, pet = solo()
+        pet.sick = True
+        self.assertFalse(pet.wants_food())
+        self.assertTrue(game.cure(pet))
+        self.assertEqual((pet.sick, game.coins), (False, 0))
+
+
+class Fish(unittest.TestCase):
+    def test_starts_with_one_and_each_purchase_is_a_new_fish(self):
         game = g.Game(0)
-        game.sick = True
-        self.assertFalse(game.wants_food())
-        self.assertTrue(game.cure())
-        self.assertEqual((game.sick, game.coins), (False, 0))
+        self.assertEqual([p.kind for p in game.fish], ["blue"])
+        self.assertIsNone(game.buy_fish("blue"))            # no coins
+        game.coins = 1000
+        bought = [game.buy_fish("blue") for _ in range(6)]
+        self.assertEqual((len(game.fish), game.coins), (7, 400))
+        self.assertEqual([p.shown for p in bought], [True] * 4 + [False] * 2)
+        self.assertEqual(len({p.name for p in game.fish}), 7)
+
+    def test_show_and_hide_limits(self):
+        game = g.Game(0)
+        first = game.fish[0]
+        self.assertFalse(game.set_shown(first, False))      # the last one stays
+        others = [game.new_fish("blue") for _ in range(5)]
+        self.assertFalse(game.set_shown(others[-1], True))  # tank is full
+        self.assertTrue(game.set_shown(first, False))
+        self.assertTrue(game.set_shown(others[-1], True))
+        self.assertEqual(len(game.tank), g.MAX_FISH)
+
+    def test_hidden_fish_are_paused(self):
+        game = g.Game(0)
+        stored = game.new_fish("blue")
+        game.set_shown(stored, False)
+        before = stored.hunger
+        events = run(game, 10 * 3600, step=30)
+        game.tick(game.last + 10 * 3600)
+        self.assertEqual((stored.hunger, stored.sick), (before, False))
+        self.assertNotIn(stored, [p for _, p in events])
+
+    def test_each_fish_has_its_own_stats(self):
+        game = g.Game(0)
+        first, second = game.fish[0], game.new_fish("blue")
+        game.eat(first)
+        self.assertEqual((first.xp, second.xp), (1, 0))
+        self.assertLess(first.hunger, second.hunger)
+
+    def test_names(self):
+        game = g.Game(0)
+        pet = game.fish[0]
+        game.rename(pet, "  Sir   Bubbles the Third of Aquarium\n")
+        self.assertEqual(pet.name, "Sir Bubbles the")
+        game.rename(pet, "Nemo \U0001F420")
+        self.assertEqual(pet.name, "Nemo")
+        game.rename(pet, "   ")
+        self.assertEqual(pet.name, "Nemo")
+
+    def test_release(self):
+        game = g.Game(0)
+        self.assertFalse(game.release(game.fish[0]))
+        stored = game.new_fish("blue")
+        game.set_shown(stored, False)
+        self.assertTrue(game.release(stored))
+        self.assertEqual(len(game.fish), 1)
 
     def test_shop(self):
         game = g.Game(0)
-        self.assertFalse(game.buy("rainbow"))
-        game.coins = 150
-        self.assertTrue(game.buy("rainbow"))
-        self.assertEqual((game.coins, game.fish), (0, "rainbow"))
-        game.coins = 500
-        self.assertFalse(game.buy("rainbow"))          # already owned
-        game.choose("redblue")
-        self.assertEqual(game.fish, "rainbow")
+        game.coins = 25
+        self.assertTrue(game.buy("rock"))
+        self.assertFalse(game.buy("rock"))
+        self.assertEqual(game.coins, 0)
 
 
 class Art(unittest.TestCase):
@@ -113,14 +170,54 @@ class Saving(unittest.TestCase):
     def tearDown(self):
         self.dir.cleanup()
 
-    def test_round_trip_and_offline_cap(self):
+    def write(self, data):
+        with open(self.path, "w") as f:
+            json.dump(data, f)
+
+    def test_round_trip_keeps_hidden_fish_paused(self):
         game = g.Game(100)
-        game.coins, game.xp, game.decor = 42, 20, {"rock": 300}
+        game.coins, game.decor, game.size, game.show_names = 42, {"rock": 300}, 0.75, False
         game.owned.add("rock")
+        game.fish[0].xp = 20
+        stored = game.new_fish("wild")
+        game.rename(stored, "Ghost")
+        game.set_shown(stored, False)
         game.save(self.path)
         back = g.Game.load(self.path, 100 + 86400)
-        self.assertEqual((back.coins, back.stage, back.decor), (42, "juvenile", {"rock": 300}))
-        self.assertEqual((back.hunger, back.sick), (g.HUNGRY, False))
+        self.assertEqual((back.coins, back.decor, back.size, back.show_names), (42, {"rock": 300}, 0.75, False))
+        self.assertEqual([(p.kind, p.name, p.shown, p.stage) for p in back.fish],
+                         [("blue", "Betta 1", True, "juvenile"), ("wild", "Ghost", False, "baby")])
+        self.assertEqual([p.hunger for p in back.fish], [g.HUNGRY, g.PECKISH])
+
+    def test_save_from_the_one_fish_version_is_converted(self):
+        self.write({"coins": 19, "xp": 14, "hunger": 1640.9, "sick": False, "fish": "redblue",
+                    "owned": ["blue", "redblue"], "decor": {}, "hotkey": "ctrl+alt+f", "last": 500.0})
+        game = g.Game.load(self.path, 500.0)
+        self.assertFalse(os.path.exists(self.path + ".bak"))
+        self.assertEqual([(p.kind, p.xp, p.shown) for p in game.fish], [("redblue", 14, True)])
+        self.assertEqual((game.coins, game.owned), (19, set()))
+
+    def test_save_from_the_five_fish_version_is_converted(self):
+        entry = lambda kind, xp: {"kind": kind, "xp": xp, "hunger": 900.0, "sick": False}
+        self.write({"version": 2, "coins": 110, "owned": ["blue", "redblue"], "decor": {}, "size": 1.0,
+                    "hotkey": "ctrl+alt+f", "last": 500.0,
+                    "tank": [entry("redblue", 17), entry("blue", 1), entry("blue", 0), entry("blue", 0)]})
+        game = g.Game.load(self.path, 500.0)
+        self.assertFalse(os.path.exists(self.path + ".bak"))
+        self.assertEqual([(p.kind, p.xp, p.name, p.shown) for p in game.fish],
+                         [("redblue", 17, "Betta 1", True), ("blue", 1, "Betta 2", True),
+                          ("blue", 0, "Betta 3", True), ("blue", 0, "Betta 4", True)])
+        self.assertEqual(game.coins, 110)
+
+    def test_unknown_values_fall_back(self):
+        game = g.Game(0)
+        game.save(self.path)
+        with open(self.path) as f:
+            data = json.load(f)
+        data["size"], data["fish"][0]["kind"], data["fish"][0]["shown"] = 9, "shark", False
+        self.write(data)
+        back = g.Game.load(self.path, 0)
+        self.assertEqual((back.size, back.fish[0].kind, back.fish[0].shown), (1.0, "blue", True))
 
     def test_damaged_save_is_kept_aside(self):
         with open(self.path, "w") as f:

@@ -8,42 +8,57 @@ HUNGRY = 60 * 60
 SICK = 4 * 60 * 60
 SATED = 5 * 60             # below this the fish ignores food
 GAP = 60                   # a longer silence means the PC slept or the app was closed
-COIN_EVERY = 60            # one coin a minute while well fed
+COIN_EVERY = 60            # each well-fed fish drops one coin a minute
 FOOD = {"basic": 20 * 60, "premium": 40 * 60}
 STAGES = (("baby", 0), ("juvenile", 15), ("adult", 50))    # (name, meals needed)
 COIN_VALUE = {"baby": 1, "juvenile": 2, "adult": 3}
 MEDICINE = 20
 BIG_CHANCE = 0.06          # share of dropped coins that are big ones
 BIG_WORTH = 5              # a big coin is worth this many normal ones
+MAX_FISH = 5               # swimming at once; any number can be owned
+NAME_LIMIT = 16
+SIZES = (0.5, 0.75, 1.0, 1.25, 1.5)
 
-FISH = {"blue": ("Blue betta", 0), "rainbow": ("Rainbow betta", 150),
-        "redblue": ("Red-blue betta", 150), "scarlet": ("Scarlet betta", 180),
-        "mustard": ("Mustard gas betta", 220), "nemo": ("Nemo koi betta", 260),
-        "violet": ("Violet betta", 300), "crowntail": ("Black crowntail", 400),
-        "wild": ("Wild betta", 500)}
+# variety: (real-world tail / colour name, price), cheapest first.  The keys name the art folders.
+FISH = {"blue": ("Royal Blue Halfmoon", 100), "scarlet": ("Super Red Halfmoon", 120),
+        "crowntail": ("Black-Red Crowntail", 160), "wild": ("Wild-type Betta", 200),
+        "redblue": ("Red-Blue Marble Halfmoon", 250), "mustard": ("Mustard Gas Halfmoon", 300),
+        "violet": ("Purple Butterfly Rosetail", 400), "nemo": ("Koi Halfmoon", 500),
+        "rainbow": ("Candy Rosetail", 600)}
 DECOR = {"grass": ("Green plant", 30), "redplant": ("Red plant", 40),
          "rock": ("Rock", 25), "castle": ("Castle", 80)}
 UPGRADES = {"premium": ("Premium food (twice as filling)", 60),
             "snail": ("Snail (collects coins)", 100)}
-CATALOG = {**FISH, **UPGRADES, **DECOR}
+CATALOG = {**UPGRADES, **DECOR}     # bought once; fish can be bought again and again
 
 
-class Game:
-    def __init__(self, now):
-        self.coins = 0
-        self.xp = 0
-        self.hunger = float(PECKISH)     # a new fish is ready for its first meal
-        self.sick = False
-        self.fish = "blue"
-        self.owned = {"blue"}
-        self.decor = {}                  # kind -> x position
-        self.hotkey = "ctrl+alt+f"
-        self.last = now
+def coin_value(stage, big=False):
+    return COIN_VALUE[stage] * (BIG_WORTH if big else 1)
+
+
+def clean_name(text):
+    """A typed name made safe to show: one line, short, no emoji (old Tk can't draw them)."""
+    kept = "".join(c for c in str(text) if c.isprintable() and ord(c) <= 0xFFFF)
+    return " ".join(kept.split())[:NAME_LIMIT].strip()
+
+
+class Pet:
+    """One fish you own.  Only fish that are `shown` swim, get hungry and drop coins."""
+
+    def __init__(self, kind, name, xp=0, hunger=PECKISH, sick=False, shown=True):
+        self.kind = kind
+        self.name = name
+        self.xp = xp
+        self.hunger = float(hunger)      # a new fish is ready for its first meal
+        self.sick = sick
+        self.shown = shown
         self.coin_clock = 0.0
         self.told_hungry = False
-        self.rng = random.Random()
 
-    # ------------------------------------------------------------ state
+    @property
+    def type_name(self):
+        return FISH[self.kind][0]
+
     @property
     def stage(self):
         return [name for name, need in STAGES if self.xp >= need][-1]
@@ -62,79 +77,132 @@ class Game:
                 return f"{self.stage.title()} ({self.xp}/{need} meals to {name})"
         return "Adult"
 
-    # ------------------------------------------------------------ time
-    def tick(self, now, away=False):
-        """Advance to `now`; returns events: "coin", "bigcoin", "hungry", "sick".
-        away: the player can't see the tank (fullscreen), so it can't get sick."""
-        dt = max(0.0, now - self.last)
-        self.last = now
-        events = []
-        if away or dt > GAP:                            # away: hunger stops at "hungry"
-            self.hunger = max(self.hunger, min(self.hunger + dt, HUNGRY))
-        else:
-            self.hunger += dt
-            if not self.sick and self.hunger >= SICK:
-                self.sick = True
-                events.append("sick")
-            if not self.sick and self.hunger < PECKISH:
-                self.coin_clock += dt
-                while self.coin_clock >= COIN_EVERY:
-                    self.coin_clock -= COIN_EVERY
-                    events.append("bigcoin" if self.rng.random() < BIG_CHANCE else "coin")
-        if self.hunger >= HUNGRY and not self.sick and not self.told_hungry:
-            self.told_hungry = True
-            events.append("hungry")
-        return events
-
-    # ------------------------------------------------------------ actions
     def wants_food(self):
         return not self.sick and self.hunger > SATED
 
-    def eat(self):
+
+class Game:
+    def __init__(self, now):
+        self.coins = 0
+        self.fish = []
+        self.new_fish("blue")            # you start with one
+        self.owned = set()               # upgrades and decorations
+        self.decor = {}                  # kind -> x position
+        self.hotkey = "ctrl+alt+f"
+        self.size = 1.0
+        self.show_names = True
+        self.last = now
+        self.rng = random.Random()
+
+    @property
+    def tank(self):
+        return [p for p in self.fish if p.shown]
+
+    def default_name(self):
+        taken = {p.name for p in self.fish}
+        n = 1
+        while f"Betta {n}" in taken:
+            n += 1
+        return f"Betta {n}"
+
+    # ------------------------------------------------------------ time
+    def tick(self, now, away=False):
+        """Advance to `now`; returns (event, pet) pairs: "coin", "bigcoin", "hungry", "sick".
+        away: the player can't see the tank (fullscreen), so no fish can get sick."""
+        dt = max(0.0, now - self.last)
+        self.last = now
+        events = []
+        for pet in self.tank:
+            if away or dt > GAP:                        # away: hunger stops at "hungry"
+                pet.hunger = max(pet.hunger, min(pet.hunger + dt, HUNGRY))
+            else:
+                pet.hunger += dt
+                if not pet.sick and pet.hunger >= SICK:
+                    pet.sick = True
+                    events.append(("sick", pet))
+                if not pet.sick and pet.hunger < PECKISH:
+                    pet.coin_clock += dt
+                    while pet.coin_clock >= COIN_EVERY:
+                        pet.coin_clock -= COIN_EVERY
+                        big = self.rng.random() < BIG_CHANCE
+                        events.append(("bigcoin" if big else "coin", pet))
+            if pet.hunger >= HUNGRY and not pet.sick and not pet.told_hungry:
+                pet.told_hungry = True
+                events.append(("hungry", pet))
+        return events
+
+    # ------------------------------------------------------------ feeding and care
+    def eat(self, pet):
         """One pellet. Returns True if the fish grew."""
-        if not self.wants_food():
+        if not pet.wants_food():
             return False
-        before = self.stage
-        self.hunger = max(0.0, self.hunger - FOOD["premium" if "premium" in self.owned else "basic"])
-        self.xp += 1
-        if self.hunger < HUNGRY:
-            self.told_hungry = False
-        return self.stage != before
+        before = pet.stage
+        pet.hunger = max(0.0, pet.hunger - FOOD["premium" if "premium" in self.owned else "basic"])
+        pet.xp += 1
+        if pet.hunger < HUNGRY:
+            pet.told_hungry = False
+        return pet.stage != before
 
-    def collect(self, big=False):
-        value = COIN_VALUE[self.stage] * (BIG_WORTH if big else 1)
-        self.coins += value
-        return value
-
-    def cure(self):
+    def cure(self, pet):
         """Medicine costs what you can afford, so a sick fish is never stuck."""
-        if not self.sick:
+        if not pet.sick:
             return False
         self.coins -= min(MEDICINE, self.coins)
-        self.sick = False
-        self.hunger = float(HUNGRY)
-        self.told_hungry = True
+        pet.sick = False
+        pet.hunger = float(HUNGRY)
+        pet.told_hungry = True
+        return True
+
+    # ------------------------------------------------------------ your fish
+    def new_fish(self, kind):
+        """A fish with its own stats; it waits in storage if the tank is full."""
+        pet = Pet(kind, self.default_name(), shown=len(self.tank) < MAX_FISH)
+        self.fish.append(pet)
+        return pet
+
+    def buy_fish(self, kind):
+        """Returns the new fish, or None if you can't afford it."""
+        price = FISH[kind][1]
+        if self.coins < price:
+            return None
+        self.coins -= price
+        return self.new_fish(kind)
+
+    def can_toggle(self, pet):
+        """At least one fish stays in the tank, and no more than MAX_FISH."""
+        return len(self.tank) > 1 if pet.shown else len(self.tank) < MAX_FISH
+
+    def set_shown(self, pet, shown):
+        if pet.shown != shown and self.can_toggle(pet):
+            pet.shown = shown
+        return pet.shown == shown
+
+    def rename(self, pet, text):
+        pet.name = clean_name(text) or pet.name
+
+    def release(self, pet):
+        """Give a fish away for good. The last one in the tank stays."""
+        if pet not in self.fish or (pet.shown and len(self.tank) <= 1):
+            return False
+        self.fish.remove(pet)
         return True
 
     def buy(self, item):
+        """An upgrade or decoration."""
         price = CATALOG[item][1]
         if item in self.owned or self.coins < price:
             return False
         self.coins -= price
         self.owned.add(item)
-        if item in FISH:
-            self.fish = item
         return True
-
-    def choose(self, fish):
-        if fish in FISH and fish in self.owned:
-            self.fish = fish
 
     # ------------------------------------------------------------ saving
     def save(self, path):
-        data = {"coins": self.coins, "xp": self.xp, "hunger": self.hunger, "sick": self.sick,
-                "fish": self.fish, "owned": sorted(self.owned), "decor": self.decor,
-                "hotkey": self.hotkey, "last": self.last}
+        data = {"version": 3, "coins": self.coins, "owned": sorted(self.owned), "decor": self.decor,
+                "hotkey": self.hotkey, "size": self.size, "show_names": self.show_names,
+                "last": self.last,
+                "fish": [{"kind": p.kind, "name": p.name, "xp": p.xp, "hunger": p.hunger,
+                          "sick": p.sick, "shown": p.shown} for p in self.fish]}
         with open(path + ".tmp", "w", encoding="utf-8") as f:
             json.dump(data, f, indent=1)
         os.replace(path + ".tmp", path)
@@ -146,20 +214,36 @@ class Game:
             with open(path, encoding="utf-8") as f:
                 data = json.load(f)
             game.coins = max(0, int(data["coins"]))
-            game.xp = max(0, int(data["xp"]))
-            game.hunger = max(0.0, float(data["hunger"]))
-            game.sick = bool(data["sick"])
-            game.owned = {i for i in data["owned"] if i in CATALOG} | {"blue"}
-            game.choose(data["fish"])
+            game.owned = {i for i in data["owned"] if i in CATALOG}
+            if data.get("version") == 3:
+                entries = data["fish"]
+            elif "tank" in data:                      # version 2: the fish that were swimming
+                entries = data["tank"]
+            else:                                     # version 1: one fish at the top level
+                entries = [{**data, "kind": data["fish"]}]
+            game.fish = []
+            for p in entries:
+                pet = Pet(p["kind"] if p["kind"] in FISH else "blue",
+                          clean_name(p.get("name", "")) or game.default_name(),
+                          max(0, int(p["xp"])), max(0.0, float(p["hunger"])), bool(p["sick"]),
+                          bool(p.get("shown", True)) and len(game.tank) < MAX_FISH)
+                game.fish.append(pet)
+            if not game.fish:
+                game.new_fish("blue")
+            if not game.tank:
+                game.fish[0].shown = True
             game.decor = {k: int(v) for k, v in data["decor"].items() if k in DECOR}
             game.hotkey = str(data["hotkey"])
+            game.size = data.get("size") if data.get("size") in SIZES else 1.0
+            game.show_names = bool(data.get("show_names", True))
             game.last = float(data["last"])
         except FileNotFoundError:
             return cls(now)
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             os.replace(path, path + ".bak")           # keep the damaged file for rescue
             return cls(now)
-        away = max(0.0, now - game.last)               # closing the app never makes it sick
-        game.hunger = max(game.hunger, min(game.hunger + away, HUNGRY))
+        away = max(0.0, now - game.last)               # closing the app never makes fish sick
+        for pet in game.tank:
+            pet.hunger = max(pet.hunger, min(pet.hunger + away, HUNGRY))
         game.last = now
         return game
