@@ -600,14 +600,10 @@ class App:
                 self.say("I need medicine..." if fish.pet.sick else "I'm hungry!", 5, fish)
 
     def move_fishes(self, now):
-        crowd = len(self.fishes)
-        for i, fish in enumerate(self.fishes):
-            # with a crowd, fish that aren't after food take turns, to save CPU
-            relaxed = crowd > 2 and fish.mode != "chase" and not fish.dragging
-            if relaxed and (self.ticks + i) % 2:
-                continue
-            fish.step(now, 2 if relaxed else 1)
-            fish.breathe(now, crowd)
+        # every fish, every frame: skipping frames for a crowd made them visibly stutter
+        for fish in self.fishes:
+            fish.step(now, 1)
+            fish.breathe(now, len(self.fishes))
 
     def loop(self):
         try:
