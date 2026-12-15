@@ -77,6 +77,7 @@ class App:
                                self.picture(ITEMS, "bubble_pop.png"), self.bubble_click)
         self.size_choice = tk.DoubleVar(value=self.game.size)
         self.names_choice = tk.BooleanVar(value=self.game.show_names)
+        self.sandbox_choice = tk.BooleanVar(value=False)
         self.dialogs, self.my_fish_window = [], None
         self.sync_fish()
         self.sync_shop()
@@ -136,8 +137,8 @@ class App:
 
     def describe(self, fish):
         pet = fish.pet
-        self.say(f"{pet.name}: {pet.mood}\n{pet.type_name}\n{pet.progress()}\n"
-                 f"{self.game.coins} coins", 4, fish)
+        purse = "Sandbox mode" if self.game.sandbox else f"{self.game.coins} coins"
+        self.say(f"{pet.name}: {pet.mood}\n{pet.type_name}\n{pet.progress()}\n{purse}", 4, fish)
 
     # ------------------------------------------------------------ speech bubble
     def say(self, text, seconds=3, fish=None):
@@ -331,7 +332,7 @@ class App:
         else:
             for f in self.fishes:
                 note(f"{f.pet.name}  -  {f.pet.mood}, {f.pet.stage}")
-        note(f"{game.coins} coins")
+        note("SANDBOX - free fish, no coins" if game.sandbox else f"{game.coins} coins")
         m.add_separator()
         m.add_command(label=f"Feeder  ({self.hotkey_label()})", command=self.toggle_feeder)
         sick = [f for f in self.fishes if f.pet.sick]
@@ -347,29 +348,39 @@ class App:
             alone = "normal" if len(self.fishes) > 1 else "disabled"
             m.add_command(label="Put this fish away", state=alone,
                           command=lambda: self.set_shown(fish.pet, False))
-            m.add_command(label="Release this fish...", state=alone,
-                          command=lambda: mytank.confirm_release(self, fish.pet))
+            if game.sandbox:
+                m.add_command(label="Remove this fish", state=alone, command=lambda: self.release(fish.pet))
+            else:
+                m.add_command(label="Release this fish...", state=alone,
+                              command=lambda: mytank.confirm_release(self, fish.pet))
+        if game.sandbox:
+            add = tk.Menu(m, tearoff=0)
+            for key, (label, _) in g.FISH.items():
+                add.add_command(label=label, command=lambda k=key: self.add_free(k))
+            m.add_cascade(label=f"Add a fish  ({len(self.fishes)}/{g.MAX_FISH})", menu=add,
+                          state="normal" if len(self.fishes) < g.MAX_FISH else "disabled")
         m.add_command(label=f"My fish...  ({len(self.fishes)}/{g.MAX_FISH} swimming, {len(game.fish)} owned)",
                       command=self.show_my_fish)
 
-        shop = tk.Menu(m, tearoff=0)
-        aisle = tk.Menu(shop, tearoff=0)
-        for key, (label, price) in g.FISH.items():
-            have = sum(p.kind == key for p in game.fish)
-            aisle.add_command(label=f"{label}  -  {price} coins" + (f"  (you have {have})" if have else ""),
-                              command=lambda k=key: self.buy_fish(k),
-                              state="normal" if game.coins >= price else "disabled")
-        shop.add_cascade(label="Fish", menu=aisle)
-        for title, goods in (("Upgrades", g.UPGRADES), ("Decorations", g.DECOR)):
+        if not game.sandbox:
+            shop = tk.Menu(m, tearoff=0)
             aisle = tk.Menu(shop, tearoff=0)
-            for key, (label, price) in goods.items():
-                if key in game.owned:
-                    aisle.add_command(label=f"{label}  -  owned", state="disabled")
-                else:
-                    aisle.add_command(label=f"{label}  -  {price} coins", command=lambda k=key: self.buy(k),
-                                      state="normal" if game.coins >= price else "disabled")
-            shop.add_cascade(label=title, menu=aisle)
-        m.add_cascade(label="Shop", menu=shop)
+            for key, (label, price) in g.FISH.items():
+                have = sum(p.kind == key for p in game.fish)
+                aisle.add_command(label=f"{label}  -  {price} coins" + (f"  (you have {have})" if have else ""),
+                                  command=lambda k=key: self.buy_fish(k),
+                                  state="normal" if game.coins >= price else "disabled")
+            shop.add_cascade(label="Fish", menu=aisle)
+            for title, goods in (("Upgrades", g.UPGRADES), ("Decorations", g.DECOR)):
+                aisle = tk.Menu(shop, tearoff=0)
+                for key, (label, price) in goods.items():
+                    if key in game.owned:
+                        aisle.add_command(label=f"{label}  -  owned", state="disabled")
+                    else:
+                        aisle.add_command(label=f"{label}  -  {price} coins", command=lambda k=key: self.buy(k),
+                                          state="normal" if game.coins >= price else "disabled")
+                shop.add_cascade(label=title, menu=aisle)
+            m.add_cascade(label="Shop", menu=shop)
 
         sizes = tk.Menu(m, tearoff=0)
         self.size_choice.set(game.size)
@@ -380,6 +391,9 @@ class App:
         self.names_choice.set(game.show_names)
         m.add_checkbutton(label="Show names", variable=self.names_choice, command=self.set_show_names)
         m.add_separator()
+        self.sandbox_choice.set(game.sandbox)
+        m.add_checkbutton(label="Sandbox mode", variable=self.sandbox_choice,
+                          command=lambda: self.set_sandbox(self.sandbox_choice.get()))
         m.add_command(label="Change shortcut...", command=self.ask_shortcut)
         m.add_command(label="Show tank" if self.user_hidden else "Hide tank", command=self.toggle_hidden)
         m.add_command(label="Quit", command=self.quit)
@@ -409,6 +423,31 @@ class App:
         else:
             self.say("The tank is full, so your new fish\nis waiting in My fish.", 5)
         mytank.ask_name(self, pet, "Name your new fish")
+
+    def add_free(self, kind):
+        if self.game.add_free(kind):
+            self.sync_fish()
+            self.persist()
+            self.refresh_my_fish()
+
+    def set_sandbox(self, on):
+        if on == self.game.sandbox:
+            return
+        self.stop_feeding()
+        for coin in self.coins[:]:               # bank what is on screen before leaving
+            self.collect(coin)
+        for pellet in self.pellets[:]:
+            self.take_pellet(pellet)
+        self.bubbles.clear()
+        for d in self.dialogs:                   # they list the other mode's fish
+            if d.winfo_exists():
+                d.destroy()
+        self.game.set_sandbox(on)
+        self.sandbox_choice.set(on)
+        self.sync_fish()
+        self.persist()
+        self.say("Sandbox mode: add any fish, free.\nYour own fish are resting." if on
+                 else "Back to your own fish!", 5)
 
     def rename(self, pet, text):
         self.game.rename(pet, text)
@@ -543,6 +582,8 @@ class App:
                 self.drop_coin(swimming[pet], event == "bigcoin")
             else:
                 (hungry if event == "hungry" else sick).append(pet)
+        if self.game.sandbox:                         # just for fun: no reminders
+            return
         if hungry:                                    # one notification, however many fish
             self.shell.notify(f"{names(hungry)} {'is' if len(hungry) == 1 else 'are'} hungry",
                               f"Press {self.hotkey_label()} to feed them.")

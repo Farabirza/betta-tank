@@ -68,7 +68,8 @@ class MyFish:
 
     def __init__(self, app):
         self.app = app
-        self.win = box(app, "My fish")
+        sandbox = app.game.sandbox
+        self.win = box(app, "Sandbox fish" if sandbox else "My fish")
         self.top = tk.Label(self.win, pady=6)
         self.top.pack()
         frame = tk.Frame(self.win)
@@ -90,10 +91,22 @@ class MyFish:
         self.toggle_button = tk.Button(row, width=12, command=self.toggle)
         self.rename_button = tk.Button(row, width=12, text="Rename...",
                                        command=lambda: ask_name(app, self.picked()))
-        self.release_button = tk.Button(row, width=12, text="Release...",
-                                        command=lambda: confirm_release(app, self.picked()))
+        if sandbox:                              # nothing to lose here, so no "are you sure"
+            self.release_button = tk.Button(row, width=12, text="Remove",
+                                            command=lambda: app.release(self.picked()))
+        else:
+            self.release_button = tk.Button(row, width=12, text="Release...",
+                                            command=lambda: confirm_release(app, self.picked()))
         for b in (self.toggle_button, self.rename_button, self.release_button):
             b.pack(side="left", padx=4)
+        self.add_button = None
+        if sandbox:
+            self.add_button = tk.Menubutton(row, text="Add a fish", width=12, relief="raised")
+            menu = tk.Menu(self.add_button, tearoff=0)
+            for key, (label, _) in g.FISH.items():
+                menu.add_command(label=label, command=lambda k=key: app.add_free(k))
+            self.add_button.config(menu=menu)
+            self.add_button.pack(side="left", padx=4)
         tk.Checkbutton(row, text="Show names on screen", variable=app.names_choice,
                        command=app.set_show_names).pack(side="left", padx=12)
 
@@ -126,8 +139,9 @@ class MyFish:
                 self.tree.insert("", index, iid=row, values=values)
             elif tuple(self.tree.item(row, "values")) != values:
                 self.tree.item(row, values=values)
-        self.top.config(text=f"{len(game.tank)} of {g.MAX_FISH} places in the tank used   •   "
-                             f"{len(game.fish)} fish owned   •   {game.coins} coins")
+        rest = (f"Sandbox: {len(game.fish)} fish   •   free, no coins" if game.sandbox
+                else f"{len(game.fish)} fish owned   •   {game.coins} coins")
+        self.top.config(text=f"{len(game.tank)} of {g.MAX_FISH} places in the tank used   •   {rest}")
         self.buttons()
 
     def buttons(self):
@@ -136,6 +150,8 @@ class MyFish:
         self.toggle_button.config(text="Put away" if pet and pet.shown else "Show in tank",
                                   state=state(pet and game.can_toggle(pet)))
         self.rename_button.config(state=state(pet))
+        if self.add_button:
+            self.add_button.config(state=state(len(game.tank) < g.MAX_FISH))
         self.release_button.config(state=state(pet and (not pet.shown or len(game.tank) > 1)))
 
     def toggle(self):

@@ -51,6 +51,17 @@ The feeder shortcut can be changed from the menu.
 - **Show names** writes each name above its fish.
 - **Fish size** sets how big they all are: 50%, 75%, 100%, 125% or 150%.
 
+## Sandbox mode
+
+Right-click a fish or the tray icon and tick **Sandbox mode** to play without coins.
+
+- Add any of the fish types for free, fully grown, and remove them whenever you like. Up to 5 swim
+  at once and at least one stays.
+- No coins drop, nothing gets sick and there are no reminders. The shop is hidden.
+- Your own fish are **paused** and untouched. Untick it to get them back.
+- The first visit starts with copies of the fish in your tank. After that the sandbox stays as you
+  left it. The app always opens in normal mode.
+
 ## The game
 
 - **Hunger:** peckish 30 minutes after being full, hungry after 1 hour (you get a notification),

@@ -148,6 +148,46 @@ class Fish(unittest.TestCase):
         self.assertEqual(game.coins, 0)
 
 
+class Sandbox(unittest.TestCase):
+    def test_free_fish_leave_your_own_alone(self):
+        game = g.Game(0)
+        mine = game.fish[0]
+        self.assertIsNone(game.add_free("dumbo"))           # only inside the sandbox
+        game.set_sandbox(True)
+        self.assertEqual([(p.kind, p.name) for p in game.fish], [("blue", "Betta 1")])
+        added = [game.add_free("sunset") for _ in range(5)]
+        self.assertEqual((added[0].stage, len(game.tank), added[-1]), ("adult", g.MAX_FISH, None))
+        self.assertTrue(game.release(game.fish[0]))         # the copy, not your fish
+        self.assertIsNone(game.buy_fish("blue"))
+        game.coins = 500
+        self.assertFalse(game.buy("rock"))
+        game.set_sandbox(False)
+        self.assertEqual((game.fish, game.coins), ([mine], 500))
+
+    def test_no_coins_no_sickness_and_your_fish_are_paused(self):
+        game = g.Game(0)
+        mine = game.fish[0]
+        game.set_sandbox(True)
+        game.fish[0].hunger = 0
+        events = names(run(game, 10 * 3600))
+        self.assertEqual(events, ["hungry"])
+        game.set_sandbox(False)
+        game.tick(game.last + 1)
+        self.assertLess(mine.hunger, g.PECKISH + 2)
+
+    def test_both_tanks_are_saved(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game = g.Game(0)
+            game.set_sandbox(True)
+            game.add_free("alien")
+            game.save(path)
+            back = g.Game.load(path, 0)
+            self.assertFalse(back.sandbox)
+            self.assertEqual([p.kind for p in back.own], ["blue"])
+            self.assertEqual([p.kind for p in back.play], ["blue", "alien"])
+
+
 class Art(unittest.TestCase):
     def test_every_fish_in_the_shop_has_all_its_pictures(self):
         root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sprites")

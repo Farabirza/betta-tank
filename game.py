@@ -87,7 +87,8 @@ class Pet:
 class Game:
     def __init__(self, now):
         self.coins = 0
-        self.fish = []
+        self.own, self.play = [], []     # your fish, and the free ones in sandbox mode
+        self.sandbox = False
         self.new_fish("blue")            # you start with one
         self.owned = set()               # upgrades and decorations
         self.decor = {}                  # kind -> x position
@@ -96,6 +97,11 @@ class Game:
         self.show_names = True
         self.last = now
         self.rng = random.Random()
+
+    @property
+    def fish(self):
+        """The fish of the mode you are in."""
+        return self.play if self.sandbox else self.own
 
     @property
     def tank(self):
@@ -114,6 +120,7 @@ class Game:
         away: the player can't see the tank (fullscreen), so no fish can get sick."""
         dt = max(0.0, now - self.last)
         self.last = now
+        away = away or self.sandbox          # play fish never get sick or drop coins
         events = []
         for pet in self.tank:
             if away or dt > GAP:                        # away: hunger stops at "hungry"
@@ -166,10 +173,26 @@ class Game:
     def buy_fish(self, kind):
         """Returns the new fish, or None if you can't afford it."""
         price = FISH[kind][1]
-        if self.coins < price:
+        if self.sandbox or self.coins < price:
             return None
         self.coins -= price
         return self.new_fish(kind)
+
+    # ------------------------------------------------------------ sandbox
+    def set_sandbox(self, on):
+        """Your own fish are paused while you play.  The first visit starts with copies of
+        the fish in your tank; later visits find the sandbox as you left it."""
+        if on and not self.play:
+            self.play = [Pet(p.kind, p.name, p.xp) for p in self.tank]
+        self.sandbox = bool(on)
+
+    def add_free(self, kind):
+        """A grown fish for the sandbox; None outside it or when its tank is full."""
+        if not self.sandbox or len(self.tank) >= MAX_FISH:
+            return None
+        pet = self.new_fish(kind)
+        pet.xp = STAGES[-1][1]
+        return pet
 
     def can_toggle(self, pet):
         """At least one fish stays in the tank, and no more than MAX_FISH."""
@@ -193,7 +216,7 @@ class Game:
     def buy(self, item):
         """An upgrade or decoration."""
         price = CATALOG[item][1]
-        if item in self.owned or self.coins < price:
+        if self.sandbox or item in self.owned or self.coins < price:
             return False
         self.coins -= price
         self.owned.add(item)
@@ -201,11 +224,13 @@ class Game:
 
     # ------------------------------------------------------------ saving
     def save(self, path):
+        def entries(pets):
+            return [{"kind": p.kind, "name": p.name, "xp": p.xp, "hunger": p.hunger,
+                     "sick": p.sick, "shown": p.shown} for p in pets]
+
         data = {"version": 3, "coins": self.coins, "owned": sorted(self.owned), "decor": self.decor,
                 "hotkey": self.hotkey, "size": self.size, "show_names": self.show_names,
-                "last": self.last,
-                "fish": [{"kind": p.kind, "name": p.name, "xp": p.xp, "hunger": p.hunger,
-                          "sick": p.sick, "shown": p.shown} for p in self.fish]}
+                "last": self.last, "fish": entries(self.own), "sandbox": entries(self.play)}
         with open(path + ".tmp", "w", encoding="utf-8") as f:
             json.dump(data, f, indent=1)
         os.replace(path + ".tmp", path)
@@ -224,17 +249,21 @@ class Game:
                 entries = data["tank"]
             else:                                     # version 1: one fish at the top level
                 entries = [{**data, "kind": data["fish"]}]
-            game.fish = []
-            for p in entries:
-                pet = Pet(p["kind"] if p["kind"] in FISH else "blue",
-                          clean_name(p.get("name", "")) or game.default_name(),
-                          max(0, int(p["xp"])), max(0.0, float(p["hunger"])), bool(p["sick"]),
-                          bool(p.get("shown", True)) and len(game.tank) < MAX_FISH)
-                game.fish.append(pet)
-            if not game.fish:
+            def read(entries, pets):
+                for p in entries:
+                    swimming = sum(q.shown for q in pets)
+                    pets.append(Pet(p["kind"] if p["kind"] in FISH else "blue",
+                                    clean_name(p.get("name", "")) or f"Betta {len(pets) + 1}",
+                                    max(0, int(p["xp"])), max(0.0, float(p["hunger"])), bool(p["sick"]),
+                                    bool(p.get("shown", True)) and swimming < MAX_FISH))
+                if pets and not any(q.shown for q in pets):
+                    pets[0].shown = True
+
+            game.own = []
+            read(entries, game.own)
+            read(data.get("sandbox", []), game.play)
+            if not game.own:
                 game.new_fish("blue")
-            if not game.tank:
-                game.fish[0].shown = True
             game.decor = {k: int(v) for k, v in data["decor"].items() if k in DECOR}
             game.hotkey = str(data["hotkey"])
             game.size = data.get("size") if data.get("size") in SIZES else 1.0
