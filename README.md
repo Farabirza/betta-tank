@@ -119,6 +119,7 @@ background). After changing one, run these (they need `pip install Pillow numpy`
 ```
 python tools/slice_sheets.py
 python tools/make_items.py
+python tools/make_lineup.py
 ```
 
 Tests: `python -m unittest test_game`
