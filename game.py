@@ -11,10 +11,12 @@ GAP = 60                   # a longer silence means the PC slept or the app was 
 COIN_EVERY = 60            # each well-fed fish drops one coin a minute
 FOOD = {"basic": 20 * 60, "premium": 40 * 60}
 STAGES = (("baby", 0), ("juvenile", 15), ("adult", 50))    # (name, meals needed)
-COIN_VALUE = {"baby": 0, "juvenile": 2, "adult": 3}    # babies drop nothing
+COIN_VALUE = {"bronze": 1, "silver": 2, "gold": 10, "diamond": 100}
+STAGE_COIN = {"juvenile": "bronze", "adult": "silver"}     # babies drop nothing
 MEDICINE = 20
-BIG_CHANCE = 0.06          # share of dropped coins that are big ones
-BIG_WORTH = 5              # a big coin is worth this many normal ones
+GOLD_CHANCE = 0.06         # share of drops that are gold instead
+DIAMOND_CHANCE = 0.005     # and that are diamonds, for an adult that has earned enough
+DIAMOND_AFTER = 1000       # coins a fish must have produced before it can drop one
 MAX_FISH = 5               # swimming at once; any number can be owned
 NAME_LIMIT = 16
 SIZES = (0.5, 0.75, 1.0, 1.25, 1.5)
@@ -35,10 +37,6 @@ UPGRADES = {"premium": ("Premium food (twice as filling)", 60),
 CATALOG = {**UPGRADES, **DECOR}     # bought once; fish can be bought again and again
 
 
-def coin_value(stage, big=False):
-    return COIN_VALUE[stage] * (BIG_WORTH if big else 1)
-
-
 def clean_name(text):
     """A typed name made safe to show: one line, short, no emoji (old Tk can't draw them)."""
     kept = "".join(c for c in str(text) if c.isprintable() and ord(c) <= 0xFFFF)
@@ -48,13 +46,14 @@ def clean_name(text):
 class Pet:
     """One fish you own.  Only fish that are `shown` swim, get hungry and drop coins."""
 
-    def __init__(self, kind, name, xp=0, hunger=PECKISH, sick=False, shown=True):
+    def __init__(self, kind, name, xp=0, hunger=PECKISH, sick=False, shown=True, earned=0):
         self.kind = kind
         self.name = name
         self.xp = xp
         self.hunger = float(hunger)      # a new fish is ready for its first meal
         self.sick = sick
         self.shown = shown
+        self.earned = earned             # worth of everything this fish has dropped
         self.coin_clock = 0.0
         self.told_hungry = False
 
@@ -95,6 +94,7 @@ class Game:
         self.hotkey = "ctrl+alt+f"
         self.size = 1.0
         self.show_names = True
+        self.sound = True                # chimes when you pick up coins
         self.last = now
         self.rng = random.Random()
 
@@ -116,7 +116,8 @@ class Game:
 
     # ------------------------------------------------------------ time
     def tick(self, now, away=False):
-        """Advance to `now`; returns (event, pet) pairs: "coin", "bigcoin", "hungry", "sick".
+        """Advance to `now`; returns (event, pet) pairs: "hungry", "sick", or the coin dropped
+        ("bronze", "silver", "gold", "diamond").
         away: the player can't see the tank (fullscreen), so no fish can get sick."""
         dt = max(0.0, now - self.last)
         self.last = now
@@ -130,16 +131,28 @@ class Game:
                 if not pet.sick and pet.hunger >= SICK:
                     pet.sick = True
                     events.append(("sick", pet))
-                if not pet.sick and pet.hunger < PECKISH and COIN_VALUE[pet.stage]:
+                if not pet.sick and pet.hunger < PECKISH and pet.stage in STAGE_COIN:
                     pet.coin_clock += dt
                     while pet.coin_clock >= COIN_EVERY:
                         pet.coin_clock -= COIN_EVERY
-                        big = self.rng.random() < BIG_CHANCE
-                        events.append(("bigcoin" if big else "coin", pet))
+                        events.append((self.drop(pet), pet))
             if pet.hunger >= HUNGRY and not pet.sick and not pet.told_hungry:
                 pet.told_hungry = True
                 events.append(("hungry", pet))
         return events
+
+    def drop(self, pet):
+        """Which coin a well-fed juvenile or adult produces now."""
+        roll = self.rng.random()
+        rich = pet.stage == "adult" and pet.earned > DIAMOND_AFTER
+        if rich and roll < DIAMOND_CHANCE:
+            coin = "diamond"
+        elif roll > 1 - GOLD_CHANCE:
+            coin = "gold"
+        else:
+            coin = STAGE_COIN[pet.stage]
+        pet.earned += COIN_VALUE[coin]
+        return coin
 
     # ------------------------------------------------------------ feeding and care
     def eat(self, pet):
@@ -226,10 +239,10 @@ class Game:
     def save(self, path):
         def entries(pets):
             return [{"kind": p.kind, "name": p.name, "xp": p.xp, "hunger": p.hunger,
-                     "sick": p.sick, "shown": p.shown} for p in pets]
+                     "sick": p.sick, "shown": p.shown, "earned": p.earned} for p in pets]
 
         data = {"version": 3, "coins": self.coins, "owned": sorted(self.owned), "decor": self.decor,
-                "hotkey": self.hotkey, "size": self.size, "show_names": self.show_names,
+                "hotkey": self.hotkey, "size": self.size, "show_names": self.show_names, "sound": self.sound,
                 "last": self.last, "fish": entries(self.own), "sandbox": entries(self.play)}
         with open(path + ".tmp", "w", encoding="utf-8") as f:
             json.dump(data, f, indent=1)
@@ -255,7 +268,8 @@ class Game:
                     pets.append(Pet(p["kind"] if p["kind"] in FISH else "blue",
                                     clean_name(p.get("name", "")) or f"Betta {len(pets) + 1}",
                                     max(0, int(p["xp"])), max(0.0, float(p["hunger"])), bool(p["sick"]),
-                                    bool(p.get("shown", True)) and swimming < MAX_FISH))
+                                    bool(p.get("shown", True)) and swimming < MAX_FISH,
+                                    max(0, int(p.get("earned", 0)))))
                 if pets and not any(q.shown for q in pets):
                     pets[0].shown = True
 
@@ -268,6 +282,7 @@ class Game:
             game.hotkey = str(data["hotkey"])
             game.size = data.get("size") if data.get("size") in SIZES else 1.0
             game.show_names = bool(data.get("show_names", True))
+            game.sound = bool(data.get("sound", True))
             game.last = float(data["last"])
         except FileNotFoundError:
             return cls(now)

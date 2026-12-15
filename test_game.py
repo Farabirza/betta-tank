@@ -42,17 +42,31 @@ class Rules(unittest.TestCase):
     def test_coins_only_while_well_fed(self):
         game, _ = solo(xp=15)
         events = names(run(game, g.PECKISH + 600))
-        self.assertEqual(events.count("coin") + events.count("bigcoin"), (g.PECKISH - 1) // g.COIN_EVERY)
+        self.assertEqual(sum(e in g.COIN_VALUE for e in events), (g.PECKISH - 1) // g.COIN_EVERY)
 
-    def test_big_coins_are_rare_and_worth_more(self):
-        game, pet = solo(xp=15)
+    def drops(self, xp, earned=0, times=4000):
+        game, pet = solo(xp=xp)
         game.rng.seed(1)
-        drops = []
-        for _ in range(200):
-            pet.hunger = 0
-            drops += names(run(game, 600))
-        self.assertTrue(0.03 < drops.count("bigcoin") / len(drops) < 0.10)
-        self.assertEqual(g.coin_value("adult", True), g.BIG_WORTH * g.coin_value("adult"))
+        pet.earned = earned
+        return pet, [game.drop(pet) for _ in range(times)]
+
+    def test_juveniles_drop_bronze_and_adults_silver(self):
+        for xp, metal in ((15, "bronze"), (50, "silver")):
+            pet, got = self.drops(xp, times=200)
+            self.assertEqual(set(got) - {"gold"}, {metal})
+            self.assertEqual(pet.earned, sum(g.COIN_VALUE[c] for c in got))
+        self.assertEqual(g.COIN_VALUE["silver"], 2 * g.COIN_VALUE["bronze"])
+
+    def test_gold_is_rare(self):
+        _, got = self.drops(15)
+        self.assertTrue(0.04 < got.count("gold") / len(got) < 0.09)
+
+    def test_diamonds_need_a_seasoned_adult(self):
+        self.assertNotIn("diamond", self.drops(50, times=300)[1])        # under 1000 produced
+        self.assertNotIn("diamond", self.drops(15, earned=5000)[1])      # juvenile
+        _, got = self.drops(50, earned=g.DIAMOND_AFTER + 1)
+        self.assertTrue(0 < got.count("diamond") < 0.012 * len(got))
+        self.assertEqual(g.COIN_VALUE["diamond"], 100)
 
     def test_sleeping_pc_never_makes_fish_sick(self):
         game, pet = solo(g.PECKISH)
@@ -221,8 +235,9 @@ class Saving(unittest.TestCase):
     def test_round_trip_keeps_hidden_fish_paused(self):
         game = g.Game(100)
         game.coins, game.decor, game.size, game.show_names = 42, {"rock": 300}, 0.75, False
+        game.sound = False
         game.owned.add("rock")
-        game.fish[0].xp = 20
+        game.fish[0].xp, game.fish[0].earned = 20, 1234
         stored = game.new_fish("wild")
         game.rename(stored, "Ghost")
         game.set_shown(stored, False)
@@ -232,6 +247,8 @@ class Saving(unittest.TestCase):
         self.assertEqual([(p.kind, p.name, p.shown, p.stage) for p in back.fish],
                          [("blue", "Betta 1", True, "juvenile"), ("wild", "Ghost", False, "baby")])
         self.assertEqual([p.hunger for p in back.fish], [g.HUNGRY, g.PECKISH])
+        self.assertEqual([p.earned for p in back.fish], [1234, 0])
+        self.assertFalse(back.sound)
 
     def test_save_from_the_one_fish_version_is_converted(self):
         self.write({"coins": 19, "xp": 14, "hunger": 1640.9, "sick": False, "fish": "redblue",

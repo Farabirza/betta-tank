@@ -34,7 +34,7 @@ To quit, right-click the fish or its tray icon and choose **Quit**.
 | `Ctrl+Alt+F` | Feeder on: click to drop pellets. `Esc`, right-click or the shortcut again to stop. It also stops after 30 s without a click. |
 | Right-click a fish | Its status and medicine, rename it, put it away, release it, plus the full menu |
 | Right-click the tray icon | Menu: My fish, shop, fish size, show names, change shortcut, hide tank, quit |
-| Click a coin | Collect it |
+| Click a coin | Collect it: it bursts into sparks with a chime (switch **Coin sounds** off in the menu) |
 | Click a bubble | Pop it |
 | Drag the fish or a decoration | Move it |
 
@@ -68,9 +68,17 @@ Right-click a fish or the tray icon and tick **Sandbox mode** to play without co
   sick after 4 hours. Medicine costs up to 20 coins, so you are never stuck.
 - **No deaths:** it can't get sick while the app is closed, the PC is asleep, or a fullscreen app
   is hiding the tank.
-- **Coins:** a well-fed juvenile or adult drops one a minute. Babies drop none. Now and then it drops a **big coin**, worth five.
+- **Coins:** a well-fed fish drops one a minute. Babies drop none.
+
+  | Drop | Worth | Who drops it |
+  |---|---|---|
+  | Bronze coin | 1 | juveniles |
+  | Silver coin | 2 | adults |
+  | Gold coin, sparkling | 10 | juveniles and adults, now and then |
+  | Diamond, sparkling | 100 | very rarely, an adult that has already produced over 1000 coins |
+
 - **Growth:** every fish starts as a baby, turns juvenile after 15 pellets and adult after 50.
-  Adults drop more valuable coins.
+  Adults drop silver instead of bronze.
 - **Bubbles:** after eating, when it dashes or flicks its tail, and while it rests or sleeps.
 
 ## Shop
@@ -106,7 +114,7 @@ Fish types are named after real tail shapes and colours, matched to the artwork 
 
 | File | What is in it |
 |---|---|
-| `game.py` | Rules: timers, prices, big coin chance |
+| `game.py` | Rules: timers, prices, gold and diamond chances |
 | `betta_tank.py` | The app: feeder, coins, decorations, menus |
 | `mytank.py` | The My fish window and the rename box |
 | `fish.py` | How one fish looks, swims and eats |
@@ -123,5 +131,8 @@ python tools/slice_sheets.py
 python tools/make_items.py
 python tools/make_lineup.py
 ```
+
+The coins and diamond are cut from `source/coins.png`; `tools/make_items.py` also draws the pickup
+burst and writes the chimes.
 
 Tests: `python -m unittest test_game`

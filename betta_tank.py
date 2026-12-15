@@ -15,6 +15,7 @@ import sys
 import time
 import tkinter as tk
 import traceback
+import winsound
 
 import game as g
 import mytank
@@ -31,6 +32,7 @@ SAVE = os.path.join(HERE, "save_demo.json" if DEMO else "save.json")
 LOG = os.path.join(HERE, "error.log")
 TICK_MS = 40
 MAX_PELLETS, MAX_COINS = 10, 20
+MAX_EFFECTS = 8            # pickup bursts on screen at once
 FEEDER_TIMEOUT = 30
 
 
@@ -60,6 +62,8 @@ class App:
             self.meta = json.load(f)
         self.cache = {}
         self.pellets, self.coins, self.decor = [], [], {}
+        self.effects = []                        # pickup bursts in flight
+        self.combo, self.picked_at = 0, 0.0      # quick pickups ring higher and higher
         self.hidden = self.user_hidden = False
         self.overlay = None
         self.feeder_clock = 0
@@ -78,6 +82,7 @@ class App:
         self.size_choice = tk.DoubleVar(value=self.game.size)
         self.names_choice = tk.BooleanVar(value=self.game.show_names)
         self.sandbox_choice = tk.BooleanVar(value=False)
+        self.sound_choice = tk.BooleanVar(value=self.game.sound)
         self.dialogs, self.my_fish_window = [], None
         self.sync_fish()
         self.sync_shop()
@@ -138,6 +143,8 @@ class App:
     def describe(self, fish):
         pet = fish.pet
         purse = "Sandbox mode" if self.game.sandbox else f"{self.game.coins} coins"
+        if pet.earned:
+            purse = f"Has produced {pet.earned}  -  {purse}"
         self.say(f"{pet.name}: {pet.mood}\n{pet.type_name}\n{pet.progress()}\n{purse}", 4, fish)
 
     # ------------------------------------------------------------ speech bubble
@@ -231,25 +238,70 @@ class App:
     def floor(self, sprite):
         return self.bottom - sprite.image.height() / 2
 
-    def drop_coin(self, fish, big=False):
-        if len(self.coins) >= MAX_COINS and not big:  # never lose a rare one to the limit
+    def drop_coin(self, fish, kind):
+        rare = kind in ("gold", "diamond")
+        if len(self.coins) >= MAX_COINS and not rare:  # never lose a rare one to the limit
             return
-        c = Sprite(self.root, self.picture(ITEMS, "bigcoin_0.png" if big else "coin_0.png"))
-        c.big, c.value = big, g.coin_value(fish.pet.stage, big)
-        if big:
+        c = Sprite(self.root, self.picture(ITEMS, f"coin_{kind}_0.png"))
+        c.kind, c.value, c.rare = kind, g.COIN_VALUE[kind], rare
+        if rare:
             self.bubbles.puff(lambda: (c.x, c.y), 3, size=1, gap=3)
-            self.say("Ooh, a big coin!", 3, fish)
+            self.say("A DIAMOND!" if kind == "diamond" else "Ooh, a gold coin!", 4, fish)
         c.move(fish.x, fish.y + 10)
         c.canvas.bind("<Button-1>", lambda e, c=c: self.collect(c))
         self.coins.append(c)
 
-    def collect(self, coin):
-        if coin in self.coins:
-            self.coins.remove(coin)
-            coin.destroy()
-            self.game.coins += coin.value
-            if coin.big:
-                self.say(f"+{coin.value} coins!", 2)
+    def collect(self, coin, show=True, ring=True):
+        """Bank a coin, with a burst and a chime unless told otherwise."""
+        if coin not in self.coins:
+            return
+        self.coins.remove(coin)
+        self.game.coins += coin.value
+        x, y = coin.x, coin.y
+        coin.destroy()
+        if show and not self.hidden:
+            self.burst(coin.kind, coin.value, x, y)
+            if ring:
+                self.chime(coin.kind)
+
+    def burst(self, kind, value, x, y):
+        if len(self.effects) >= MAX_EFFECTS:
+            self.effects.pop(0).destroy()
+        e = Sprite(self.root, self.picture(ITEMS, f"pop_{kind}_0.png"))
+        e.set_label(f"+{value}")
+        e.kind, e.age = kind, 0
+        e.move(x, min(y, self.bottom - e.image.height() / 4))
+        self.effects.append(e)
+
+    def move_effects(self):
+        """Each burst opens out and floats upward, then goes away."""
+        for e in self.effects[:]:
+            e.age += 1
+            if e.age >= (20 if e.kind in ("gold", "diamond") else 14):
+                self.effects.remove(e)
+                e.destroy()
+                continue
+            e.set_image(self.picture(ITEMS, f"pop_{e.kind}_{min(e.age, 9)}.png"))
+            e.move(e.x, e.y - max(1.0, 7 - e.age / 2))
+
+    def chime(self, kind):
+        if not self.game.sound:
+            return
+        now = time.time()
+        self.combo = min(self.combo + 1, 5) if now - self.picked_at < 1.5 else 0
+        self.picked_at = now
+        name = f"snd_{kind}" if kind in ("gold", "diamond") else f"snd_coin_{self.combo}"
+        try:
+            winsound.PlaySound(os.path.join(ITEMS, name + ".wav"),
+                               winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+        except RuntimeError:                      # no sound device
+            pass
+
+    def set_sound(self):
+        self.game.sound = self.sound_choice.get()
+        if self.game.sound:
+            self.chime("bronze")                  # so you hear what you switched on
+        self.persist()
 
     def sync_shop(self):
         """Create the windows for whatever has been bought."""
@@ -298,7 +350,7 @@ class App:
         s.move(s.x + step, self.floor(s))
         for c in landed:
             if abs(c.x - s.x) < 20:
-                self.collect(c)
+                self.collect(c, ring=False)       # the snail works quietly
 
     def move_items(self):
         for p in self.pellets[:]:
@@ -313,7 +365,9 @@ class App:
         for c in self.coins:
             falling = c.y < self.floor(c)
             frame = self.ticks // 4 % 4 if falling else 0
-            c.set_image(self.picture(ITEMS, "%s_%d.png" % ("bigcoin" if c.big else "coin", frame)))
+            if c.rare and not falling:                      # treasure keeps sparkling
+                frame = 4 + self.ticks // 6 % 4
+            c.set_image(self.picture(ITEMS, f"coin_{c.kind}_{frame}.png"))
             c.move(c.x, min(c.y + 2.0, self.floor(c)))
         if self.snail:
             self.move_snail()
@@ -329,6 +383,8 @@ class App:
         if fish:
             note(f"{fish.pet.name}  -  {fish.pet.mood}")
             note(f"{fish.pet.type_name}  -  {fish.pet.progress()}")
+            if fish.pet.earned:
+                note(f"Has produced {fish.pet.earned} coins")
         else:
             for f in self.fishes:
                 note(f"{f.pet.name}  -  {f.pet.mood}, {f.pet.stage}")
@@ -390,6 +446,8 @@ class App:
         m.add_cascade(label="Fish size", menu=sizes)
         self.names_choice.set(game.show_names)
         m.add_checkbutton(label="Show names", variable=self.names_choice, command=self.set_show_names)
+        self.sound_choice.set(game.sound)
+        m.add_checkbutton(label="Coin sounds", variable=self.sound_choice, command=self.set_sound)
         m.add_separator()
         self.sandbox_choice.set(game.sandbox)
         m.add_checkbutton(label="Sandbox mode", variable=self.sandbox_choice,
@@ -435,7 +493,7 @@ class App:
             return
         self.stop_feeding()
         for coin in self.coins[:]:               # bank what is on screen before leaving
-            self.collect(coin)
+            self.collect(coin, show=False)
         for pellet in self.pellets[:]:
             self.take_pellet(pellet)
         self.bubbles.clear()
@@ -517,7 +575,8 @@ class App:
     # ------------------------------------------------------------ showing and hiding
     def windows(self):
         items = list(self.decor.values()) + ([self.snail] if self.snail else []) + self.bubbles.sprites
-        return [s.win for s in items + self.pellets + self.coins + [f.sprite for f in self.fishes]]
+        items += self.pellets + self.coins + self.effects
+        return [s.win for s in items + [f.sprite for f in self.fishes]]
 
     def raise_all(self):
         if self.overlay:
@@ -578,8 +637,8 @@ class App:
         hungry, sick = [], []
         swimming = {f.pet: f for f in self.fishes}
         for event, pet in self.game.tick(now, away=self.hidden and not self.user_hidden):
-            if event in ("coin", "bigcoin"):
-                self.drop_coin(swimming[pet], event == "bigcoin")
+            if event in g.COIN_VALUE:
+                self.drop_coin(swimming[pet], event)
             else:
                 (hungry if event == "hungry" else sick).append(pet)
         if self.game.sandbox:                         # just for fun: no reminders
@@ -617,6 +676,7 @@ class App:
                 self.stop_feeding()
             if not self.hidden:
                 self.move_items()
+                self.move_effects()
                 self.move_fishes(now)
                 self.bubbles.update(self.top)
                 if self.ticks % 50 == 0:
@@ -662,8 +722,10 @@ def demo(app):
     for i, x in enumerate((cx - 300, cx + 300, cx)):
         app.root.after(3000 + i * 400, app.drop, x, cy - 200)
     for i in range(3):
-        app.root.after(5000 + i * 300, lambda i=i: app.drop_coin(app.fishes[i]))
-    app.root.after(6000, lambda: app.drop_coin(app.fishes[3], True))
+        kind = ("bronze", "silver", "silver")[i]
+        app.root.after(5000 + i * 300, lambda i=i, kind=kind: app.drop_coin(app.fishes[i], kind))
+    app.root.after(6000, lambda: app.drop_coin(app.fishes[3], "gold"))
+    app.root.after(6300, lambda: app.drop_coin(app.fishes[4], "diamond"))
     app.root.after(9000, app.stop_feeding)
 
 

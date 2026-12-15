@@ -1,10 +1,11 @@
-"""Draws pellets, coins, bubbles, the snail, decorations, the feeder cursor and the tray icon.
+"""Draws pellets, coins (from source/coins.png) and their chimes, bubbles, the snail, decorations, the feeder cursor and the tray icon.
 
 Run:  python tools/make_items.py    (needs Pillow, only to build; run slice_sheets.py first)
 """
 import math
 import os
 import random
+import wave
 
 from PIL import Image, ImageDraw
 
@@ -48,30 +49,119 @@ def pellets():
     save("pellet_premium", grid(shape, {"h": (255, 190, 170, 255), "m": (216, 62, 70, 255)}))
 
 
+KINDS = ("bronze", "silver", "gold", "diamond")      # left to right on source/coins.png
+WIDTH = {"bronze": 30, "silver": 30, "gold": 30, "diamond": 34}
+SPIN = (1.0, 0.7, 0.25, 0.7)                        # how wide the face looks while turning
+SPARK = {"bronze": (246, 176, 112), "silver": (222, 232, 250), "gold": (255, 222, 70),
+         "diamond": (130, 224, 255)}
+
+
+def cut_coins():
+    """The four pictures on the transparent sheet, at game size."""
+    sheet = Image.open(os.path.join(ROOT, "source", "coins.png")).convert("RGBA")
+    solid = sheet.getchannel("A").point(lambda v: 255 if v >= 128 else 0)
+
+    across = [bool(solid.crop((x, 0, x + 1, sheet.height)).getbbox()) for x in range(sheet.width)]
+    runs, start = [], None
+    for x, on in enumerate(across + [False]):
+        if on and start is None:
+            start = x
+        elif not on and start is not None:
+            runs.append((start, x))
+            start = None
+    runs = sorted(sorted(runs, key=lambda r: r[0] - r[1])[:4])
+    art = sheet.copy()
+    art.putalpha(solid)
+    pictures = {}
+    for kind, (x0, x1) in zip(KINDS, runs):
+        item = art.crop((x0, 0, x1, sheet.height))
+        item = item.crop(item.getchannel("A").getbbox())
+        size = (WIDTH[kind], round(item.height * WIDTH[kind] / item.width))
+        item = item.convert("RGBa").resize(size, Image.BOX).convert("RGBA")    # no edge bleed
+        item.putalpha(item.getchannel("A").point(lambda v: 255 if v >= 128 else 0))
+        pictures[kind] = item
+    return pictures
+
+
+def centred(picture, side, width=None, height=None):
+    canvas = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    w, h = width or picture.width, height or picture.height
+    canvas.paste(picture.resize((w, h), Image.NEAREST), ((side - w) // 2, (side - h) // 2))
+    return canvas
+
+
+def star(draw, x, y, size, colour):
+    """A chunky four-pointed twinkle."""
+    draw.rectangle([x - size, y - 1, x + size, y + 1], fill=colour + (255,))
+    draw.rectangle([x - 1, y - size, x + 1, y + size], fill=colour + (255,))
+    draw.rectangle([x - 1, y - 1, x + 1, y + 1], fill=(255, 255, 255, 255))
+
+
 def coins():
-    gold = {"h": (255, 244, 170, 255), "m": (255, 200, 50, 255), "d": (206, 134, 24, 255)}
-    faces = [
-        ["..oooo..", ".ohhmmo.", "ohmmmmdo", "ohmhdmdo", "ohmhdmdo", "ohmmmmdo", ".ommddo.", "..oooo.."],
-        ["..oooo..", "..ohmo..", ".ohmmdo.", ".ohhdmo.", ".ohhdmo.", ".ohmmdo.", "..omdo..", "..oooo.."],
-        ["...oo...", "...oho..", "...omo..", "...omo..", "...omo..", "...omo..", "...odo..", "...oo..."],
-    ]
-    for i, rows in enumerate((faces[0], faces[1], faces[2], faces[1])):
-        save(f"coin_{i}", grid(rows, gold))
+    pictures = cut_coins()
+    for kind, picture in pictures.items():
+        turns = [(max(2, round(picture.width * f))) for f in SPIN]
+        if kind in ("bronze", "silver"):
+            for i, width in enumerate(turns):
+                save(f"coin_{kind}_{i}", centred(picture, picture.width + 2, width), zoom=1)
+        else:                               # 0-3 turn while sinking, 4-7 lie still; all sparkle
+            spots = [(7, 7), (36, 10), (33, 34), (6, 30)]
+            for i, width in enumerate(turns + [picture.width] * 4):
+                frame = centred(picture, 44, width)
+                d = ImageDraw.Draw(frame)
+                star(d, *spots[i % 4], 5, SPARK[kind])
+                star(d, *spots[(i + 2) % 4], 2, SPARK[kind])
+                save(f"coin_{kind}_{i}", frame, zoom=1)
+        pop(kind, picture)
 
 
-def bigcoin():
-    """A larger coin with a star, spinning by squashing the face."""
-    face = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
-    d = ImageDraw.Draw(face)
-    d.ellipse([1, 1, 14, 14], fill=(206, 134, 24, 255))
-    d.ellipse([1, 1, 13, 13], fill=(255, 200, 50, 255))
-    d.ellipse([3, 3, 11, 11], fill=(255, 226, 96, 255))
-    d.polygon([(7, 3), (8, 6), (11, 7), (8, 8), (7, 11), (6, 8), (3, 7), (6, 6)], fill=(255, 250, 214, 255))
-    outline(face)
-    for i, width in enumerate((16, 11, 5, 11)):
-        frame = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
-        frame.paste(face.resize((width, 16), Image.NEAREST), ((16 - width) // 2, 0))
-        save(f"bigcoin_{i}", frame)
+def pop(kind, picture):
+    """Ten frames for picking one up: the coin swells and vanishes in a ring of sparks."""
+    rare = kind in ("gold", "diamond")
+    side, sparks, reach = (128, 12, 6.0) if rare else (96, 8, 4.4)
+    for f in range(10):
+        swell = (1.25, 1.45, 1.2, 0.8, 0.4)
+        frame = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+        if f < len(swell):
+            frame = centred(picture, side, round(picture.width * swell[f]), round(picture.height * swell[f]))
+        d = ImageDraw.Draw(frame)
+        c = side // 2
+        if rare and 1 <= f <= 5:            # a shock ring
+            r = 12 + f * 9
+            d.ellipse([c - r, c - r, c + r, c + r], outline=SPARK[kind] + (255,), width=max(1, 5 - f))
+        if f:
+            for n in range(sparks):
+                angle = 2 * math.pi * n / sparks + 0.3
+                far = 9 + f * reach * (1.0 if n % 2 else 0.72)
+                size = max(1, (7 if rare else 6) - f * 2 // 3 - n % 2 * 2)
+                star(d, round(c + far * math.cos(angle)), round(c + far * math.sin(angle) + f * f * 0.12),
+                     size, SPARK[kind])
+        save(f"pop_{kind}_{f}", frame, zoom=1)
+
+
+def chime(name, notes, step=0.055, tail=0.16, volume=0.22):
+    """A short bell-like run of notes, written as a small wav file."""
+    rate = 22050
+    wave_data = [0.0] * int(rate * (step * len(notes) + tail))
+    for n, freq in enumerate(notes):
+        start = int(rate * step * n)
+        for i in range(start, len(wave_data)):
+            t = (i - start) / rate
+            ring = math.sin(2 * math.pi * freq * t) + 0.35 * math.sin(4 * math.pi * freq * t)
+            wave_data[i] += ring * min(1, t * 400) * math.exp(-t * 22)
+    peak = max(map(abs, wave_data))
+    with wave.open(os.path.join(OUT, name + ".wav"), "wb") as f:
+        f.setparams((1, 2, rate, 0, "NONE", ""))
+        f.writeframes(b"".join(int(v / peak * volume * 32767).to_bytes(2, "little", signed=True)
+                               for v in wave_data))
+
+
+def sounds():
+    for combo in range(6):                  # each quick pickup in a row rings a step higher
+        high = 2 ** (combo * 2 / 12)
+        chime(f"snd_coin_{combo}", (988 * high, 1319 * high))
+    chime("snd_gold", (784, 988, 1175, 1568), step=0.06, tail=0.25)
+    chime("snd_diamond", (1047, 1319, 1568, 2093, 2637, 2093, 2637), step=0.065, tail=0.4)
 
 
 def bubbles():
@@ -212,7 +302,7 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     pellets()
     coins()
-    bigcoin()
+    sounds()
     bubbles()
     snail()
     plant("grass", 3, 11, 42, [(62, 176, 96, 255), (36, 128, 84, 255), (132, 210, 96, 255)])
