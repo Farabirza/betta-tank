@@ -11,7 +11,7 @@ GAP = 60                   # a longer silence means the PC slept or the app was 
 COIN_EVERY = 60            # each well-fed fish drops one coin a minute
 FOOD = {"basic": 20 * 60, "premium": 40 * 60}
 STAGES = (("baby", 0), ("juvenile", 15), ("adult", 50))    # (name, meals needed)
-COIN_VALUE = {"baby": 1, "juvenile": 2, "adult": 3}
+COIN_VALUE = {"baby": 0, "juvenile": 2, "adult": 3}    # babies drop nothing
 MEDICINE = 20
 BIG_CHANCE = 0.06          # share of dropped coins that are big ones
 BIG_WORTH = 5              # a big coin is worth this many normal ones
@@ -130,7 +130,7 @@ class Game:
                 if not pet.sick and pet.hunger >= SICK:
                     pet.sick = True
                     events.append(("sick", pet))
-                if not pet.sick and pet.hunger < PECKISH:
+                if not pet.sick and pet.hunger < PECKISH and COIN_VALUE[pet.stage]:
                     pet.coin_clock += dt
                     while pet.coin_clock >= COIN_EVERY:
                         pet.coin_clock -= COIN_EVERY

@@ -19,9 +19,9 @@ def names(events):
     return [name for name, _ in events]
 
 
-def solo(hunger=0):
+def solo(hunger=0, xp=0):
     game = g.Game(0)
-    game.tank[0].hunger = hunger
+    game.tank[0].hunger, game.tank[0].xp = hunger, xp
     return game, game.tank[0]
 
 
@@ -35,13 +35,17 @@ class Rules(unittest.TestCase):
         events = names(run(game, g.SICK - g.PECKISH))
         self.assertEqual((events.count("hungry"), events.count("sick"), pet.mood), (1, 1, "Sick"))
 
-    def test_coins_only_while_well_fed(self):
+    def test_babies_drop_no_coins(self):
         game, _ = solo()
+        self.assertEqual(run(game, 600), [])
+
+    def test_coins_only_while_well_fed(self):
+        game, _ = solo(xp=15)
         events = names(run(game, g.PECKISH + 600))
         self.assertEqual(events.count("coin") + events.count("bigcoin"), (g.PECKISH - 1) // g.COIN_EVERY)
 
     def test_big_coins_are_rare_and_worth_more(self):
-        game, pet = solo()
+        game, pet = solo(xp=15)
         game.rng.seed(1)
         drops = []
         for _ in range(200):

@@ -68,8 +68,9 @@ Right-click a fish or the tray icon and tick **Sandbox mode** to play without co
   sick after 4 hours. Medicine costs up to 20 coins, so you are never stuck.
 - **No deaths:** it can't get sick while the app is closed, the PC is asleep, or a fullscreen app
   is hiding the tank.
-- **Coins:** a well-fed betta drops one a minute. Now and then it drops a **big coin**, worth five.
-- **Growth:** juvenile after 15 pellets, adult after 50. Bigger fish drop more valuable coins.
+- **Coins:** a well-fed juvenile or adult drops one a minute. Babies drop none. Now and then it drops a **big coin**, worth five.
+- **Growth:** every fish starts as a baby, turns juvenile after 15 pellets and adult after 50.
+  Adults drop more valuable coins.
 - **Bubbles:** after eating, when it dashes or flicks its tail, and while it rests or sleeps.
 
 ## Shop
@@ -114,7 +115,8 @@ Fish types are named after real tail shapes and colours, matched to the artwork 
 | `win.py` | Global shortcut, tray icon, fullscreen detection |
 
 Fish art is cut from the sheets in `source/` (4 x 4 frames each, on a green, white or transparent
-background). After changing one, run these (they need `pip install Pillow numpy`):
+background). All fish share `source/baby.webp` for their baby stage, tinted with the adult's
+colours. After changing a sheet, run these (they need `pip install Pillow numpy`):
 
 ```
 python tools/slice_sheets.py

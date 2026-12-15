@@ -2,7 +2,8 @@
 
 Run:  python tools/slice_sheets.py      (needs Pillow and numpy, only to build)
 
-Each sheet is 4 x 4 frames, read left to right, top to bottom.  Outputs
+Each sheet is 4 x 4 frames, read left to right, top to bottom.  All fish share one baby
+sheet (source/baby.webp), tinted with each adult's colours.  Outputs
 sprites/<name>/<stage>/{swim,turn,sick}_<n>.png with the fish facing right,
 sprites/meta.json (frame size and mouth position) and preview/.
 """
@@ -10,7 +11,7 @@ import json
 import os
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHEETS = {"blue": False, "rainbow": False, "redblue": True,      # name: faces left
@@ -23,9 +24,10 @@ SCALE = 0.5                 # sheet pixels -> sprite pixels, for cells CELL wide
 CELL = 384                  # other sheet sizes are scaled to match, so all adults are alike
 COLOURS = 64                # one shared palette per fish, so colours don't flicker
 # Finely shaded art: more colours, each counted once, so small dark eyes don't wash out.
-DETAILED = {"ember", "emerald", "dumbo", "platinum", "alien", "sunset"}
+DETAILED = {"ember", "emerald", "dumbo", "platinum", "alien", "sunset", "baby"}
 FRAME_MS = 100
-STAGES = {"baby": 0.55, "juvenile": 0.75, "adult": 1.0}
+STAGES = {"juvenile": 0.75, "adult": 1.0}    # cut from each fish's own sheet
+BABY_SIZE = 0.66            # of the baby sheet, which makes a fry a bit over half an adult
 STEADY = 110               # colour changes smaller than this are sheet noise, not motion
 
 
@@ -166,6 +168,46 @@ def cut(name, mirrored, factor=1.0):
     return out
 
 
+def soften(img, size, radius=3):
+    """The adult's colours stretched over a `size` frame and blurred, ignoring its outlines."""
+    fish = img.crop(img.getbbox()).resize(size, Image.BOX)
+    a = np.array(fish).astype(float)
+    weight = (a[..., 3] > 128) & (a[..., :3].max(-1) > 45)
+    total = np.dstack([a[..., :3] * weight[..., None], weight * 255.0]).astype(np.uint8)
+    spread = np.zeros((size[1], size[0], 3))
+    found = np.zeros((size[1], size[0]), bool)
+    for r in (radius, radius * 3, radius * 9):           # widen until every spot has a colour
+        b = np.array(Image.fromarray(total, "RGBA").filter(ImageFilter.BoxBlur(r))).astype(float)
+        use = ~found & (b[..., 3] > 8)
+        spread[use] = np.clip(b[..., :3][use] * 255 / b[..., 3:][use], 0, 255)
+        found |= use
+    return spread
+
+
+def tint(fry, adult):
+    """A baby frame in its adult's colours: same shape, shading, markings and eye."""
+    a = np.array(fry)
+    rgb, solid = a[..., :3].astype(float), a[..., 3] > 0
+    ys, xs = np.nonzero(solid)
+    x0, y0, x1, y1 = xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
+    colour = np.zeros_like(rgb)
+    colour[y0:y1, x0:x1] = soften(adult, (x1 - x0, y1 - y0))
+
+    light = rgb @ (0.30, 0.59, 0.11)
+    marking = rgb[..., 0] - rgb[..., 1] > 30             # the maroon rays and belly
+    shade = np.clip(light / 205, 0, 1.15)[..., None]
+    mixed = np.where(marking[..., None], colour * 0.8, colour * shade * 0.82 + 255 * shade * 0.18)
+
+    eye = np.zeros_like(solid)                           # the eye sits by the snout
+    eye[y0:y1, x1 - (x1 - x0) // 5:x1] = True
+    keep = (light < 70) | (eye & (light > 235))          # outline, pupil and its glint
+    out = np.where(keep[..., None], rgb, np.clip(mixed, 0, 255)).astype(np.uint8)
+    out[(out == (1, 2, 3)).all(-1) & solid, 2] = 4       # the window key colour
+    a[..., :3] = out
+    a[~solid] = 0
+    return Image.fromarray(a)
+
+
 def squash(img, factor):
     w, h = img.size
     thin = img.resize((round(w * factor), h), Image.NEAREST)
@@ -203,30 +245,36 @@ def preview(fish):
         os.path.join(out, "sheet_still.png"))
 
 
+def save_stage(name, stage, swim):
+    """Write one growth stage's pictures; returns its entry for meta.json."""
+    folder = os.path.join(ROOT, "sprites", name, stage)
+    os.makedirs(folder, exist_ok=True)
+    sets = {"swim": swim,
+            "turn": [squash(swim[0], 0.66), squash(swim[0], 0.34)],
+            "sick": [sicken(swim[0]), sicken(swim[8])]}
+    for anim, frames in sets.items():
+        for i, img in enumerate(frames):
+            assert {c for _, c in img.getchannel("A").getcolors()} <= {0, 255}
+            assert all(c[:3] != (1, 2, 3) for _, c in img.getcolors(100000)), "key colour"
+            box = img.getbbox()
+            assert box[0] > 0 and box[1] > 0 and box[2] < img.width and box[3] < img.height, \
+                (name, anim, i, "clipped")
+            img.save(os.path.join(folder, f"{anim}_{i}.png"))
+    x, y = snout(np.array(swim[0])[..., 3] > 0)
+    return {"size": list(swim[0].size), "mouth": [x, y]}
+
+
 def main():
     fish, meta = {}, {}
+    fry = cut("baby", False, BABY_SIZE)
     for name, mirrored in SHEETS.items():
+        stages = {stage: cut(name, mirrored, factor) for stage, factor in STAGES.items()}
+        stages["baby"] = [tint(frame, stages["adult"][0]) for frame in fry]
+        fish[name] = stages["adult"]
         meta[name] = {}
-        for stage, factor in STAGES.items():
-            swim = cut(name, mirrored, factor)
-            folder = os.path.join(ROOT, "sprites", name, stage)
-            os.makedirs(folder, exist_ok=True)
-            sets = {"swim": swim,
-                    "turn": [squash(swim[0], 0.66), squash(swim[0], 0.34)],
-                    "sick": [sicken(swim[0]), sicken(swim[8])]}
-            for anim, frames in sets.items():
-                for i, img in enumerate(frames):
-                    assert {c for _, c in img.getchannel("A").getcolors()} <= {0, 255}
-                    assert all(c[:3] != (1, 2, 3) for _, c in img.getcolors(100000)), "key colour"
-                    box = img.getbbox()
-                    assert box[0] > 0 and box[1] > 0 and box[2] < img.width and box[3] < img.height, \
-                        (name, anim, i, "clipped")
-                    img.save(os.path.join(folder, f"{anim}_{i}.png"))
-            x, y = snout(np.array(swim[0])[..., 3] > 0)
-            meta[name][stage] = {"size": list(swim[0].size), "mouth": [x, y]}
-            if stage == "adult":
-                fish[name] = swim
-            print(name, stage, swim[0].size)
+        for stage in ("baby", "juvenile", "adult"):
+            meta[name][stage] = save_stage(name, stage, stages[stage])
+            print(name, stage, stages[stage][0].size)
     with open(os.path.join(ROOT, "sprites", "meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, indent=1)
     preview(fish)
