@@ -206,6 +206,41 @@ class Sandbox(unittest.TestCase):
             self.assertEqual([p.kind for p in back.play], ["blue", "alien"])
 
 
+class Helper(unittest.TestCase):
+    def test_hermit_is_a_look_for_the_snail(self):
+        game = g.Game(0)
+        game.coins = 1000
+        self.assertFalse(game.buy("hermit"))                  # no snail yet
+        self.assertTrue(game.buy("snail"))
+        game.set_helper("hermit")
+        self.assertEqual(game.helper, "snail")                # not bought
+        self.assertTrue(game.buy("hermit"))
+        self.assertEqual((game.helper, game.coins), ("hermit", 1000 - 100 - 150))
+        game.set_helper("snail")
+        self.assertEqual(game.helper, "snail")
+        game.set_helper("dragon")
+        self.assertEqual(game.helper, "snail")
+
+    def test_helper_choices_are_saved(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game = g.Game(0)
+            game.owned |= {"snail", "hermit"}
+            game.helper, game.helper_shown = "hermit", False
+            game.save(path)
+            back = g.Game.load(path, 0)
+            self.assertEqual((back.helper, back.helper_shown), ("hermit", False))
+            game.owned.discard("hermit")                      # a look you don't own is ignored
+            game.save(path)
+            self.assertEqual(g.Game.load(path, 0).helper, "snail")
+
+    def test_pictures_exist(self):
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sprites", "helpers")
+        for look in g.HELPERS:
+            for i in range(16):
+                self.assertTrue(os.path.exists(os.path.join(root, look, f"swim_{i}.png")), (look, i))
+
+
 class Art(unittest.TestCase):
     def test_every_fish_in_the_shop_has_all_its_pictures(self):
         root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sprites")

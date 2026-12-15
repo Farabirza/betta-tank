@@ -67,7 +67,8 @@ class App:
         self.hidden = self.user_hidden = False
         self.overlay = None
         self.feeder_clock = 0
-        self.snail = None
+        self.helper = None                       # the coin collector
+        self.helper_cache = {}
         self.bubble = None
         self.bubble_place = None
         self.bubble_until = self.nag_at = 0
@@ -83,6 +84,8 @@ class App:
         self.names_choice = tk.BooleanVar(value=self.game.show_names)
         self.sandbox_choice = tk.BooleanVar(value=False)
         self.sound_choice = tk.BooleanVar(value=self.game.sound)
+        self.helper_choice = tk.BooleanVar(value=self.game.helper_shown)
+        self.look_choice = tk.StringVar(value=self.game.helper)
         self.dialogs, self.my_fish_window = [], None
         self.sync_fish()
         self.sync_shop()
@@ -234,7 +237,7 @@ class App:
         self.pellets.remove(pellet)
         pellet.destroy()
 
-    # ------------------------------------------------------------ coins, snail, decorations
+    # ------------------------------------------------------------ coins, helper, decorations
     def floor(self, sprite):
         return self.bottom - sprite.image.height() / 2
 
@@ -297,6 +300,17 @@ class App:
         except RuntimeError:                      # no sound device
             pass
 
+    def set_helper_shown(self):
+        self.game.helper_shown = self.helper_choice.get()
+        self.sync_helper()
+        self.persist()
+
+    def set_helper_look(self, look):
+        self.game.set_helper(look)
+        self.game.helper_shown = True             # choosing a look means you want to see it
+        self.sync_helper()
+        self.persist()
+
     def set_sound(self):
         self.game.sound = self.sound_choice.get()
         if self.game.sound:
@@ -316,10 +330,32 @@ class App:
                 s.canvas.bind("<B1-Motion>", lambda e, s=s, k=kind: self.drag_decor(e, s, k))
                 s.canvas.bind("<Button-3>", lambda e: self.menu())
                 self.decor[kind] = s
-        if "snail" in self.game.owned and not self.snail:
-            self.snail = Sprite(self.root, self.picture(ITEMS, "snail_0.png"))
-            self.snail.facing, self.snail.goal = 1, random.randint(self.left, self.right)
-            self.snail.move(self.left + 60, self.floor(self.snail))
+        self.sync_helper()
+
+    def helper_frames(self, look):
+        """The collector's 16 crawling pictures, facing right (1) and left (-1)."""
+        if look not in self.helper_cache:
+            folder = os.path.join(SPRITES, "helpers", look)
+            right = [tk.PhotoImage(file=os.path.join(folder, f"swim_{i}.png")) for i in range(16)]
+            self.helper_cache = {look: {1: right, -1: [self.mirrored(f) for f in right]}}
+        return self.helper_cache[look][1], self.helper_cache[look][-1]
+
+    def sync_helper(self):
+        """Show the coin collector you own, in the look you chose, unless you hid it."""
+        game = self.game
+        want = game.helper if "snail" in game.owned and game.helper_shown else None
+        if self.helper and self.helper.look != want:
+            self.helper.destroy()
+            self.helper = None
+        if want and not self.helper:
+            right, _ = self.helper_frames(want)
+            h = self.helper = Sprite(self.root, right[0])
+            h.look, h.facing, h.stride = want, 1, 0
+            h.goal = random.randint(self.left, self.right)
+            h.canvas.bind("<Button-3>", lambda e: self.menu())
+            h.move(random.randint(self.left + 60, self.right - 60), self.floor(h))
+        if not want:
+            self.helper_cache.clear()
 
     def drag_decor(self, event, sprite, kind):
         if not self.overlay:
@@ -327,8 +363,8 @@ class App:
             self.game.decor[kind] = x
             sprite.move(x, self.floor(sprite))
 
-    def move_snail(self):
-        s = self.snail
+    def move_helper(self):
+        s = self.helper
         landed = [c for c in self.coins if c.y >= self.floor(c) - 1]
         if landed:
             s.goal = min(landed, key=lambda c: abs(c.x - s.x)).x
@@ -341,16 +377,13 @@ class App:
         step = max(-3.0, min(3.0, s.goal - s.x))
         if abs(step) > 0.5:
             s.facing = 1 if step > 0 else -1
-        name = "snail_%d.png" % (self.ticks // 12 % 2)
-        key = ("flip", name, s.facing)
-        if key not in self.cache:
-            img = self.picture(ITEMS, name)
-            self.cache[key] = img if s.facing > 0 else self.mirrored(img)
-        s.set_image(self.cache[key])
+        if abs(step) > 0.5:
+            s.stride += 1                          # one picture for each step it takes
+        s.set_image(self.helper_frames(s.look)[s.facing < 0][s.stride % 16])
         s.move(s.x + step, self.floor(s))
         for c in landed:
-            if abs(c.x - s.x) < 20:
-                self.collect(c, ring=False)       # the snail works quietly
+            if abs(c.x - s.x) < max(20, s.size[0] / 3):
+                self.collect(c, ring=False)       # it works quietly
 
     def move_items(self):
         for p in self.pellets[:]:
@@ -369,8 +402,8 @@ class App:
                 frame = 4 + self.ticks // 6 % 4
             c.set_image(self.picture(ITEMS, f"coin_{c.kind}_{frame}.png"))
             c.move(c.x, min(c.y + 2.0, self.floor(c)))
-        if self.snail:
-            self.move_snail()
+        if self.helper:
+            self.move_helper()
 
     # ------------------------------------------------------------ menu and shop
     def menu(self, fish=None):
@@ -432,6 +465,8 @@ class App:
                 for key, (label, price) in goods.items():
                     if key in game.owned:
                         aisle.add_command(label=f"{label}  -  owned", state="disabled")
+                    elif key == "hermit" and "snail" not in game.owned:
+                        aisle.add_command(label=f"{label}  -  buy the snail first", state="disabled")
                     else:
                         aisle.add_command(label=f"{label}  -  {price} coins", command=lambda k=key: self.buy(k),
                                           state="normal" if game.coins >= price else "disabled")
@@ -446,6 +481,18 @@ class App:
         m.add_cascade(label="Fish size", menu=sizes)
         self.names_choice.set(game.show_names)
         m.add_checkbutton(label="Show names", variable=self.names_choice, command=self.set_show_names)
+        if "snail" in game.owned:
+            helper = tk.Menu(m, tearoff=0)
+            self.helper_choice.set(game.helper_shown)
+            helper.add_checkbutton(label="Show it", variable=self.helper_choice,
+                                   command=self.set_helper_shown)
+            helper.add_separator()
+            self.look_choice.set(game.helper)
+            for look, label in g.HELPERS.items():
+                if look == "snail" or look in game.owned:
+                    helper.add_radiobutton(label=label, value=look, variable=self.look_choice,
+                                           command=lambda k=look: self.set_helper_look(k))
+            m.add_cascade(label="Coin collector", menu=helper)
         self.sound_choice.set(game.sound)
         m.add_checkbutton(label="Coin sounds", variable=self.sound_choice, command=self.set_sound)
         m.add_separator()
@@ -467,6 +514,8 @@ class App:
 
     def buy(self, key):
         if self.game.buy(key):
+            if key in g.HELPERS:
+                self.game.helper_shown = True
             self.sync_shop()
             self.persist()
 
@@ -574,7 +623,7 @@ class App:
 
     # ------------------------------------------------------------ showing and hiding
     def windows(self):
-        items = list(self.decor.values()) + ([self.snail] if self.snail else []) + self.bubbles.sprites
+        items = list(self.decor.values()) + ([self.helper] if self.helper else []) + self.bubbles.sprites
         items += self.pellets + self.coins + self.effects
         return [s.win for s in items + [f.sprite for f in self.fishes]]
 

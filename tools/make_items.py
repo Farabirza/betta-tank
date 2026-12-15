@@ -1,4 +1,4 @@
-"""Draws pellets, coins (from source/coins.png) and their chimes, bubbles, the snail, decorations, the feeder cursor and the tray icon.
+"""Draws pellets, coins (from source/coins.png) and their chimes, bubbles, decorations, the feeder cursor and the tray icon.
 
 Run:  python tools/make_items.py    (needs Pillow, only to build; run slice_sheets.py first)
 """
@@ -183,28 +183,6 @@ def bubbles():
         save(name, img, zoom=2)
 
 
-def snail():
-    colours = {"s": (214, 122, 66, 255), "h": (250, 184, 110, 255), "d": (150, 74, 46, 255),
-               "b": (178, 214, 150, 255), "g": (120, 160, 108, 255), "w": (255, 255, 255, 255)}
-    body = [
-        "................",
-        "....oooo....o.o.",
-        "..oohhhso..owowo",
-        ".ohhssssso.obobo",
-        ".ohsddddso..obo.",
-        "ohssdhhsdso.obo.",
-        "ohsdhsshdsoobbo.",
-        "osssdhdsdsobbbo.",
-        ".ossssddsobbbbo.",
-        "obbbbbbbbbbbbgo.",
-        "oggggggggggggoo.",
-        ".ooooooooooooo..",
-    ]
-    save("snail_0", grid(body, colours))
-    stretched = body[:9] + ["obbbbbbbbbbbbbgo", "oggggggggggggggo", ".oooooooooooooo."]
-    save("snail_1", grid(stretched, colours))
-
-
 def plant(name, seed, blades, height, shades, width=34):
     rnd = random.Random(seed)
     img = Image.new("RGBA", (width, height + 2), (0, 0, 0, 0))
@@ -304,7 +282,6 @@ def main():
     coins()
     sounds()
     bubbles()
-    snail()
     plant("grass", 3, 11, 42, [(62, 176, 96, 255), (36, 128, 84, 255), (132, 210, 96, 255)])
     plant("redplant", 8, 9, 36, [(214, 72, 100, 255), (150, 40, 92, 255), (244, 128, 106, 255)])
     rock()

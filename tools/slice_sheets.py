@@ -24,7 +24,8 @@ SCALE = 0.5                 # sheet pixels -> sprite pixels, for cells CELL wide
 CELL = 384                  # other sheet sizes are scaled to match, so all adults are alike
 COLOURS = 64                # one shared palette per fish, so colours don't flicker
 # Finely shaded art: more colours, each counted once, so small dark eyes don't wash out.
-DETAILED = {"ember", "emerald", "dumbo", "platinum", "alien", "sunset", "baby"}
+DETAILED = {"ember", "emerald", "dumbo", "platinum", "alien", "sunset", "baby", "snail", "hermit"}
+HELPERS = {"snail": 0.43, "hermit": 0.45}     # coin collectors facing right: name: size
 FRAME_MS = 100
 STAGES = {"juvenile": 0.75, "adult": 1.0}    # cut from each fish's own sheet
 BABY_SIZE = 0.66            # of the baby sheet, which makes a fry a bit over half an adult
@@ -109,7 +110,7 @@ def align(frames):
     return anchors
 
 
-def cut(name, mirrored, factor=1.0):
+def cut(name, mirrored, factor=1.0, steady=False):
     sheet = np.array(Image.open(os.path.join(ROOT, "source", name + ".webp")).convert("RGBA"))
     ch, cw = sheet.shape[0] // ROWS, sheet.shape[1] // COLS
     frames = []
@@ -120,7 +121,7 @@ def cut(name, mirrored, factor=1.0):
             frames.append((rgb, drop_specks(solid)))
 
     # put every head at the same spot on a roomy canvas
-    anchors = align(frames)
+    anchors = [(0, 0)] * len(frames) if steady else align(frames)   # helpers' sheets are already steady
     pad = 40
     canvas = []
     for (rgb, solid), (x, y) in zip(frames, anchors):
@@ -264,6 +265,19 @@ def save_stage(name, stage, swim):
     return {"size": list(swim[0].size), "mouth": [x, y]}
 
 
+def helpers(meta):
+    """The coin collectors: sprites/helpers/<name>/swim_0..15.png, facing right."""
+    for name, size in HELPERS.items():
+        frames = cut(name, False, size, steady=True)
+        folder = os.path.join(ROOT, "sprites", "helpers", name)
+        os.makedirs(folder, exist_ok=True)
+        for i, img in enumerate(frames):
+            assert all(c[:3] != (1, 2, 3) for _, c in img.getcolors(100000)), "key colour"
+            img.save(os.path.join(folder, f"swim_{i}.png"))
+        meta[name] = {"size": list(frames[0].size)}
+        print(name, frames[0].size)
+
+
 def main():
     fish, meta = {}, {}
     fry = cut("baby", False, BABY_SIZE)
@@ -275,6 +289,10 @@ def main():
         for stage in ("baby", "juvenile", "adult"):
             meta[name][stage] = save_stage(name, stage, stages[stage])
             print(name, stage, stages[stage][0].size)
+    helper_meta = {}
+    helpers(helper_meta)
+    with open(os.path.join(ROOT, "sprites", "helpers", "meta.json"), "w", encoding="utf-8") as f:
+        json.dump(helper_meta, f, indent=1)
     with open(os.path.join(ROOT, "sprites", "meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, indent=1)
     preview(fish)

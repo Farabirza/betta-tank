@@ -89,11 +89,11 @@ Fish types are named after real tail shapes and colours, matched to the artwork 
 |---|---|---|---|---|
 | Royal Blue Halfmoon | 100 (first one free) | | Premium food (twice as filling) | 60 |
 | Super Red Halfmoon | 120 | | Snail (collects coins) | 100 |
-| Black-Red Crowntail | 160 | | Green plant | 30 |
-| Red Dragon Halfmoon | 180 | | Red plant | 40 |
-| Wild-type Betta | 200 | | Rock | 25 |
-| Platinum White Crowntail | 220 | | Castle | 80 |
-| Red-Blue Marble Halfmoon | 250 | |  |  |
+| Black-Red Crowntail | 160 | | Hermit crab (a new look for the snail) | 150 |
+| Red Dragon Halfmoon | 180 | | Green plant | 30 |
+| Wild-type Betta | 200 | | Red plant | 40 |
+| Platinum White Crowntail | 220 | | Rock | 25 |
+| Red-Blue Marble Halfmoon | 250 | | Castle | 80 |
 | Mustard Gas Halfmoon | 300 | |  |  |
 | Green-Gold Halfmoon | 350 | |  |  |
 | Purple Butterfly Rosetail | 400 | |  |  |
@@ -102,6 +102,14 @@ Fish types are named after real tail shapes and colours, matched to the artwork 
 | Turquoise Alien Betta | 700 | |  |  |
 | Cotton Candy Dumbo | 800 | |  |  |
 | Sunset Fire Halfmoon | 900 | |  |  |
+
+## Coin collector
+
+Buy the **snail** and it crawls along the bottom, collecting the coins that land. Once you also own
+the **hermit crab** it is a second look for the same helper.
+
+In the menu, **Coin collector** lets you **show or hide** it and switch between the looks you own. A
+hidden collector collects nothing.
 
 ## Notes
 
@@ -132,6 +140,7 @@ python tools/make_items.py
 python tools/make_lineup.py
 ```
 
+The snail and hermit crab are cut from `source/snail.webp` and `source/hermit.webp`.
 The coins and diamond are cut from `source/coins.png`; `tools/make_items.py` also draws the pickup
 burst and writes the chimes.
 

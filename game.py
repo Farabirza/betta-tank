@@ -33,7 +33,9 @@ FISH = {"blue": ("Royal Blue Halfmoon", 100), "scarlet": ("Super Red Halfmoon", 
 DECOR = {"grass": ("Green plant", 30), "redplant": ("Red plant", 40),
          "rock": ("Rock", 25), "castle": ("Castle", 80)}
 UPGRADES = {"premium": ("Premium food (twice as filling)", 60),
-            "snail": ("Snail (collects coins)", 100)}
+            "snail": ("Snail (collects coins)", 100),
+            "hermit": ("Hermit crab (a new look for the snail)", 150)}
+HELPERS = {"snail": "Snail", "hermit": "Hermit crab"}      # the coin collector's looks
 CATALOG = {**UPGRADES, **DECOR}     # bought once; fish can be bought again and again
 
 
@@ -95,6 +97,8 @@ class Game:
         self.size = 1.0
         self.show_names = True
         self.sound = True                # chimes when you pick up coins
+        self.helper = "snail"            # which look the coin collector wears
+        self.helper_shown = True
         self.last = now
         self.rng = random.Random()
 
@@ -231,9 +235,18 @@ class Game:
         price = CATALOG[item][1]
         if self.sandbox or item in self.owned or self.coins < price:
             return False
+        if item == "hermit" and "snail" not in self.owned:      # it is a look for the snail
+            return False
         self.coins -= price
         self.owned.add(item)
+        if item == "hermit":
+            self.helper = item                                   # and you'll want to see it
         return True
+
+    def set_helper(self, look):
+        """Choose the coin collector's look; only what you own."""
+        if look == "snail" or look in HELPERS and look in self.owned:
+            self.helper = look
 
     # ------------------------------------------------------------ saving
     def save(self, path):
@@ -243,6 +256,7 @@ class Game:
 
         data = {"version": 3, "coins": self.coins, "owned": sorted(self.owned), "decor": self.decor,
                 "hotkey": self.hotkey, "size": self.size, "show_names": self.show_names, "sound": self.sound,
+                "helper": self.helper, "helper_shown": self.helper_shown,
                 "last": self.last, "fish": entries(self.own), "sandbox": entries(self.play)}
         with open(path + ".tmp", "w", encoding="utf-8") as f:
             json.dump(data, f, indent=1)
@@ -283,6 +297,9 @@ class Game:
             game.size = data.get("size") if data.get("size") in SIZES else 1.0
             game.show_names = bool(data.get("show_names", True))
             game.sound = bool(data.get("sound", True))
+            look = data.get("helper", "snail")
+            game.helper = look if look == "snail" or look in HELPERS and look in game.owned else "snail"
+            game.helper_shown = bool(data.get("helper_shown", True))
             game.last = float(data["last"])
         except FileNotFoundError:
             return cls(now)
