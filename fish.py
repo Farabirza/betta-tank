@@ -7,6 +7,7 @@ import tkinter as tk
 from fractions import Fraction
 
 import genes
+import social
 from sprite import Sprite
 
 GIANT = {0.5: 0.75, 0.75: 1.0, 1.0: 1.5, 1.25: 1.75, 1.5: 2.0}   # a giant's size at each setting
@@ -18,6 +19,8 @@ NEST_GAP = 0.8
 FLARE_WAIT, FLARE_TIME, FLARE_REST = 0.5, 3.0, 12.0      # seconds: stare, flare, then calm down
 FACE_OFF_TIME, FACE_OFF_REST = 4.0, 300.0                 # two fish flaring at each other
 SEEK_RIVAL = 0.05                                          # share of swims that go looking for one
+FACING = ("chase", "flare", "look")          # modes that choose which way to face
+FAST = ("chase", "flare", "enter")           # modes that beat their fins quickly
 
 
 def load_frames(root, folder, mouth, size, flare=None):
@@ -66,6 +69,9 @@ class Fish:
         self.stare_since = self.flare_until = self.flare_ready = 0.0
         self.flare_drawn = None
         self.rival, self.rival_ready = None, 0.0
+        self.winner = None                       # who wins the face-off, if anyone
+        self.errand, self.ready = None, {}       # a social script being followed, and its cooldowns
+        self.prey = None                         # the pellet being chased
         self.nest_side, self.puffs, self.puff_at = 1, 0, 0.0
         self.blub_at = time.time() + random.uniform(2, 8)
         self.phase = random.uniform(0, 16)
@@ -153,13 +159,19 @@ class Fish:
         lo_x, hi_x = app.left + hx, app.right - hx
         lo_y, hi_y = app.top + hy + self.sprite.head, app.bottom - hy
         if self.pet.sick:
+            self.calm(now)
             if abs(x - self.target[0]) < 5 or self.mode != "sick":
                 self.mode, self.target = "sick", (random.uniform(lo_x, hi_x), hi_y)
             return self.target, 0.6
+        self.prey = None
+        if self.errand and self.errand[2]:            # urgent: not even food interrupts
+            goal = self.follow(now)
+            if goal:
+                return goal
         if app.pellets and self.pet.wants_food():
             self.calm(now)                            # food beats a quarrel
             self.mode = "chase"
-            p = min(app.pellets, key=lambda p: math.hypot(p.x - x, p.y - y))
+            p = self.prey = min(app.pellets, key=lambda p: math.hypot(p.x - x, p.y - y))
             # Turn only for food clearly behind the centre; otherwise the mouth
             # offset flips sides with the fish and it spins under the pellet.
             dead = 20 * self.scale
@@ -172,12 +184,18 @@ class Fish:
         if self.rival:
             if self.facing_off(now):
                 return self.target, 1.5
+        if self.errand:
+            goal = self.follow(now)
+            if goal:
+                return goal
         elif self.watch_cursor(now):                  # stop, face it and flare
             self.mode, self.target = "flare", (x, y)
             return self.target, 0.0
-        if self.mode in ("chase", "sick", "flare"):
+        if self.mode in ("chase", "sick", "flare", "look", "act", "enter", "hide"):
             self.mode, self.mode_until = "idle", now + 1
         if now >= self.mode_until:
+            if social.idea(self, now):
+                return self.follow(now) or ((x, y), 0.0)
             hour = time.localtime().tm_hour
             sleepy = 0.3 if hour >= 22 or hour < 6 else 0.06
             roll = random.random()
@@ -215,8 +233,34 @@ class Fish:
             return self.build(now, lo_x, hi_x, lo_y)
         return self.target, 2.2
 
+    # ------------------------------------------------------------ errands (see social.py)
+    def run_errand(self, name, until, script, urgent=False):
+        self.errand = (name, until, urgent, script)
+
+    def follow(self, now):
+        """The current errand's goal, or None once it is over."""
+        errand = self.errand
+        if now < errand[1]:
+            goal = errand[3](self, now)
+            if goal:
+                return goal
+        if self.errand is errand:
+            self.end_errand(now)
+        return None
+
+    def end_errand(self, now):
+        self.errand = None
+        self.mode, self.mode_until, self.target = "idle", now + 1, (self.x, self.y)
+
+    def ready_for(self, name, now):
+        return now >= self.ready.get(name, 0.0)
+
+    def rest(self, name, now, seconds):
+        self.ready[name] = now + seconds
+
     def can_quarrel(self, now):
         return (not self.pet.sick and self.pet.stage != "baby" and not self.dragging and not self.app.overlay
+                and not self.errand
                 and self.mode not in ("sleep", "chase", "flare") and now >= self.rival_ready)
 
     def meet(self, other, now):
@@ -231,7 +275,9 @@ class Fish:
         app = self.app
         start = min(max((left.x + right.x - gap) / 2, app.left + left.half[0]), app.right - right.half[0] - gap)
         level = (left.y + right.y) / 2
+        winner = random.choice((left, right)) if random.random() < social.WIN_CHANCE else None
         for fish, rival, spot, way in ((left, right, start, 1), (right, left, start + gap, -1)):
+            fish.winner = winner
             fish.rival, fish.mode, fish.target = rival, "flare", (spot, level)
             fish.flare_until, fish.stare_since = now + FACE_OFF_TIME, 0.0
             fish.chase_way = way
@@ -242,6 +288,10 @@ class Fish:
         if (now < self.flare_until and rival in self.app.fishes and rival.rival is self
                 and rival.mode == "flare" and not rival.dragging and not self.app.overlay):
             return True
+        if self.winner and self.flare_until and now >= self.flare_until and rival.rival is self:
+            loser = rival if self.winner is self else self
+            social.settle(self.winner, loser, now)
+            return False
         self.calm(now)
         app, away = self.app, -self.chase_way
         x = min(max(self.x + away * random.uniform(200, 450), app.left + self.half[0]), app.right - self.half[0])
@@ -249,7 +299,9 @@ class Fish:
         return False
 
     def calm(self, now):
-        """Drop any flare, whatever started it."""
+        """Drop any flare, whatever started it, and any errand."""
+        if self.errand:
+            self.end_errand(now)
         if self.rival:
             self.rival, self.rival_ready = None, now + FACE_OFF_REST
         if self.flare_until:
@@ -310,6 +362,11 @@ class Fish:
         return spot, 1.8
 
     def eat(self, pellet, now):
+        for other in self.app.fishes:                 # someone who nearly had it takes offence
+            if (other is not self and other.prey is pellet and not other.errand
+                    and other.ready_for("snatch", now) and "baby" not in (self.pet.stage, other.pet.stage)
+                    and math.dist(other.mouth_point(), (pellet.x, pellet.y)) < 90 * other.scale):
+                social.glare(other, self, now)
         self.app.take_pellet(pellet)
         self.eat_until = now + 0.45
         secret = self.pet.hidden
@@ -336,7 +393,7 @@ class Fish:
         self.vy += (dy / dist * want - self.vy) * ease
         if self.mode == "nest" and abs(tx - self.x) < 40:
             way = self.nest_side
-        elif self.mode in ("chase", "flare"):
+        elif self.mode in FACING:
             way = self.chase_way
         else:
             way = 1 if self.vx > 0.35 else -1 if self.vx < -0.35 else self.facing
@@ -353,7 +410,8 @@ class Fish:
         if self.mode == "chase":                      # dip far enough to eat off the floor
             low = max(low, app.bottom - self.mouth_offset(self.facing)[1] - 6)
         x = min(max(self.x + self.vx * ticks, app.left + hx), app.right - hx)
-        y = min(max(self.y + self.vy * ticks, app.top + hy + self.sprite.head), max(low, min(self.y, low + 4)))
+        high = -math.inf if self.mode == "enter" else app.top + hy + self.sprite.head
+        y = min(max(self.y + self.vy * ticks, high), max(low, min(self.y, low + 4)))
         self.animate(now, ticks)
         self.sprite.move(x, y)
         self.draw_flare()
@@ -369,7 +427,7 @@ class Fish:
         if self.pet.sick:
             anim, step = "sick", 0.6
         else:
-            fast = now < self.eat_until or self.mode in ("chase", "flare") or self.dragging
+            fast = now < self.eat_until or self.mode in FAST or self.dragging
             anim, step = "swim", 0.05 if fast else 0.22 if self.mode == "sleep" else 0.1
         frames = self.frames[anim][self.facing]
         self.phase = (self.phase + 0.04 * ticks / step) % 16

@@ -19,10 +19,10 @@ class Bubbles:
         self.free, self.active, self.waiting = [], [], []
         self.ticks = 0
 
-    def puff(self, origin, count=1, size=0, gap=5):
+    def puff(self, origin, count=1, size=0, gap=5, limit=LIMIT):
         """Release `count` bubbles, a few ticks apart, from wherever origin() is by then."""
         for i in range(count):
-            self.waiting.append((self.ticks + i * gap + random.randint(0, 3), origin, size))
+            self.waiting.append((self.ticks + i * gap + random.randint(0, 3), origin, size, limit))
 
     def _sprite(self, image):
         if self.free:
@@ -35,8 +35,8 @@ class Bubbles:
         self.sprites.append(sprite)
         return sprite
 
-    def _spawn(self, origin, size):
-        if len(self.active) >= LIMIT:
+    def _spawn(self, origin, size, limit):
+        if len(self.active) >= limit:
             return
         x, y = origin()
         x, y = x + random.uniform(-4, 4), y + random.uniform(-4, 4)
@@ -67,7 +67,7 @@ class Bubbles:
         self.ticks += 1
         for entry in [w for w in self.waiting if w[0] <= self.ticks]:
             self.waiting.remove(entry)
-            self._spawn(entry[1], entry[2])
+            self._spawn(*entry[1:])
         if self.ticks % 2:                  # moving a window costs CPU: half rate is plenty
             return
         for b in self.active[:]:

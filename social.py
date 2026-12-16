@@ -1,0 +1,296 @@
+"""What fish do to each other, and how a new one arrives.  Looks only: no stats change.
+
+Each behaviour is an errand: a short script a fish follows until it returns None or runs out of time.
+A script gets (fish, now) and returns ((x, y), speed), after setting the fish's mode.
+"""
+import math
+import random
+
+NEST_REACH, NEST_DEPTH = 170, 200      # this close to a nest is trespassing
+GUARD_RANGE = 600                      # the owner only notices from this close
+GUARD_REST, SNATCH_REST, TAG_REST, WAKE_REST = 60.0, 20.0, 20.0, 120.0
+TAG_CHANCE, NUDGE_CHANCE = 0.35, 0.06  # share of new swims, for a baby and for anyone
+WIN_CHANCE = 0.5                       # share of face-offs that end with a winner
+COURT_TIME, COURT_LIMIT = 4.0, 12.0    # dancing together, and the longest the baby is held back
+
+
+def free(fish, now):
+    """Not doing anything that matters more than being sociable."""
+    return (not fish.pet.sick and not fish.dragging and not fish.errand and not fish.rival
+            and not fish.flare_until and not fish.app.overlay and fish.mode not in ("sleep", "chase"))
+
+
+def clamp(fish, x, y):
+    app, (hx, hy) = fish.app, fish.half
+    return (min(max(x, app.left + hx), app.right - hx),
+            min(max(y, app.top + hy + fish.sprite.head), app.bottom - hy))
+
+
+def near(a, b, share=0.9):
+    return math.hypot(a.x - b.x, a.y - b.y) < (a.half[0] + b.half[0]) * share
+
+
+def face(fish, x):
+    if abs(x - fish.x) > 20 * fish.scale:
+        fish.chase_way = 1 if x > fish.x else -1
+
+
+def present(fish):
+    return fish in fish.app.fishes and not fish.dragging
+
+
+# ------------------------------------------------------------ arriving
+def enter(fish, now):
+    """Dropped in from above the screen, like a fish put into a pond."""
+    app, (hx, hy) = fish.app, fish.half
+    fish.sprite.move(fish.x, app.top - hy)
+    fish.vx, fish.vy = 0.0, 9.0
+    depth = min(app.top + random.uniform(250, 420), app.bottom - hy)
+    state = {"splashed": False, "trail": 0.0}
+
+    def run(fish, now):
+        fish.mode = "enter"
+        if fish.y >= depth - 30:
+            greet(fish, now)
+            return None
+        if fish.y > app.top:
+            if not state["splashed"]:
+                state["splashed"] = True
+                app.splash(fish.x)
+            if now >= state["trail"]:
+                state["trail"] = now + 0.2
+                app.bubbles.puff(lambda: (fish.x + random.uniform(-20, 20),
+                                          max(fish.y - hy * 0.5, app.top + 24)), 1, limit=14)
+        return (fish.x, depth), 4.0
+
+    fish.run_errand("enter", now + 8, run, urgent=True)
+
+
+def greet(newcomer, now):
+    """Everyone who has nothing better to do swims over for a look."""
+    newcomer.rival_ready = max(newcomer.rival_ready, now + 20)
+    for other in newcomer.app.fishes:
+        if other is not newcomer and free(other, now):
+            other.rival_ready = max(other.rival_ready, now + 15)
+            inspect(other, newcomer, now)
+
+
+def inspect(fish, other, now):
+    side = -1 if fish.x < other.x else 1
+    offset = random.uniform(-40, 40)
+
+    def run(fish, now):
+        if not present(other):
+            return None
+        gap = (fish.half[0] + other.half[0]) * 0.8
+        spot = clamp(fish, other.x + side * gap, other.y + offset)
+        if math.hypot(spot[0] - fish.x, spot[1] - fish.y) < 50:
+            fish.mode = "look"
+            face(fish, other.x)
+        else:
+            fish.mode = "act"
+        return spot, 2.8
+
+    fish.run_errand("inspect", now + 6, run)
+
+
+# ------------------------------------------------------------ small quarrels
+def flee(fish, from_x, now, seconds=3.0):
+    way = 1 if fish.x >= from_x else -1
+    spot = clamp(fish, fish.x + way * random.uniform(300, 450), fish.y + random.uniform(60, 200))
+
+    def run(fish, now):
+        fish.mode = "act"
+        return spot, 3.5
+
+    fish.run_errand("flee", now + seconds, run)
+
+
+def guard(owner, intruder, now):
+    """Rush whoever came too close to the nest, and send them off."""
+    owner.rest("guard", now, GUARD_REST)
+    state = {"until": 0.0}
+
+    def run(fish, now):
+        if state["until"]:                         # sent them off: glare a moment longer
+            if now >= state["until"]:
+                return None
+            spot, speed = (fish.x, fish.y), 0.0
+        else:
+            if not present(intruder):
+                return None
+            spot, speed = (intruder.x, intruder.y), 4.0
+            if near(fish, intruder):
+                state["until"] = now + 1.2
+                intruder.calm(now)
+                flee(intruder, fish.x, now)
+        fish.mode = "flare"
+        face(fish, intruder.x)
+        return spot, speed
+
+    owner.run_errand("guard", now + 9, run)
+
+
+def glare(loser, winner, now):
+    """It got my food."""
+    loser.rest("snatch", now, SNATCH_REST)
+
+    def run(fish, now):
+        fish.mode = "flare"
+        face(fish, winner.x)
+        return (fish.x, fish.y), 0.0
+
+    loser.run_errand("glare", now + 1.2, run, urgent=True)
+
+
+def settle(winner, loser, now):
+    """A face-off with a winner: a short chase, and the loser goes to hide."""
+    winner.calm(now)
+    loser.calm(now)
+    app = loser.app
+    if app.decor:
+        x = min((d.x for d in app.decor.values()), key=lambda x: abs(x - loser.x))
+    else:
+        x = app.left if winner.x > loser.x else app.right
+    spot = clamp(loser, x, app.bottom)
+    start = now
+
+    def hide(fish, now):
+        fish.mode = "act"
+        return spot, 4.5 if now - start < 3 else 1.0
+
+    def chase(fish, now):
+        if not present(loser):
+            return None
+        fish.mode = "act"
+        return (loser.x, loser.y), 4.0
+
+    loser.run_errand("hide", now + 10, hide)
+    winner.run_errand("chase", now + 2.5, chase)
+
+
+# ------------------------------------------------------------ ideas a fish gets
+def idea(fish, now):
+    """Called when a fish picks something new to do.  True if it chose one of these."""
+    if not free_to_start(fish, now):
+        return False
+    app = fish.app
+    others = [f for f in app.fishes if f is not fish]
+    if fish.pet.stage == "baby" and fish.ready_for("tag", now) and random.random() < TAG_CHANCE:
+        adults = [f for f in others if f.pet.stage == "adult" and not f.pet.sick]
+        if adults:
+            tag_along(fish, min(adults, key=lambda f: math.hypot(f.x - fish.x, f.y - fish.y)), now)
+            return True
+    if random.random() < NUDGE_CHANCE:
+        sleepers = [f for f in others if f.mode == "sleep" and not f.errand and f.ready_for("wake", now)]
+        if sleepers:
+            nudge(fish, random.choice(sleepers), now)
+            return True
+    return False
+
+
+def free_to_start(fish, now):
+    """Like free(), for a fish that is just waking up or finishing something."""
+    return not (fish.pet.sick or fish.dragging or fish.errand or fish.rival or fish.app.overlay)
+
+
+def tag_along(fish, leader, now):
+    fish.rest("tag", now, TAG_REST)
+
+    def run(fish, now):
+        if not present(leader):
+            return None
+        fish.mode = "act"
+        behind = leader.half[0] + fish.half[0] * 0.6
+        return clamp(fish, leader.x - leader.facing * behind, leader.y + fish.half[1] * 0.5), 2.4
+
+    fish.run_errand("tag", now + 12, run)
+
+
+def nudge(fish, sleeper, now):
+    def run(fish, now):
+        if not present(sleeper) or sleeper.mode != "sleep":
+            return None
+        if near(fish, sleeper, 0.6):
+            sleeper.rest("wake", now, WAKE_REST)
+            fish.app.bubbles.puff(sleeper.mouth_point, 4, gap=3)
+            sleeper.mode_until = 0
+            flee(sleeper, fish.x, now)
+            return None
+        fish.mode = "act"
+        return (sleeper.x, sleeper.y), 2.0
+
+    fish.run_errand("nudge", now + 10, run)
+
+
+def mingle(app, now):
+    """Things one fish can only notice by looking at the others."""
+    nest = app.nest
+    if not nest:
+        return
+    owner = next((f for f in app.fishes if f.pet is nest.owner), None)
+    if (not owner or not free(owner, now) or not owner.ready_for("guard", now)
+            or math.hypot(owner.x - nest.x, owner.y - app.top) > GUARD_RANGE):
+        return
+    for other in app.fishes:
+        if (other is not owner and other.pet.stage != "baby" and free(other, now) and abs(other.x - nest.x) < NEST_REACH
+                and other.y - app.top < NEST_DEPTH + other.half[1]):
+            guard(owner, other, now)
+            return
+
+
+# ------------------------------------------------------------ courtship
+class Courtship:
+    """Two parents circle each other under a nest; the baby appears when they are done."""
+
+    def __init__(self, app, parents, baby, now):
+        self.app, self.fish, self.baby = app, parents, baby
+        self.parents = [f.pet for f in parents]
+        a, b = parents
+        hy = max(a.half[1], b.half[1])
+        if app.nest and app.nest.owner in self.parents:
+            x = app.nest.x
+        else:
+            x = (a.x + b.x) / 2
+        self.x = min(max(x, app.left + 200), app.right - 200)
+        self.y = app.top + hy + 80
+        self.start, self.danced, self.puff_at = now, 0.0, 0.0
+        for fish, phase in zip(parents, (0.0, math.pi)):
+            fish.calm(now)
+            self.circle(fish, phase, now)
+        self.errands = [f.errand for f in parents]
+
+    def circle(self, fish, phase, now):
+        def run(fish, now):
+            angle = (now - self.start) * 2.2 + phase
+            fish.mode = "act"
+            return clamp(fish, self.x + math.cos(angle) * fish.half[0] * 1.2,
+                         self.y + math.sin(angle) * 45), 3.5
+
+        fish.run_errand("court", now + COURT_LIMIT + 1, run, urgent=True)
+
+    def update(self, now):
+        """True when it is time for the baby: the dance finished, or something broke it up."""
+        if (now - self.start > COURT_LIMIT or self.app.overlay
+                or any(f not in self.app.fishes or f.errand is not e
+                       for f, e in zip(self.fish, self.errands))):
+            return True
+        arrived = all(math.hypot(f.x - self.x, f.y - self.y) < f.half[0] * 2 for f in self.fish)
+        if not self.danced and (arrived or now - self.start > 6):
+            self.danced = now
+        if self.danced and now >= self.puff_at:
+            self.puff_at = now + 0.7
+            builder = next((f for f in self.fish if self.app.can_nest(f)), None)
+            if builder:
+                if not self.app.nest:                 # build it where they are dancing
+                    self.app.nest_at[builder.pet] = self.x
+                self.app.blow_nest(builder)
+            for fish in self.fish:
+                self.app.bubbles.puff(fish.mouth_point, 1, limit=14)
+        return bool(self.danced) and now - self.danced >= COURT_TIME
+
+    def end(self, now):
+        for fish, errand in zip(self.fish, self.errands):
+            fish.rest("guard", now, GUARD_REST)       # no chasing the family off
+            if fish.errand is errand:
+                fish.end_errand(now)

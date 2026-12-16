@@ -99,7 +99,17 @@ Right-click a fish or the tray icon and tick **Sandbox mode** to play without co
 
 - **Growth:** every new fish you buy or breed starts as a baby, turns juvenile after 15 pellets and adult after 50.
   Adults drop silver instead of bronze.
+- **New fish:** a fish you buy, add or bring out of **My fish** drops in from the top of the screen
+  in a splash of bubbles, and the others swim over to look.
 - **Face-off:** two juveniles or adults that meet turn mouth to mouth and flare, then swim apart.
+  Sometimes one wins: it chases the other, which hides by a decoration or at the edge.
+- **Nest guarding:** a nest owner rushes at any fish that comes close, and sends it off.
+- **Pellet snatching:** a juvenile or adult that just misses a pellet glares at the one that got it.
+- **Courtship:** when you breed two swimming fish, they circle each other near the top, and the baby
+  appears when they are done. Opening the feeder or moving a parent cuts the dance short.
+- **Babies** sometimes tag along behind an adult.
+- **Sleepers:** now and then a fish nudges a sleeping one, which wakes with a grumpy puff and leaves.
+- None of this changes hunger, health or coins.
 - **Bubble nest:** a fed, healthy adult builds one at the top of the screen. Click it to pop it.
   It also breaks up when its builder gets hungry.
 - **Bubbles:** after eating, when it dashes or flicks its tail, and while it rests or sleeps.
@@ -185,6 +195,7 @@ hidden collector collects nothing.
 | `fish.py` | How one fish looks, swims and eats |
 | `sprite.py` | The small transparent window everything is drawn in |
 | `bubbles.py` | Bubble effects |
+| `social.py` | What fish do to each other, and the drop-in |
 | `nest.py` | The bubble nest |
 | `genes.py` | Heredity: genes, breeding, random shop fish |
 | `tools/bred_art.py` | Paints each fish from `tools/templates/` |

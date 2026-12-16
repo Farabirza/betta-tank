@@ -24,6 +24,7 @@ import game as g
 import genes
 import mytank
 import paths
+import social
 import win
 from bubbles import Bubbles
 from fish import Fish, load_frames
@@ -86,6 +87,8 @@ class App:
         self.speaker = None
         self.frame_cache = {}
         self.fishes = []
+        self.arriving = {}                       # new pet -> where it appears (None: from the top)
+        self.court = None                        # the courtship going on, if any
         self.nest, self.nest_at = None, {}       # the bubble nest; where each fish likes to build
 
         self.bubbles = Bubbles(lambda image: Sprite(root, image),
@@ -205,17 +208,55 @@ class App:
                 fish.destroy()
         swimming = [f.pet for f in self.fishes]
         for pet in self.game.tank:
+            if self.court and pet is self.court.baby and all(p in self.game.tank for p in self.court.parents):
+                continue                          # not born yet
             if pet not in swimming:
                 first = not self.fishes
                 x = (self.left + self.right) / 2 if first else random.randint(self.left + 150, self.right - 150)
                 y = (self.top + self.bottom) / 2 if first else random.randint(self.top + 100, self.bottom - 100)
-                self.fishes.append(Fish(self, pet, x, y))
+                if pet not in self.arriving:
+                    self.fishes.append(Fish(self, pet, x, y))
+                    continue
+                spot = self.arriving.pop(pet)
+                fish = Fish(self, pet, *(spot or (x, self.top - 200)))
+                self.fishes.append(fish)
+                if spot:
+                    self.bubbles.puff(fish.mouth_point, 5, gap=3, limit=14)
+                else:
+                    social.enter(fish, time.time())
         for fish in self.fishes:
             fish.refresh()
             fish.label()
         used = {f.look for f in self.fishes}
         for look in [k for k in self.frame_cache if k not in used]:
             del self.frame_cache[look]                # free pictures nobody wears
+
+    def splash(self, x):
+        """Bubbles just under the surface where a fish dropped in."""
+        for i in range(9):
+            at = x + random.uniform(-70, 70), self.top + random.uniform(30, 90)
+            self.bubbles.puff(lambda at=at: at, 1, size=i % 3, gap=0, limit=16)
+
+    # ------------------------------------------------------------ courtship and birth
+    def born(self):
+        """End the courtship: the baby appears."""
+        court, self.court = self.court, None
+        court.end(time.time())
+        baby = court.baby
+        if baby not in self.game.fish:
+            return
+        if baby in self.arriving:
+            self.arriving[baby] = (court.x, court.y)
+        self.announce(baby)
+
+    def announce(self, baby):
+        self.sync_fish()
+        self.refresh_my_fish()
+        fish = next((f for f in self.fishes if f.pet is baby), None)
+        if fish:
+            self.say("A baby is born!", 4, fish)
+        else:
+            self.say("A baby is born! The tank is full,\nso it is waiting in My fish.", 5)
 
     # ------------------------------------------------------------ the bubble nest
     def can_nest(self, fish):
@@ -288,7 +329,7 @@ class App:
         x = min(max(fish.x - w / 2, self.left), self.right - w)
         y = fish.y - fish.half[1] - fish.sprite.head - h
         if y < self.top:
-            y = fish.y + fish.half[1]
+            y = max(fish.y + fish.half[1], self.top)
         place = "+%d+%d" % (x, y)
         if place != self.bubble_place:
             self.bubble_place = place
@@ -691,18 +732,22 @@ class App:
         menu.add_cascade(label=f"Breed with...  ({price})", menu=sub)
 
     def breed(self, mum, dad):
+        if self.court:
+            self.born()                               # one courtship at a time
         baby = self.game.breed(mum, dad)
         if not baby:
             return
         self.art_for(baby)                            # start painting even if it is put away
-        self.sync_fish()
-        self.persist()
-        self.refresh_my_fish()
-        if baby.shown:
-            self.say("A baby is born!", 4, next(f for f in self.fishes if f.pet is baby))
+        self.arriving[baby] = None
+        parents = [f for pet in (mum, dad) for f in self.fishes if f.pet is pet and not f.dragging]
+        if len(parents) == 2:                         # they dance first, then the baby appears
+            self.court = social.Courtship(self, parents, baby, time.time())
+            self.persist()
+            self.refresh_my_fish()
         else:
-            self.say("A baby is born! The tank is full,\nso it is waiting in My fish.", 5)
-        mytank.ask_name(self, baby, "Name the baby")
+            self.persist()
+            self.announce(baby)
+        mytank.ask_name(self, baby, "Name the baby")   # now, while you are still looking
 
     def cure(self, fishes):
         cured = [f for f in fishes if self.game.cure(f.pet)]
@@ -722,6 +767,7 @@ class App:
         if not pet:
             return
         self.art_for(pet)                             # start painting even if it is put away
+        self.arriving[pet] = None
         self.sync_fish()
         self.persist()
         if pet.shown:
@@ -731,7 +777,9 @@ class App:
         mytank.ask_name(self, pet, "Name your new fish")
 
     def add_free(self, kind):
-        if self.game.add_free(kind):
+        pet = self.game.add_free(kind)
+        if pet:
+            self.arriving[pet] = None
             self.sync_fish()
             self.persist()
             self.refresh_my_fish()
@@ -740,6 +788,10 @@ class App:
         if on == self.game.sandbox:
             return
         self.stop_feeding()
+        if self.court:
+            self.court.end(time.time())
+            self.court = None
+        self.arriving.clear()
         for coin in self.coins[:]:               # bank what is on screen before leaving
             self.collect(coin, show=False)
         for pellet in self.pellets[:]:
@@ -762,7 +814,10 @@ class App:
         self.refresh_my_fish()
 
     def set_shown(self, pet, shown):
+        added = shown and not pet.shown
         if self.game.set_shown(pet, shown):
+            if added:
+                self.arriving[pet] = None
             self.sync_fish()
             self.persist()
             self.refresh_my_fish()
@@ -923,6 +978,9 @@ class App:
                 fish.meet(other, now)
             fish.step(now, 1)
             fish.breathe(now, len(self.fishes))
+        social.mingle(self, now)
+        if self.court and self.court.update(now):
+            self.born()
 
     def loop(self):
         try:
