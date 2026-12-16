@@ -8,7 +8,7 @@ collect its coins, watch it grow, then buy more fish and give each one a name.
 ## Run it
 
 You need Windows and Python 3.10 or newer (with tkinter, which the python.org installer includes).
-There is nothing else to install.
+There is nothing else to install to play. Breeding also needs `pip install Pillow numpy`, to paint the babies.
 
 ```
 git clone https://github.com/Farabirza/betta-tank.git
@@ -50,6 +50,17 @@ The feeder shortcut can be changed from the menu.
 - A fish that is put away is **paused**: it doesn't get hungry or sick, and drops no coins.
 - **Show names** writes each name above its fish.
 - **Fish size** sets how big they all are: 50%, 75%, 100%, 125% or 150%.
+
+## Breeding
+
+Right-click an **adult** fish and choose **Breed with...** another healthy adult. It costs 50 coins
+(free in sandbox mode). The baby takes one of each parent's two genes for every trait: body, fin and
+accent colours blend; tail shape and pattern follow dominance; dumbo fins and shimmer only show when
+both genes carry them; now and then a gene mutates. Brothers and sisters can look alike - breed them
+with each other to see hidden traits come out.
+
+A baby's pictures are painted on your PC, which takes a few seconds; until then it borrows a shop
+fish's looks. **Painting needs `pip install Pillow numpy`** - everything else runs without them.
 
 ## Sandbox mode
 
@@ -128,6 +139,8 @@ hidden collector collects nothing.
 | `fish.py` | How one fish looks, swims and eats |
 | `sprite.py` | The small transparent window everything is drawn in |
 | `bubbles.py` | Bubble effects |
+| `genes.py` | Heredity: genes, breeding, what shop fish pass on |
+| `tools/bred_art.py` | Paints a bred fish from `tools/templates/` |
 | `win.py` | Global shortcut, tray icon, fullscreen detection |
 
 Fish art is cut from the sheets in `source/` (4 x 4 frames each, on a green, white or transparent

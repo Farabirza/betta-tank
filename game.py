@@ -3,6 +3,8 @@ import json
 import os
 import random
 
+import genes
+
 PECKISH = 30 * 60          # seconds since full
 HUNGRY = 60 * 60
 SICK = 4 * 60 * 60
@@ -17,6 +19,8 @@ MEDICINE = 20
 GOLD_CHANCE = 0.06         # share of drops that are gold instead
 DIAMOND_CHANCE = 0.005     # and that are diamonds, for an adult that has earned enough
 DIAMOND_AFTER = 1000       # coins a fish must have produced before it can drop one
+BREED_COST = 50
+BRED = "bred"              # the kind of a fish born here; its looks come from its genes
 MAX_FISH = 5               # swimming at once; any number can be owned
 NAME_LIMIT = 16
 SIZES = (0.5, 0.75, 1.0, 1.25, 1.5)
@@ -48,8 +52,10 @@ def clean_name(text):
 class Pet:
     """One fish you own.  Only fish that are `shown` swim, get hungry and drop coins."""
 
-    def __init__(self, kind, name, xp=0, hunger=PECKISH, sick=False, shown=True, earned=0):
+    def __init__(self, kind, name, xp=0, hunger=PECKISH, sick=False, shown=True, earned=0,
+                 genome=None):
         self.kind = kind
+        self.genome = genome             # None for a shop fish
         self.name = name
         self.xp = xp
         self.hunger = float(hunger)      # a new fish is ready for its first meal
@@ -61,7 +67,17 @@ class Pet:
 
     @property
     def type_name(self):
-        return FISH[self.kind][0]
+        return genes.title(self.genome) if self.genome else FISH[self.kind][0]
+
+    @property
+    def art(self):
+        """The folder under sprites/ with this fish's pictures."""
+        return f"{BRED}/{genes.art_id(self.genome)}" if self.genome else self.kind
+
+    @property
+    def genes(self):
+        """What it passes on."""
+        return self.genome or genes.FOUNDERS[self.kind]
 
     @property
     def stage(self):
@@ -78,7 +94,7 @@ class Pet:
     def progress(self):
         for name, need in STAGES:
             if self.xp < need:
-                return f"{self.stage.title()} ({self.xp}/{need} meals to {name})"
+                return f"{self.stage.title()}"
         return "Adult"
 
     def wants_food(self):
@@ -181,9 +197,9 @@ class Game:
         return True
 
     # ------------------------------------------------------------ your fish
-    def new_fish(self, kind):
+    def new_fish(self, kind, genome=None):
         """A fish with its own stats; it waits in storage if the tank is full."""
-        pet = Pet(kind, self.default_name(), shown=len(self.tank) < MAX_FISH)
+        pet = Pet(kind, self.default_name(), shown=len(self.tank) < MAX_FISH, genome=genome)
         self.fish.append(pet)
         return pet
 
@@ -195,12 +211,33 @@ class Game:
         self.coins -= price
         return self.new_fish(kind)
 
+    # ------------------------------------------------------------ breeding
+    @property
+    def breed_cost(self):
+        return 0 if self.sandbox else BREED_COST
+
+    def can_parent(self, pet):
+        return pet in self.fish and pet.stage == "adult" and not pet.sick
+
+    def partners(self, pet):
+        """Who this fish can have a baby with."""
+        if not self.can_parent(pet):
+            return []
+        return [p for p in self.fish if p is not pet and self.can_parent(p)]
+
+    def breed(self, mum, dad):
+        """Returns the baby, or None if they can't or you can't afford it."""
+        if dad not in self.partners(mum) or self.coins < self.breed_cost:
+            return None
+        self.coins -= self.breed_cost
+        return self.new_fish(BRED, genes.breed(mum.genes, dad.genes, self.rng))
+
     # ------------------------------------------------------------ sandbox
     def set_sandbox(self, on):
         """Your own fish are paused while you play.  The first visit starts with copies of
         the fish in your tank; later visits find the sandbox as you left it."""
         if on and not self.play:
-            self.play = [Pet(p.kind, p.name, p.xp) for p in self.tank]
+            self.play = [Pet(p.kind, p.name, p.xp, genome=p.genome) for p in self.tank]
         self.sandbox = bool(on)
 
     def add_free(self, kind):
@@ -252,7 +289,8 @@ class Game:
     def save(self, path):
         def entries(pets):
             return [{"kind": p.kind, "name": p.name, "xp": p.xp, "hunger": p.hunger,
-                     "sick": p.sick, "shown": p.shown, "earned": p.earned} for p in pets]
+                     "sick": p.sick, "shown": p.shown, "earned": p.earned,
+                     **({"genes": p.genome} if p.genome else {})} for p in pets]
 
         data = {"version": 3, "coins": self.coins, "owned": sorted(self.owned), "decor": self.decor,
                 "hotkey": self.hotkey, "size": self.size, "show_names": self.show_names, "sound": self.sound,
@@ -279,11 +317,12 @@ class Game:
             def read(entries, pets):
                 for p in entries:
                     swimming = sum(q.shown for q in pets)
-                    pets.append(Pet(p["kind"] if p["kind"] in FISH else "blue",
+                    genome = genes.clean(p.get("genes")) if p["kind"] == BRED else None
+                    pets.append(Pet(BRED if genome else p["kind"] if p["kind"] in FISH else "blue",
                                     clean_name(p.get("name", "")) or f"Betta {len(pets) + 1}",
                                     max(0, int(p["xp"])), max(0.0, float(p["hunger"])), bool(p["sick"]),
                                     bool(p.get("shown", True)) and swimming < MAX_FISH,
-                                    max(0, int(p.get("earned", 0)))))
+                                    max(0, int(p.get("earned", 0))), genome))
                 if pets and not any(q.shown for q in pets):
                     pets[0].shown = True
 

@@ -73,8 +73,8 @@ class Fish:
         return self.sprite.y
 
     def refresh(self):
-        """Reload the pictures if the variety, growth stage or size setting changed."""
-        look = (self.pet.kind, self.pet.stage, self.app.game.size)
+        """Reload the pictures if the art, growth stage or size setting changed."""
+        look = (self.app.art_for(self.pet), self.pet.stage, self.app.game.size)
         if look == self.look:
             return
         self.look = look

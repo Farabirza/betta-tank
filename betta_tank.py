@@ -11,6 +11,7 @@ import math
 import os
 import queue
 import random
+import subprocess
 import sys
 import time
 import tkinter as tk
@@ -18,6 +19,7 @@ import traceback
 import winsound
 
 import game as g
+import genes
 import mytank
 import win
 from bubbles import Bubbles
@@ -61,6 +63,8 @@ class App:
         with open(os.path.join(SPRITES, "meta.json"), encoding="utf-8") as f:
             self.meta = json.load(f)
         self.cache = {}
+        self.painting = {}                       # art -> the process painting a bred fish
+        self.unpainted = set()                   # arts that failed, so we don't retry them
         self.pellets, self.coins, self.decor = [], [], {}
         self.effects = []                        # pickup bursts in flight
         self.combo, self.picked_at = 0, 0.0      # quick pickups ring higher and higher
@@ -109,12 +113,50 @@ class App:
         return flipped
 
     def frames(self, look):
-        """Fish pictures for (variety, stage, size), shared by fish that look the same."""
+        """Fish pictures for (art folder, stage, size), shared by fish that look the same."""
         if look not in self.frame_cache:
-            kind, stage, size = look
-            self.frame_cache[look] = load_frames(self.root, os.path.join(SPRITES, kind, stage),
-                                                 self.meta[kind][stage]["mouth"], size)
+            art, stage, size = look
+            self.frame_cache[look] = load_frames(self.root, os.path.join(SPRITES, art, stage),
+                                                 self.meta[art][stage]["mouth"], size)
         return self.frame_cache[look]
+
+    # ------------------------------------------------------------ pictures of bred fish
+    def art_for(self, pet):
+        """The folder to draw this fish from: its own, or a shop fish while that is painted."""
+        if not pet.genome:
+            return pet.kind
+        art = pet.art
+        if art not in self.meta:
+            try:                                     # meta.json is written last: all is there
+                with open(os.path.join(SPRITES, art, "meta.json"), encoding="utf-8") as f:
+                    self.meta[art] = json.load(f)
+            except (OSError, ValueError):
+                self.paint(pet)
+                return genes.stand_in(pet.genome)
+        return art
+
+    def paint(self, pet):
+        """Paint a bred fish in its own process, so the tank keeps swimming."""
+        art = pet.art
+        if art in self.painting or art in self.unpainted:
+            return
+        try:
+            with open(LOG, "a", encoding="utf-8") as errors:
+                self.painting[art] = subprocess.Popen(
+                    [sys.executable, os.path.join(HERE, "tools", "bred_art.py"), json.dumps(pet.genome)],
+                    stdout=subprocess.DEVNULL, stderr=errors, creationflags=subprocess.CREATE_NO_WINDOW)
+        except OSError:
+            self.unpainted.add(art)
+            log(traceback.format_exc())
+
+    def check_painting(self):
+        done = [art for art, job in self.painting.items() if job.poll() is not None]
+        for art in done:
+            if self.painting.pop(art).returncode:
+                self.unpainted.add(art)
+                self.say("I couldn't paint the baby's colours.\nIt needs Pillow and numpy - see error.log.", 8)
+        if done:
+            self.sync_fish()
 
     # ------------------------------------------------------------ the fish
     def sync_fish(self):
@@ -147,8 +189,8 @@ class App:
         pet = fish.pet
         purse = "Sandbox mode" if self.game.sandbox else f"{self.game.coins} coins"
         if pet.earned:
-            purse = f"Has produced {pet.earned}  -  {purse}"
-        self.say(f"{pet.name}: {pet.mood}\n{pet.type_name}\n{pet.progress()}\n{purse}", 4, fish)
+            purse = f"{purse}"
+        self.say(f"{pet.name}: {pet.mood}\n{pet.progress()}\n{purse}", 4, fish)
 
     # ------------------------------------------------------------ speech bubble
     def say(self, text, seconds=3, fish=None):
@@ -432,6 +474,8 @@ class App:
             m.add_command(label=f"Give medicine to all sick fish ({len(sick)})",
                           command=lambda: self.cure(sick))
 
+        if fish and fish.pet.stage == "adult":
+            self.breed_menu(m, fish.pet)
         if fish:
             m.add_command(label="Rename...", command=lambda: mytank.ask_name(self, fish.pet))
             alone = "normal" if len(self.fishes) > 1 else "disabled"
@@ -505,6 +549,35 @@ class App:
         self.open_menu = m
         self.root.focus_force()                       # so clicking elsewhere closes the menu
         m.tk_popup(*self.root.winfo_pointerxy())
+
+    def breed_menu(self, menu, pet):
+        game = self.game
+        partners = game.partners(pet)
+        price = f"{game.breed_cost} coins" if game.breed_cost else "free"
+        if not partners:
+            why = "needs medicine first" if pet.sick else "needs another healthy adult"
+            menu.add_command(label=f"Breed  ({why})", state="disabled")
+            return
+        sub = tk.Menu(menu, tearoff=0)
+        for other in partners:
+            sub.add_command(label=f"{other.name}  -  {other.type_name}",
+                            command=lambda o=other: self.breed(pet, o),
+                            state="normal" if game.coins >= game.breed_cost else "disabled")
+        menu.add_cascade(label=f"Breed with...  ({price})", menu=sub)
+
+    def breed(self, mum, dad):
+        baby = self.game.breed(mum, dad)
+        if not baby:
+            return
+        self.art_for(baby)                            # start painting even if it is put away
+        self.sync_fish()
+        self.persist()
+        self.refresh_my_fish()
+        if baby.shown:
+            self.say("A baby is born!", 4, next(f for f in self.fishes if f.pet is baby))
+        else:
+            self.say("A baby is born! The tank is full,\nso it is waiting in My fish.", 5)
+        mytank.ask_name(self, baby, "Name the baby")
 
     def cure(self, fishes):
         cured = [f for f in fishes if self.game.cure(f.pet)]
@@ -720,6 +793,7 @@ class App:
             self.handle_shell()
             if self.ticks % 25 == 0:
                 self.update_visibility()
+                self.check_painting()
             self.rules(now)
             if self.overlay and (win.key_down(0x1B) or now - self.feeder_clock > FEEDER_TIMEOUT):
                 self.stop_feeding()

@@ -5,6 +5,7 @@ import tempfile
 import unittest
 
 import game as g
+import genes
 
 
 def run(game, seconds, step=30):
@@ -253,6 +254,60 @@ class Art(unittest.TestCase):
                     for i in range(count):
                         path = os.path.join(root, fish, stage, f"{anim}_{i}.png")
                         self.assertTrue(os.path.exists(path), path)
+
+
+class Breeding(unittest.TestCase):
+    def parents(self):
+        game = g.Game(0)
+        game.coins = 200
+        mum, dad = game.fish[0], game.new_fish("crowntail")
+        mum.xp = dad.xp = 50
+        return game, mum, dad
+
+    def test_two_healthy_adults_and_the_price(self):
+        game, mum, dad = self.parents()
+        dad.xp = 0
+        self.assertIsNone(game.breed(mum, dad))              # a baby can't
+        dad.xp, dad.sick = 50, True
+        self.assertIsNone(game.breed(mum, dad))              # nor can a sick fish
+        dad.sick = False
+        self.assertIsNone(game.breed(mum, mum))
+        baby = game.breed(mum, dad)
+        self.assertEqual((baby.kind, baby.stage, game.coins), (g.BRED, "baby", 200 - g.BREED_COST))
+        self.assertTrue(baby.type_name.startswith("Bred "))
+        game.coins = 0
+        self.assertIsNone(game.breed(mum, dad))
+
+    def test_every_shop_fish_can_be_a_parent(self):
+        self.assertEqual(set(genes.FOUNDERS), set(g.FISH))
+        for genome in genes.FOUNDERS.values():
+            self.assertEqual(genes.clean(genome), genome)
+
+    def test_bred_fish_survive_saving_and_the_sandbox(self):
+        game, mum, dad = self.parents()
+        baby = game.breed(mum, dad)
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game.save(path)
+            back = g.Game.load(path, 0).fish[-1]
+            self.assertEqual((back.kind, back.genome, back.art), (g.BRED, baby.genome, baby.art))
+            game.set_sandbox(True)
+            self.assertEqual(game.fish[-1].genome, baby.genome)
+
+    def test_damaged_genes_only_cost_that_fish_its_looks(self):
+        game, mum, dad = self.parents()
+        game.breed(mum, dad)
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game.save(path)
+            with open(path) as f:
+                data = json.load(f)
+            data["fish"][-1]["genes"] = {"body": "nonsense"}
+            with open(path, "w") as f:
+                json.dump(data, f)
+            back = g.Game.load(path, 0)
+            self.assertEqual([p.kind for p in back.fish], ["blue", "crowntail", "blue"])
+            self.assertFalse(os.path.exists(path + ".bak"))
 
 
 class Saving(unittest.TestCase):

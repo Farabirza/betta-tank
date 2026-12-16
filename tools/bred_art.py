@@ -1,0 +1,326 @@
+"""Paints the pictures of a bred fish: the template for its tail, recoloured by its genes.
+
+    python tools/bred_art.py '<genome as JSON>'
+
+Writes sprites/bred/<id>/{baby,juvenile,adult}/{swim,turn,sick}_<n>.png and meta.json there.
+The game runs this as its own process.  Needs Pillow and numpy.
+"""
+import colorsys
+import json
+import math
+import os
+import sys
+
+from PIL import Image, ImageDraw
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.dirname(HERE)]
+import genes  # noqa: E402
+import slice_sheets as sheets  # noqa: E402
+
+ADULT_SCALE = 0.7      # template pixels -> adult sprite, to match the shop fish (about 170 x 120)
+JUVENILE = 0.75        # of the adult, as for the shop fish
+CYAN = (60, 220, 230)
+
+
+def ramp(c):
+    """Five shades, dark to light, hue-shifted the way pixel artists do it."""
+    if c not in _ramps:
+        h, s, v = colorsys.rgb_to_hsv(*[x / 255 for x in c])
+        _ramps[c] = [tuple(round(x * 255) for x in colorsys.hsv_to_rgb(
+            (h + dh) % 1, min(1, max(0, s + ds)), min(1, max(.08, v + dv * max(v, .5)))))
+            for dv, ds, dh in ((-.55, .18, -.05), (-.30, .10, -.025), (0, 0, 0),
+                               (.14, -.04, .012), (.28, -.20, .025))]
+    return _ramps[c]
+
+
+_ramps = {}
+
+
+def gradient(c, t):
+    """Smooth dark->light gradient through the colour's ramp. t in 0..1."""
+    r, t = ramp(c), max(0.0, min(1.0, t)) * 4
+    i = min(3, int(t))
+    return [r[i][k] + (r[i + 1][k] - r[i][k]) * (t - i) for k in range(3)]
+
+
+def percentile(vals, q):
+    vals = sorted(vals)
+    return vals[min(len(vals) - 1, int(len(vals) * q))]
+
+
+def _hash(ix, iy, seed):
+    n = (ix * 374761393 + iy * 668265263 + seed * 2147483647) & 0xFFFFFFFF
+    n = ((n ^ (n >> 13)) * 1274126177) & 0xFFFFFFFF
+    return ((n ^ (n >> 16)) & 0xFFFF) / 65535
+
+
+def noise(x, y, scale, seed):
+    x, y = x / scale, y / scale
+    ix, iy = math.floor(x), math.floor(y)
+    fx, fy = x - ix, y - iy
+    fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
+    a, b = _hash(ix, iy, seed), _hash(ix + 1, iy, seed)
+    c, d = _hash(ix, iy + 1, seed), _hash(ix + 1, iy + 1, seed)
+    return (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy
+
+# Outlines traced on the 2000x1125 source art; all templates were drawn over this same body.
+BODY = [(730, 490), (800, 455), (860, 450), (930, 440), (1000, 418), (1080, 390), (1180, 358), (1330, 353),
+        (1390, 366), (1462, 402), (1532, 434), (1612, 474), (1704, 516), (1748, 545), (1750, 582),
+        (1690, 610), (1640, 650), (1560, 690), (1500, 715), (1440, 728), (1380, 725), (1300, 730),
+        (1200, 710), (1100, 695), (1000, 680), (900, 650), (830, 630), (770, 600), (730, 550)]
+PECTORAL = [(1255, 610), (1280, 560), (1310, 545), (1355, 560), (1405, 605), (1425, 635), (1400, 665),
+            (1350, 695), (1315, 712), (1280, 690), (1258, 650)]
+EAR = [(1083, 625), (1085, 560), (1110, 505), (1150, 475), (1215, 468), (1262, 492), (1300, 540),
+       (1365, 610), (1395, 640), (1350, 662), (1322, 720), (1272, 778), (1220, 792), (1150, 762),
+       (1100, 700)]
+
+
+with open(os.path.join(HERE, "templates", "box.json")) as f:
+    BOX = json.load(f)
+
+
+def at(x, y):
+    """Template-art pixel (320x180) -> cropped template pixel."""
+    return x - BOX[0], y - BOX[1]
+
+
+def native(points):
+    """Source-art coordinates -> template pixels (see betta_templates.py: /6.25, then cut)."""
+    return [(x / 6.25 - BOX[0], y / 6.25 - BOX[1]) for x, y in points]
+
+
+def set_roots():
+    global EYE, TAIL_ROOT, DORSAL_ROOT, ANAL_ROOT, SIDE_ROOT, TAIL_X, DORSAL_Y, CENTRE
+    TAIL_ROOT = at(129, 88)          # where the tail rays fan out from
+    DORSAL_ROOT = at(192, 78)
+    ANAL_ROOT = at(197, 47)          # virtual point the anal / ventral rays run away from
+    SIDE_ROOT = at(224, 101)         # where the side fin joins, by the gill
+    TAIL_X, DORSAL_Y = at(134, 88)
+    CENTRE = at(197, 88)
+    EYE = at(247, 90)
+AMP = {"plakat": 2.2, "halfmoon": 3.0, "double": 3.0, "dumbo": 3.0, "crowntail": 3.2, "veiltail": 4.0}
+OF_TAIL = {"veil": "veiltail", "halfmoon": "halfmoon", "plakat": "plakat",
+           "crown": "crowntail", "double": "double"}
+
+
+class Tpl:
+    def __init__(self, name):
+        self.name, self.amp = name, AMP[name]
+        self.img = Image.open(os.path.join(HERE, "templates", name + ".png")).convert("RGBA")
+        self.fin = "ear" if name == "dumbo" else "pectoral"
+        mask = Image.new("L", self.img.size, 0)
+        draw = ImageDraw.Draw(mask)
+        draw.polygon(native(BODY), fill=255)
+        self.still = mask.copy()                 # body + side fin never move
+        side = native(EAR if name == "dumbo" else PECTORAL)
+        ImageDraw.Draw(self.still).polygon(side, fill=255)
+        self.side = Image.new("L", self.img.size, 0)
+        ImageDraw.Draw(self.side).polygon(side, fill=255)
+        draw.polygon(side, fill=0)               # side fin takes the fin colour
+        self.body = mask.load()
+        self.away = distances(self.still)
+
+    def weight(self, x, y):
+        """1 body, 0 fin, fading in over the tail stalk."""
+        if not self.body[x, y]:
+            return 0.0
+        return min(1.0, max(0.0, (x - TAIL_X + 17) / 16))
+
+
+def distances(mask):
+    """Pixel distance from the mask, by growing it one ring at a time."""
+    W, H = mask.size
+    m = mask.load()
+    d = {(x, y): 0 for y in range(H) for x in range(W) if m[x, y]}
+    ring = list(d)
+    while ring:
+        nxt = []
+        for x, y in ring:
+            for p in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if 0 <= p[0] < W and 0 <= p[1] < H and p not in d:
+                    d[p] = d[(x, y)] + 1
+                    nxt.append(p)
+        ring = nxt
+    return d
+
+
+set_roots()
+def template_for(genome):
+    p = genes.phenotype(genome)
+    return Tpl("dumbo" if p["ears"] else OF_TAIL[p["tail"]])
+
+
+def fin_coords(x, y, side):
+    """(which fin, angle along the fan, distance from its root) - follows the drawn rays."""
+    if side:
+        k, (rx, ry) = 3, SIDE_ROOT
+    elif x < TAIL_X:
+        k, (rx, ry) = 0, TAIL_ROOT
+    elif y < DORSAL_Y:
+        k, (rx, ry) = 1, DORSAL_ROOT
+    else:
+        k, (rx, ry) = 2, ANAL_ROOT
+    return k, math.atan2(y - ry, x - rx) % (2 * math.pi), math.hypot(x - rx, y - ry)
+
+
+def mix(a, b, m):
+    return [a[i] + (b[i] - a[i]) * m for i in range(3)]
+
+
+def clamp(v):
+    return max(0.0, min(1.0, v))
+
+
+def recolor(genome, tpl):
+    p = genes.phenotype(genome)
+    W, H = tpl.img.size
+    px = tpl.img.load()
+    lum, bw, fins = {}, {}, {}
+    for y in range(H):
+        for x in range(W):
+            r, g, b, a = px[x, y]
+            if a < 8:
+                continue
+            lum[(x, y)] = (.3 * r + .59 * g + .11 * b) / 255
+            bw[(x, y)] = tpl.weight(x, y)
+            if bw[(x, y)] < 1:
+                fins[(x, y)] = fin_coords(x, y, tpl.side.getpixel((x, y)))
+    tones = {}
+    for part, pick in (("body", lambda w: w > .6), ("fin", lambda w: w < .4)):
+        v = [lum[k] for k in lum if pick(bw[k])]
+        tones[part] = (percentile(v, .5), max(.05, percentile(v, .97) - percentile(v, .03)))
+    # how far out a pixel is, as smooth ovals around the body (no seams between fins)
+    out_of = {k: math.hypot(k[0] - CENTRE[0], (k[1] - CENTRE[1]) * 1.9) for k in fins}
+    longest = max(out_of.values())
+    pat, seed, acc_c = p["pattern"], p["seed"], p["accent"]
+    out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    po = out.load()
+    for (x, y), L in lum.items():
+        w = bw[(x, y)]
+        res = {}
+        for part in ("body", "fin"):
+            if (part == "body" and w == 0) or (part == "fin" and w == 1):
+                continue
+            med, spread = tones[part]
+            t = clamp(.5 + (L - med) / spread * 1.1)          # median shade = the gene colour
+            col = gradient(p[part], t)
+            acc = gradient(acc_c, clamp(.5 + (t - .5) * 1.35))  # accent keeps the ray shading
+            f, ray, blot_x, blot_y = 0.0, .5, x, y
+            if part == "fin":
+                k, ang, r = fins[(x, y)]
+                f = 0.0 if tpl.still.getpixel((x, y)) else out_of[(x, y)] / longest
+                ray = noise(ang * 30, k * 7.0, 1, seed + 9)     # one value per ray
+                blot_x, blot_y = ang * (16 if k == 0 else 34) + k * 40, r / 3.2
+            else:
+                blot_x, blot_y = x / 3.2, y / 3.2
+            if part == "fin":                                    # streaked tips, hard edged
+                start = {"ombre": .62, "solid": .8, "marble": .86, "butterfly": .84, "koi": 2}[pat]
+                if f > start + (.5 - ray) * (.12 if pat == "butterfly" else .3):
+                    col = acc
+            if pat == "marble":
+                if noise(blot_x, blot_y, 5, seed) > .57:
+                    col = acc
+            elif pat == "koi":
+                n = noise(blot_x, blot_y, 4.5, seed)
+                if n > .64:
+                    col = acc
+                elif n < .2:
+                    col = gradient((40, 34, 56), t)
+            # cool shadows and glints follow the template's own shading, so no speckle
+            if t < .3:
+                col = mix(col, gradient(acc_c, .08), clamp((.3 - t) * 1.6) * .4)
+            elif t > .8:
+                col = mix(col, mix(gradient(acc_c, 1.0), (255, 255, 255), .3), clamp((t - .8) * 3) * .5)
+            if p["shimmer"] and part == "body" and noise(x, y, 3, seed + 5) > .55:
+                col = mix(col, gradient(CYAN, t + .1), .6)
+            res[part] = col
+        col = res["fin"] if w == 0 else res["body"] if w == 1 else mix(res["fin"], res["body"], w)
+        if L < .12:
+            col = [c * (L / .12) * .8 + 8 for c in col]
+        eye = math.hypot(x - EYE[0], y - EYE[1])
+        if eye <= 3.4:                            # a dark pupil whatever the body colour
+            col = (238, 240, 246) if math.hypot(x - EYE[0] - 1, y - EYE[1] + 1.5) <= 1.2 else (10, 8, 14)
+        elif eye <= 5.6:                          # pale iris ring, so it reads on dark fish too
+            col = mix(col, (232, 214, 160), .55)
+        elif eye <= 7:
+            col = mix(col, (10, 8, 14), .6)
+        po[x, y] = (*[max(0, min(255, round(c))) for c in col], px[x, y][3])
+    return out
+
+
+def swim(base, frame, tpl):
+    """Fake swim: fins ripple like cloth, more the further they are from the body."""
+    W, H = base.size
+    src = base.load()
+    out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    po = out.load()
+    t = 2 * math.pi * frame / 16
+    for y in range(H):
+        for x in range(W):
+            d = tpl.away[(x, y)]
+            if d == 0:
+                po[x, y] = src[x, y]
+                continue
+            w = min(1.0, d / 34) * (1.0 if x < TAIL_X else .65)
+            sx = round(x - tpl.amp * w * math.sin(t - y * .06 - x * .03))
+            sy = round(y - tpl.amp * .35 * w * math.sin(t - x * .05 + 1.2))
+            if 0 <= sx < W and 0 <= sy < H and tpl.away[(sx, sy)] > 0:
+                po[x, y] = src[sx, sy]
+    return out
+
+
+def shrink(img, factor):
+    """Smaller, with no half-transparent edge and never the window's invisible colour."""
+    size = (round(img.width * factor), round(img.height * factor))
+    small = img.convert("RGBa").resize(size, Image.BOX).convert("RGBA")
+    small.putalpha(small.getchannel("A").point(lambda a: 255 if a >= 128 else 0))
+    px = small.load()
+    for y in range(small.height):
+        for x in range(small.width):
+            if not px[x, y][3]:
+                px[x, y] = (0, 0, 0, 0)
+            elif px[x, y][:3] == (1, 2, 3):
+                px[x, y] = (1, 2, 4, 255)
+    return small
+
+
+def outline(img):
+    """Darken the rim again: shrinking thins the drawn outline away."""
+    px = img.load()
+    W, H = img.size
+    rim = [(x, y) for y in range(H) for x in range(W) if px[x, y][3] and any(
+        not (0 <= a < W and 0 <= b < H) or not px[a, b][3]
+        for a, b in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)))]
+    for x, y in rim:
+        r, g, b, a = px[x, y]
+        px[x, y] = (int(r * .4), int(g * .4), int(b * .4) + 4, a)
+    return img
+
+
+def paint(genome, out_name):
+    """All three growth stages into sprites/<out_name>; returns what goes in its meta.json."""
+    tpl = template_for(genome)
+    base = recolor(genome, tpl)
+    swim_big = [swim(base, i, tpl) for i in range(16)]
+    stages = {"adult": [outline(shrink(f, ADULT_SCALE)) for f in swim_big]}
+    stages["juvenile"] = [outline(shrink(f, ADULT_SCALE * JUVENILE)) for f in swim_big]
+    fry = sheets.cut("baby", False, sheets.BABY_SIZE)          # the same fry as every other fish
+    stages["baby"] = [sheets.tint(frame, stages["adult"][0]) for frame in fry]
+    return {stage: sheets.save_stage(out_name, stage, frames) for stage, frames in stages.items()}
+
+
+def main():
+    genome = genes.clean(json.loads(sys.argv[1]))
+    if not genome:
+        sys.exit("not a genome")
+    name = f"bred/{genes.art_id(genome)}"
+    folder = os.path.join(sheets.ROOT, "sprites", name)
+    meta = paint(genome, name)
+    with open(os.path.join(folder, "meta.tmp"), "w", encoding="utf-8") as f:
+        json.dump(meta, f, indent=1)
+    os.replace(os.path.join(folder, "meta.tmp"), os.path.join(folder, "meta.json"))  # "it's ready"
+
+
+if __name__ == "__main__":
+    main()
