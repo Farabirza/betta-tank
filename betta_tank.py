@@ -303,7 +303,7 @@ class App:
         purse = "Sandbox mode" if self.game.sandbox else f"{self.game.coins} coins"
         if pet.earned:
             purse = f"{purse}"
-        self.say(f"{pet.name}: {pet.mood}\n{pet.progress()}\n{purse}", 4, fish)
+        self.say(f"{pet.name}: {pet.mood}\n{pet.progress()}, {pet.nature.lower()}\n{purse}", 4, fish)
 
     # ------------------------------------------------------------ speech bubble
     def say(self, text, seconds=3, fish=None):
@@ -571,6 +571,7 @@ class App:
         if fish:
             note(f"{fish.pet.name}  -  {fish.pet.mood}")
             note(f"{fish.pet.type_name}  -  {fish.pet.progress()}")
+            note(f"Personality: {fish.pet.nature}")
             if fish.pet.earned:
                 note(f"Has produced {fish.pet.earned} coins")
         else:

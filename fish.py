@@ -18,7 +18,6 @@ NEST_GAP = 0.8
 # Flaring at the cursor: one small picture of the open gills laid over the swimming frames.
 FLARE_WAIT, FLARE_TIME, FLARE_REST = 0.5, 3.0, 12.0      # seconds: stare, flare, then calm down
 FACE_OFF_TIME, FACE_OFF_REST = 4.0, 300.0                 # two fish flaring at each other
-SEEK_RIVAL = 0.05                                          # share of swims that go looking for one
 FACING = ("chase", "flare", "look")          # modes that choose which way to face
 FAST = ("chase", "flare", "enter")           # modes that beat their fins quickly
 
@@ -197,10 +196,10 @@ class Fish:
             if social.idea(self, now):
                 return self.follow(now) or ((x, y), 0.0)
             hour = time.localtime().tm_hour
-            sleepy = 0.3 if hour >= 22 or hour < 6 else 0.06
+            sleepy = (0.3 if hour >= 22 or hour < 6 else 0.06) * social.trait(self, "sleepy")
             roll = random.random()
             if self.mode == "swim":
-                self.mode, self.mode_until = "idle", now + random.uniform(1.5, 5)
+                self.mode, self.mode_until = "idle", now + random.uniform(1.5, 5) * social.trait(self, "idle")
                 self.target = (x, y)
             elif roll < sleepy:
                 self.mode, self.mode_until = "sleep", now + random.uniform(15, 40)
@@ -212,11 +211,13 @@ class Fish:
             else:
                 self.mode, self.mode_until = "swim", now + 20
                 others = [f for f in app.fishes if f is not self and f.can_quarrel(now)]
-                if 0.85 - SEEK_RIVAL < roll <= 0.85 and others and self.can_quarrel(now):      # go and find a rival
+                roll = random.random()                        # its own dice, however sleepy it is
+                cursor = 1 - social.trait(self, "cursor")     # rolls above this visit it
+                if cursor - social.trait(self, "seek") < roll <= cursor and others and self.can_quarrel(now):      # go and find a rival
                     other = random.choice(others)
                     near = (self.half[0] + other.half[0]) * 0.8
                     self.target = (other.x - near if other.x > x else other.x + near, other.y)
-                elif roll > 0.85:                     # curious about your cursor
+                elif roll > cursor:                   # curious about your cursor
                     px, py = app.root.winfo_pointerxy()
                     near = 90 * self.scale
                     self.target = (px - near if px > x else px + near, py)
@@ -259,7 +260,7 @@ class Fish:
         self.ready[name] = now + seconds
 
     def can_quarrel(self, now):
-        return (not self.pet.sick and self.pet.stage != "baby" and not self.dragging and not self.app.overlay
+        return (social.trait(self, "flare") and not self.pet.sick and self.pet.stage != "baby" and not self.dragging and not self.app.overlay
                 and not self.errand
                 and self.mode not in ("sleep", "chase", "flare") and now >= self.rival_ready)
 
@@ -275,7 +276,9 @@ class Fish:
         app = self.app
         start = min(max((left.x + right.x - gap) / 2, app.left + left.half[0]), app.right - right.half[0] - gap)
         level = (left.y + right.y) / 2
-        winner = random.choice((left, right)) if random.random() < social.WIN_CHANCE else None
+        winner = None
+        if random.random() < social.WIN_CHANCE:
+            winner = random.choices((left, right), [social.trait(f, "win") for f in (left, right)])[0]
         for fish, rival, spot, way in ((left, right, start, 1), (right, left, start + gap, -1)):
             fish.winner = winner
             fish.rival, fish.mode, fish.target = rival, "flare", (spot, level)
@@ -303,9 +306,9 @@ class Fish:
         if self.errand:
             self.end_errand(now)
         if self.rival:
-            self.rival, self.rival_ready = None, now + FACE_OFF_REST
+            self.rival, self.rival_ready = None, now + FACE_OFF_REST * social.trait(self, "calm")
         if self.flare_until:
-            self.flare_until, self.flare_ready = 0.0, now + FLARE_REST
+            self.flare_until, self.flare_ready = 0.0, now + FLARE_REST * social.trait(self, "calm")
 
     def watch_cursor(self, now):
         """True while flaring: the cursor stayed close long enough to annoy the fish."""
@@ -313,9 +316,9 @@ class Fish:
             if now < self.flare_until and not self.app.overlay:
                 self.face_cursor(self.app.root.winfo_pointerx())
                 return True
-            self.flare_until, self.flare_ready = 0.0, now + FLARE_REST
+            self.flare_until, self.flare_ready = 0.0, now + FLARE_REST * social.trait(self, "calm")
             return False
-        if now < self.flare_ready or self.app.overlay or self.pet.stage == "baby" or self.mode == "sleep":
+        if not social.trait(self, "flare") or now < self.flare_ready or self.app.overlay or self.pet.stage == "baby" or self.mode == "sleep":
             self.stare_since = 0.0
             return False
         px, py = self.app.root.winfo_pointerxy()
@@ -323,7 +326,7 @@ class Fish:
             self.stare_since = 0.0
             return False
         self.stare_since = self.stare_since or now
-        if now - self.stare_since < FLARE_WAIT:
+        if now - self.stare_since < FLARE_WAIT * social.trait(self, "wait"):
             return False
         self.stare_since, self.flare_until = 0.0, now + FLARE_TIME
         self.chase_way = self.facing
@@ -384,6 +387,10 @@ class Fish:
             self.draw_flare()
             return
         (tx, ty), speed = self.choose_goal(now)
+        if self.mode == "chase":
+            speed *= social.trait(self, "food")
+        elif self.mode != "enter":
+            speed *= social.trait(self, "speed")
         dx, dy = tx - self.x, ty - self.y
         dist = math.hypot(dx, dy) or 1
         # ease off gently, but not so much while hunting that a sinking pellet stays out of reach

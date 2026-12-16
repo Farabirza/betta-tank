@@ -7,6 +7,7 @@ import unittest
 
 import game as g
 import genes
+import social
 
 
 def run(game, seconds, step=30):
@@ -486,6 +487,28 @@ class Saving(unittest.TestCase):
             f.write("{nonsense")
         self.assertEqual(g.Game.load(self.path, 0).coins, 0)
         self.assertTrue(os.path.exists(self.path + ".bak"))
+
+
+class Natures(unittest.TestCase):
+    def test_every_personality_has_a_behaviour(self):
+        self.assertEqual(set(social.NATURES), set(g.NATURES))
+
+    def test_a_tank_gets_a_mix_and_keeps_it(self):
+        game = g.Game(0.0)
+        for _ in range(len(g.NATURES) - 1):
+            game.new_fish("plakat")
+        self.assertEqual(sorted(p.nature for p in game.fish), sorted(g.NATURES))
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game.save(path)
+            self.assertEqual([p.nature for p in g.Game.load(path, 0.0).fish], [p.nature for p in game.fish])
+            with open(path) as f:                          # a save from before personalities
+                data = json.load(f)
+            for entry in data["fish"]:
+                del entry["nature"]
+            with open(path, "w") as f:
+                json.dump(data, f)
+            self.assertEqual(sorted(p.nature for p in g.Game.load(path, 0.0).fish), sorted(g.NATURES))
 
 
 if __name__ == "__main__":

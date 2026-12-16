@@ -32,6 +32,7 @@ SELL_SHIMMER = 1.3
 START = "veiltail"         # your first fish, already a juvenile
 MAX_FISH = 5               # swimming at once; any number can be owned
 NAME_LIMIT = 16
+NATURES = ("Feisty", "Shy", "Zippy", "Lazy", "Curious", "Greedy")    # personalities; looks only
 SIZES = (0.5, 0.75, 1.0, 1.25, 1.5)
 
 # type: (name, price), cheapest first.  Colours and pattern are a surprise.
@@ -59,7 +60,7 @@ class Pet:
     """One fish you own.  Only fish that are `shown` swim, get hungry and drop coins."""
 
     def __init__(self, kind, name, xp=0, hunger=PECKISH, sick=False, shown=True, earned=0,
-                 genome=None):
+                 genome=None, nature=None):
         self.kind = kind                 # the type it was bought as, or BRED
         self.genome = genome or genes.random_fish(kind)     # its looks and what it passes on
         self.name = name
@@ -70,6 +71,7 @@ class Pet:
         self.earned = earned             # worth of everything this fish has dropped
         self.coin_clock = 0.0
         self.told_hungry = False
+        self.nature = nature if nature in NATURES else random.choice(NATURES)
 
     @property
     def hidden(self):
@@ -232,9 +234,16 @@ class Game:
     def new_fish(self, kind, genome=None):
         """A fish with its own stats; it waits in storage if the tank is full."""
         genome = genome or genes.random_fish(kind, self.rng)
-        pet = Pet(kind, self.default_name(), shown=len(self.tank) < MAX_FISH, genome=genome)
+        pet = Pet(kind, self.default_name(), shown=len(self.tank) < MAX_FISH, genome=genome,
+                  nature=self.pick_nature(self.fish))
         self.fish.append(pet)
         return pet
+
+    def pick_nature(self, pets):
+        """A personality the fewest of these fish have, so a tank is a mixed bunch."""
+        have = [p.nature for p in pets]
+        fewest = min(have.count(n) for n in NATURES)
+        return self.rng.choice([n for n in NATURES if have.count(n) == fewest])
 
     def starter(self):
         self.new_fish(START).xp = dict(STAGES)["juvenile"]
@@ -302,7 +311,7 @@ class Game:
         the fish in your tank; later visits find the sandbox as you left it."""
         if on and not self.play:
             # a copy of a mystery fish gets other genes, or it would give the secret away
-            self.play = [Pet(p.kind, p.name, p.xp, genome=genes.random_fish(
+            self.play = [Pet(p.kind, p.name, p.xp, nature=p.nature, genome=genes.random_fish(
                              self.rng.choice(list(FISH)), self.rng) if p.hidden else p.genome)
                          for p in self.tank]
         self.sandbox = bool(on)
@@ -384,7 +393,7 @@ class Game:
         def entries(pets):
             return [{"kind": p.kind, "name": p.name, "xp": p.xp, "hunger": p.hunger,
                      "sick": p.sick, "shown": p.shown, "earned": p.earned,
-                     "genes": p.genome} for p in pets]
+                     "genes": p.genome, "nature": p.nature} for p in pets]
 
         data = {"version": 3, "coins": self.coins, "owned": sorted(self.owned), "decor": self.decor,
                 "hotkey": self.hotkey, "size": self.size, "show_names": self.show_names, "sound": self.sound,
@@ -413,11 +422,14 @@ class Game:
                 for p in entries:
                     swimming = sum(q.shown for q in pets)
                     kind, genome = read_fish(p, len(pets))
+                    nature = p.get("nature")           # an older save: give it one now
+                    if nature not in NATURES:
+                        nature = game.pick_nature(pets)
                     pets.append(Pet(kind,
                                     clean_name(p.get("name", "")) or f"Betta {len(pets) + 1}",
                                     max(0, int(p["xp"])), max(0.0, float(p["hunger"])), bool(p["sick"]),
                                     bool(p.get("shown", True)) and swimming < MAX_FISH,
-                                    max(0, int(p.get("earned", 0))), genome))
+                                    max(0, int(p.get("earned", 0))), genome, nature))
                 if pets and not any(q.shown for q in pets):
                     pets[0].shown = True
 

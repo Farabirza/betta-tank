@@ -110,6 +110,17 @@ Right-click a fish or the tray icon and tick **Sandbox mode** to play without co
 - **Babies** sometimes tag along behind an adult.
 - **Sleepers:** now and then a fish nudges a sleeping one, which wakes with a grumpy puff and leaves.
 - None of this changes hunger, health or coins.
+- **Personality:** every fish has one, shown when you click or right-click it. A tank gets a mix of
+  them. Babies get their own, not their parents'.
+
+  | Personality | How it behaves |
+  |---|---|
+  | Feisty | flares quickly and often, picks face-offs and usually wins them |
+  | Shy | keeps away from other fish and never flares |
+  | Zippy | swims much faster and rests little |
+  | Lazy | swims slowly, rests long and sleeps a lot |
+  | Curious | visits your cursor and pokes sleeping fish |
+  | Greedy | races for food |
 - **Bubble nest:** a fed, healthy adult builds one at the top of the screen. Click it to pop it.
   It also breaks up when its builder gets hungry.
 - **Bubbles:** after eating, when it dashes or flicks its tail, and while it rests or sleeps.

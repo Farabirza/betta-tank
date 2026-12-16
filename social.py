@@ -14,6 +14,29 @@ WIN_CHANCE = 0.5                       # share of face-offs that end with a winn
 COURT_TIME, COURT_LIMIT = 4.0, 12.0    # dancing together, and the longest the baby is held back
 
 
+# What each personality does differently.  Anything a nature leaves out is as in USUAL.
+USUAL = {"speed": 1.0, "food": 1.0,          # swimming and food-chasing speed
+         "idle": 1.0, "sleepy": 1.0,         # how long it rests, how often it sleeps
+         "flare": True, "wait": 1.0, "calm": 1.0,   # flares at all; stare and cool-off times
+         "seek": 0.05,                       # share of swims that go looking for a rival
+         "cursor": 0.15,                     # share of swims that visit your cursor
+         "nudge": 1.0, "win": 1.0,           # waking sleepers, winning face-offs
+         "guard": 1.0, "avoid": False}       # how far it defends a nest; keeps away from others
+NATURES = {
+    "Feisty": {"wait": 0.3, "calm": 0.3, "seek": 0.3, "win": 3.0, "guard": 1.4},
+    "Shy": {"flare": False, "avoid": True, "cursor": 0.0, "speed": 0.9, "nudge": 0.0},
+    "Zippy": {"speed": 1.6, "idle": 0.4, "sleepy": 0.5},
+    "Lazy": {"speed": 0.65, "idle": 2.2, "sleepy": 3.0, "calm": 2.0, "seek": 0.0},
+    "Curious": {"cursor": 0.45, "nudge": 4.0, "idle": 0.7},
+    "Greedy": {"food": 1.5, "wait": 1.5},
+}
+SHY_REACH, SHY_REST = 1.8, 5.0       # how near is too near (in fish widths), and between retreats
+
+
+def trait(fish, key):
+    return NATURES.get(fish.pet.nature, {}).get(key, USUAL[key])
+
+
 def free(fish, now):
     """Not doing anything that matters more than being sociable."""
     return (not fish.pet.sick and not fish.dragging and not fish.errand and not fish.rival
@@ -70,7 +93,7 @@ def greet(newcomer, now):
     """Everyone who has nothing better to do swims over for a look."""
     newcomer.rival_ready = max(newcomer.rival_ready, now + 20)
     for other in newcomer.app.fishes:
-        if other is not newcomer and free(other, now):
+        if other is not newcomer and free(other, now) and not trait(other, "avoid"):
             other.rival_ready = max(other.rival_ready, now + 15)
             inspect(other, newcomer, now)
 
@@ -95,15 +118,16 @@ def inspect(fish, other, now):
 
 
 # ------------------------------------------------------------ small quarrels
-def flee(fish, from_x, now, seconds=3.0):
-    way = 1 if fish.x >= from_x else -1
-    spot = clamp(fish, fish.x + way * random.uniform(300, 450), fish.y + random.uniform(60, 200))
+def flee(fish, other, now, seconds=3.0, name="flee"):
+    way = 1 if fish.x >= other.x else -1
+    rise = 1 if fish.y >= other.y else -1
+    spot = clamp(fish, fish.x + way * random.uniform(300, 450), fish.y + rise * random.uniform(60, 200))
 
     def run(fish, now):
         fish.mode = "act"
         return spot, 3.5
 
-    fish.run_errand("flee", now + seconds, run)
+    fish.run_errand(name, now + seconds, run)
 
 
 def guard(owner, intruder, now):
@@ -123,7 +147,7 @@ def guard(owner, intruder, now):
             if near(fish, intruder):
                 state["until"] = now + 1.2
                 intruder.calm(now)
-                flee(intruder, fish.x, now)
+                flee(intruder, fish, now)
         fish.mode = "flare"
         face(fish, intruder.x)
         return spot, speed
@@ -132,8 +156,11 @@ def guard(owner, intruder, now):
 
 
 def glare(loser, winner, now):
-    """It got my food."""
+    """It got my food.  A shy one backs away instead."""
     loser.rest("snatch", now, SNATCH_REST)
+    if not trait(loser, "flare"):
+        flee(loser, winner, now, 2.0, "shy")
+        return
 
     def run(fish, now):
         fish.mode = "flare"
@@ -176,12 +203,12 @@ def idea(fish, now):
         return False
     app = fish.app
     others = [f for f in app.fishes if f is not fish]
-    if fish.pet.stage == "baby" and fish.ready_for("tag", now) and random.random() < TAG_CHANCE:
+    if fish.pet.stage == "baby" and not trait(fish, "avoid") and fish.ready_for("tag", now) and random.random() < TAG_CHANCE:
         adults = [f for f in others if f.pet.stage == "adult" and not f.pet.sick]
         if adults:
             tag_along(fish, min(adults, key=lambda f: math.hypot(f.x - fish.x, f.y - fish.y)), now)
             return True
-    if random.random() < NUDGE_CHANCE:
+    if random.random() < NUDGE_CHANCE * trait(fish, "nudge"):
         sleepers = [f for f in others if f.mode == "sleep" and not f.errand and f.ready_for("wake", now)]
         if sleepers:
             nudge(fish, random.choice(sleepers), now)
@@ -215,7 +242,7 @@ def nudge(fish, sleeper, now):
             sleeper.rest("wake", now, WAKE_REST)
             fish.app.bubbles.puff(sleeper.mouth_point, 4, gap=3)
             sleeper.mode_until = 0
-            flee(sleeper, fish.x, now)
+            flee(sleeper, fish, now)
             return None
         fish.mode = "act"
         return (sleeper.x, sleeper.y), 2.0
@@ -225,6 +252,13 @@ def nudge(fish, sleeper, now):
 
 def mingle(app, now):
     """Things one fish can only notice by looking at the others."""
+    for fish in app.fishes:
+        if trait(fish, "avoid") and free(fish, now) and fish.ready_for("shy", now):
+            other = next((f for f in app.fishes
+                          if f is not fish and near(fish, f, SHY_REACH)), None)
+            if other:
+                fish.rest("shy", now, SHY_REST)
+                flee(fish, other, now, 2.5, "shy")
     nest = app.nest
     if not nest:
         return
@@ -232,8 +266,10 @@ def mingle(app, now):
     if (not owner or not free(owner, now) or not owner.ready_for("guard", now)
             or math.hypot(owner.x - nest.x, owner.y - app.top) > GUARD_RANGE):
         return
+    if trait(owner, "avoid"):               # a shy one leaves its nest to fate
+        return
     for other in app.fishes:
-        if (other is not owner and other.pet.stage != "baby" and free(other, now) and abs(other.x - nest.x) < NEST_REACH
+        if (other is not owner and other.pet.stage != "baby" and free(other, now) and abs(other.x - nest.x) < NEST_REACH * trait(owner, "guard")
                 and other.y - app.top < NEST_DEPTH + other.half[1]):
             guard(owner, other, now)
             return
