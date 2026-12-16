@@ -74,7 +74,8 @@ class Fish:
 
     def refresh(self):
         """Reload the pictures if the art, growth stage or size setting changed."""
-        look = (self.app.art_for(self.pet), self.pet.stage, self.app.game.size)
+        worn = self.look[0] if self.look else None
+        look = (self.app.art_for(self.pet, worn), self.pet.stage, self.app.game.size)
         if look == self.look:
             return
         self.look = look
@@ -176,9 +177,11 @@ class Fish:
     def eat(self, pellet, now):
         self.app.take_pellet(pellet)
         self.eat_until = now + 0.45
+        secret = self.pet.hidden
         if self.app.game.eat(self.pet):
-            self.app.say(f"I grew into a {self.pet.stage}!", 5, self)
             self.refresh()
+            self.app.say(f"Surprise! I'm a {self.pet.type_name}!" if secret
+                         else f"I grew into a {self.pet.stage}!", 5, self)
         self.vx += 3 * self.facing                    # the lunge
         self.app.bubbles.puff(self.mouth_point, random.randint(2, 3), gap=6)
 

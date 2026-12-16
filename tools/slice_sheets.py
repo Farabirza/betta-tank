@@ -2,10 +2,8 @@
 
 Run:  python tools/slice_sheets.py      (needs Pillow and numpy, only to build)
 
-Each sheet is 4 x 4 frames, read left to right, top to bottom.  All fish share one baby
-sheet (source/baby.webp), tinted with each adult's colours.  Outputs
-sprites/<name>/<stage>/{swim,turn,sick}_<n>.png with the fish facing right,
-sprites/meta.json (frame size and mouth position) and preview/.
+Cuts the coin collectors into sprites/helpers/.  Each sheet is 4 x 4 frames, read left to right,
+top to bottom.  bred_art.py also uses the cutting, baby tinting and saving here for the fish.
 """
 import json
 import os
@@ -14,10 +12,6 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SHEETS = {"blue": False, "rainbow": False, "redblue": True,      # name: faces left
-          "crowntail": False, "violet": True, "nemo": True, "mustard": True,
-          "scarlet": True, "wild": False, "ember": False, "emerald": True, "dumbo": True,
-          "platinum": True, "alien": True, "sunset": True}
 MIN_BLOB = 0.02             # loose specks smaller than this share of the fish are dropped
 COLS, ROWS = 4, 4
 SCALE = 0.5                 # sheet pixels -> sprite pixels, for cells CELL wide
@@ -226,26 +220,6 @@ def sicken(img):
     return Image.fromarray(a.astype(np.uint8))
 
 
-def preview(fish):
-    out = os.path.join(ROOT, "preview")
-    os.makedirs(out, exist_ok=True)
-    w = max(f[0].width for f in fish.values()) + 20
-    h = max(f[0].height for f in fish.values()) + 20
-    gif = []
-    for n in range(COLS * ROWS):
-        rows = -(-len(fish) // 3)
-        page = Image.new("RGBA", (w * 6, h * rows), (240, 242, 246, 255))
-        page.paste((26, 30, 42, 255), (w * 3, 0, page.width, page.height))
-        for i, frames in enumerate(fish.values()):
-            for side in range(2):
-                page.alpha_composite(frames[n], ((side * 3 + i % 3) * w + 10, i // 3 * h + 10))
-        gif.append(page.convert("RGB"))
-    gif[0].save(os.path.join(out, "sheet_swim.gif"), save_all=True, append_images=gif[1:],
-                duration=FRAME_MS, loop=0)
-    gif[0].resize((gif[0].width * 2, gif[0].height * 2), Image.NEAREST).save(
-        os.path.join(out, "sheet_still.png"))
-
-
 def save_stage(name, stage, swim):
     """Write one growth stage's pictures; returns its entry for meta.json."""
     folder = os.path.join(ROOT, "sprites", name, stage)
@@ -279,23 +253,10 @@ def helpers(meta):
 
 
 def main():
-    fish, meta = {}, {}
-    fry = cut("baby", False, BABY_SIZE)
-    for name, mirrored in SHEETS.items():
-        stages = {stage: cut(name, mirrored, factor) for stage, factor in STAGES.items()}
-        stages["baby"] = [tint(frame, stages["adult"][0]) for frame in fry]
-        fish[name] = stages["adult"]
-        meta[name] = {}
-        for stage in ("baby", "juvenile", "adult"):
-            meta[name][stage] = save_stage(name, stage, stages[stage])
-            print(name, stage, stages[stage][0].size)
-    helper_meta = {}
-    helpers(helper_meta)
+    meta = {}
+    helpers(meta)
     with open(os.path.join(ROOT, "sprites", "helpers", "meta.json"), "w", encoding="utf-8") as f:
-        json.dump(helper_meta, f, indent=1)
-    with open(os.path.join(ROOT, "sprites", "meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, indent=1)
-    preview(fish)
 
 
 if __name__ == "__main__":

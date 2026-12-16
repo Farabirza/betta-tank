@@ -246,7 +246,7 @@ def cursor():
 
 
 def tray():
-    fish = Image.open(os.path.join(ROOT, "sprites", "blue", "adult", "swim_0.png"))
+    fish = Image.open(os.path.join(ROOT, "sprites", "types", "halfmoon", "adult", "swim_0.png"))
     square = Image.new("RGBA", (max(fish.size),) * 2, (0, 0, 0, 0))
     square.paste(fish, (0, (square.height - fish.height) // 2))
     square.save(os.path.join(OUT, "tray.ico"), sizes=[(16, 16), (24, 24), (32, 32)])

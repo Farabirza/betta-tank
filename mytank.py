@@ -3,6 +3,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import game as g
+import genes
 
 
 def box(app, title):
@@ -61,6 +62,61 @@ def confirm_release(app, pet):
     return d
 
 
+def confirm_sell(app, pet):
+    d = box(app, "Sell fish")
+    tk.Label(d, padx=25, pady=12, text=f"Sell {pet.name}, your {pet.type_name},\n"
+             f"for {app.game.sell_value(pet)} coins?").pack()
+    row = tk.Frame(d)
+    row.pack(pady=(0, 12))
+
+    def yes():
+        d.destroy()
+        app.sell(pet)
+
+    tk.Button(row, text="Sell", width=10, command=yes).pack(side="left", padx=6)
+    tk.Button(row, text="Keep", width=10, command=d.destroy).pack(side="left", padx=6)
+    centre(app, d)
+    d.yes = yes
+    return d
+
+
+def ask_look(app, pet):
+    """Sandbox: choose the colours and pattern of a fish."""
+    d = box(app, f"Colours of {pet.name}")
+    look = genes.phenotype(pet.genome)
+    colours = {part: tuple(look[part]) for part in genes.COLOURS}
+    grid = tk.Frame(d, padx=25, pady=12)
+    grid.pack()
+    swatches = {}
+
+    def paint(part):
+        swatches[part].config(bg="#%02x%02x%02x" % colours[part])
+
+    def pick(part):
+        chosen = app.pick_colour(d, colours[part])
+        if chosen and d.winfo_exists():
+            colours[part] = chosen
+            paint(part)
+
+    for row, (part, label) in enumerate((("body", "Body"), ("fin", "Fins"), ("accent", "Accent"))):
+        tk.Label(grid, text=label).grid(row=row, column=0, sticky="w", padx=6, pady=3)
+        swatches[part] = tk.Button(grid, width=12, command=lambda p=part: pick(p))
+        swatches[part].grid(row=row, column=1, pady=3)
+        paint(part)
+    pattern = tk.StringVar(d, value=look["pattern"].title())
+    tk.Label(grid, text="Pattern").grid(row=3, column=0, sticky="w", padx=6)
+    tk.OptionMenu(grid, pattern, *[p.title() for p in genes.PATTERNS]).grid(row=3, column=1, sticky="we")
+
+    def apply():
+        app.set_look(pet, colours["body"], colours["fin"], colours["accent"], pattern.get().lower())
+        d.destroy()
+
+    tk.Button(d, text="Apply", width=10, command=apply).pack(pady=(0, 12))
+    centre(app, d)
+    d.colours, d.pattern, d.apply = colours, pattern, apply
+    return d
+
+
 class MyFish:
     """Every fish you own, swimming or put away."""
     COLUMNS = (("name", "Name", 130), ("type", "Type", 190), ("stage", "Stage", 75),
@@ -97,8 +153,12 @@ class MyFish:
         else:
             self.release_button = tk.Button(row, width=12, text="Release...",
                                             command=lambda: confirm_release(app, self.picked()))
-        for b in (self.toggle_button, self.rename_button, self.release_button):
-            b.pack(side="left", padx=4)
+        self.sell_button = None
+        if not sandbox:
+            self.sell_button = tk.Button(row, width=12, command=lambda: confirm_sell(app, self.picked()))
+        for b in (self.toggle_button, self.rename_button, self.sell_button, self.release_button):
+            if b:
+                b.pack(side="left", padx=4)
         self.add_button = None
         if sandbox:
             self.add_button = tk.Menubutton(row, text="Add a fish", width=12, relief="raised")
@@ -152,7 +212,11 @@ class MyFish:
         self.rename_button.config(state=state(pet))
         if self.add_button:
             self.add_button.config(state=state(len(game.tank) < g.MAX_FISH))
-        self.release_button.config(state=state(pet and (not pet.shown or len(game.tank) > 1)))
+        can_go = state(pet and (not pet.shown or len(game.tank) > 1))
+        self.release_button.config(state=can_go)
+        if self.sell_button:
+            self.sell_button.config(state=can_go,
+                                    text=f"Sell ({game.sell_value(pet)})..." if pet else "Sell...")
 
     def toggle(self):
         pet = self.picked()

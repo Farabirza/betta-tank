@@ -7,10 +7,14 @@ import hashlib
 import json
 import random
 
-PATTERNS = ["koi", "marble", "butterfly", "ombre", "solid"]          # dominant first
-TAILS = ["crown", "halfmoon", "veil", "plakat", "double"]            # dominant first
-TAIL_NAMES = {"crown": "Crowntail", "halfmoon": "Halfmoon", "veil": "Veiltail",
-              "plakat": "Plakat", "double": "Double Tail"}
+PATTERNS = ["solid", "ombre", "butterfly", "marble", "koi"]          # dominant first: rare ones hide
+TAILS = ["veil", "plakat", "halfmoon", "crown", "double"]            # dominant first
+# the types you can buy, with the tail gene of each
+TYPES = {"veiltail": "veil", "plakat": "plakat", "halfmoon": "halfmoon", "crowntail": "crown",
+         "double": "double", "dumbo": "halfmoon"}
+TYPE_NAMES = {"veiltail": "Veiltail", "plakat": "Plakat", "halfmoon": "Halfmoon",
+              "crowntail": "Crowntail", "double": "Double Tail", "dumbo": "Dumbo"}
+RARITY = {"solid": 40, "ombre": 22, "butterfly": 22, "marble": 9, "koi": 7}     # chance in 100
 COLOURS = ("body", "fin", "accent")
 MUTATION = 0.04              # chance, per trait, that a passed-on allele changes
 
@@ -26,8 +30,8 @@ INK, PEARL, SKY = (46, 36, 62), (238, 232, 234), (96, 168, 236)
 TEAL, VIOLET, EMERALD = (24, 172, 160), (150, 58, 224), (24, 170, 92)
 ORANGE, PINK, CYAN = (255, 118, 24), (240, 116, 170), (60, 220, 230)
 
-# what each shop fish passes on to its children
-FOUNDERS = {
+# the hand-drawn fish of earlier versions, so an old save turns into the closest new fish
+LEGACY = {
     "blue": _genome(ROYAL, ROYAL, SKY, "solid", "halfmoon"),
     "scarlet": _genome(SCARLET, SCARLET, ORANGE, "solid", "halfmoon"),
     "crowntail": _genome(INK, SCARLET, INK, "butterfly", "crown"),
@@ -44,6 +48,55 @@ FOUNDERS = {
     "dumbo": _genome(PINK, PINK, SKY, "ombre", "halfmoon", ears=True),
     "sunset": _genome(ROYAL, ORANGE, SUN, "ombre", "veil"),
 }
+
+
+# hand-picked colours for random fish, by pattern: (body, fin, accent)
+SCHEMES = {
+    "solid": [(ROYAL, ROYAL, SKY), (SCARLET, SCARLET, ORANGE), (PEARL, PEARL, SKY), (INK, INK, VIOLET),
+              (TEAL, TEAL, CYAN), (VIOLET, VIOLET, PINK), (EMERALD, EMERALD, CYAN), (SKY, SCARLET, ROYAL),
+              (SUN, SUN, ORANGE), (ORANGE, ORANGE, SUN)],
+    "ombre": [(ROYAL, ORANGE, SUN), (TEAL, SCARLET, CYAN), (EMERALD, SUN, EMERALD),
+              (SCARLET, ORANGE, SUN), (VIOLET, SKY, PEARL), (PINK, PINK, SKY), (INK, SCARLET, INK)],
+    "butterfly": [(ROYAL, SUN, INK), (INK, SCARLET, PEARL), (VIOLET, VIOLET, TEAL), (SKY, ROYAL, PEARL),
+                  (SCARLET, SCARLET, PEARL), (TEAL, ORANGE, INK)],
+    "marble": [(SKY, SCARLET, ROYAL), (SCARLET, ORANGE, PEARL), (PINK, SKY, SUN), (TEAL, TEAL, CYAN),
+               (PEARL, PEARL, ROYAL), (VIOLET, PINK, SUN)],
+    "koi": [(PEARL, PEARL, SCARLET), (PEARL, PEARL, ORANGE), (SUN, PEARL, SCARLET), (PEARL, SKY, ROYAL)],
+}
+
+
+def _jitter(colour, rng):
+    h, s, v = colorsys.rgb_to_hsv(*[x / 255 for x in colour])
+    h = (h + rng.uniform(-0.025, 0.025)) % 1
+    s = min(1, max(0.0, s + rng.uniform(-0.06, 0.06)))
+    v = min(1, max(0.2, v + rng.uniform(-0.06, 0.06)))
+    return tuple(round(x * 255) for x in colorsys.hsv_to_rgb(h, s, v))
+
+
+def plain(kind):
+    """The red fish of a type, as the templates were drawn."""
+    return _genome(SCARLET, SCARLET, ORANGE, "solid", TYPES[kind], ears=kind == "dumbo")
+
+
+def random_fish(kind, rng=random):
+    """A shop fish of this type: random colours, and now and then a trait it hides."""
+    pattern = rng.choices(PATTERNS, [RARITY[p] for p in PATTERNS])[0]
+    body, fin, accent = (_jitter(c, rng) for c in rng.choice(SCHEMES[pattern]))
+    genome = _genome(body, fin, accent, pattern, TYPES[kind], ears=kind == "dumbo")
+
+    def hide(trait, order, chance):
+        rarer = order[order.index(genome[trait][0]) + 1:]     # only what the shown one covers
+        if rarer and rng.random() < chance:
+            genome[trait][1] = rng.choice(rarer)
+
+    hide("pattern", PATTERNS, 0.3)
+    hide("tail", TAILS, 0.25)
+    if kind != "dumbo" and rng.random() < 0.08:
+        genome["ears"][1] = True
+    roll = rng.random()                                       # shown 8 in 100, carried 15
+    genome["shimmer"] = [True, True] if roll < 0.08 else [False, True] if roll < 0.23 else [False, False]
+    genome["seed"] = [rng.randrange(1 << 30), rng.randrange(1 << 30)]
+    return genome
 
 
 def _mutate(trait, value, rng):
@@ -115,19 +168,33 @@ def clean(genome):
         return None
 
 
+def repaint(genome, body, fin, accent, pattern):
+    """A copy of this genome wearing exactly these colours and pattern."""
+    two = lambda colour: [list(colour), list(colour)]
+    return {**genome, "body": two(body), "fin": two(fin), "accent": two(accent), "pattern": [pattern] * 2}
+
+
 def art_id(genome):
     """The name of the folder holding this genome's pictures."""
     return hashlib.sha1(json.dumps(genome, sort_keys=True).encode()).hexdigest()[:12]
 
 
-def title(genome):
-    p = phenotype(genome)
-    return "Bred " + ("Dumbo" if p["ears"] else TAIL_NAMES[p["tail"]]) + " Betta"
-
-
-def stand_in(genome):
-    """The shop fish shown while this genome's own pictures are being painted."""
+def type_of(genome):
+    """Which of TYPES this genome looks like."""
     p = phenotype(genome)
     if p["ears"]:
         return "dumbo"
-    return {"crown": "crowntail", "plakat": "wild", "veil": "violet"}.get(p["tail"], "blue")
+    return {"crown": "crowntail", "veil": "veiltail"}.get(p["tail"], p["tail"])
+
+
+def title(genome):
+    p = phenotype(genome)
+    words = ["Shimmer"] if p["shimmer"] else []
+    if p["pattern"] != "solid":
+        words.append(p["pattern"].title())
+    return " ".join(words + [TYPE_NAMES[type_of(genome)]])
+
+
+def stand_in(genome):
+    """The folder under sprites/ to show while this genome's own pictures are being painted."""
+    return "types/" + type_of(genome)

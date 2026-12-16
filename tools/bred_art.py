@@ -1,14 +1,16 @@
-"""Paints the pictures of a bred fish: the template for its tail, recoloured by its genes.
+"""Paints a fish's pictures: the template for its type, recoloured by its genes.
 
     python tools/bred_art.py '<genome as JSON>'
+    python tools/bred_art.py --types        # the ready-made red ones in sprites/types/
 
-Writes sprites/bred/<id>/{baby,juvenile,adult}/{swim,turn,sick}_<n>.png and meta.json there.
+Writes sprites/painted/<id>/{baby,juvenile,adult}/{swim,turn,sick}_<n>.png and meta.json there.
 The game runs this as its own process.  Needs Pillow and numpy.
 """
 import colorsys
 import json
 import math
 import os
+import shutil
 import sys
 
 from PIL import Image, ImageDraw
@@ -310,16 +312,28 @@ def paint(genome, out_name):
     return {stage: sheets.save_stage(out_name, stage, frames) for stage, frames in stages.items()}
 
 
-def main():
-    genome = genes.clean(json.loads(sys.argv[1]))
-    if not genome:
-        sys.exit("not a genome")
-    name = f"bred/{genes.art_id(genome)}"
+def save(genome, name):
     folder = os.path.join(sheets.ROOT, "sprites", name)
     meta = paint(genome, name)
     with open(os.path.join(folder, "meta.tmp"), "w", encoding="utf-8") as f:
         json.dump(meta, f, indent=1)
     os.replace(os.path.join(folder, "meta.tmp"), os.path.join(folder, "meta.json"))  # "it's ready"
+
+
+def main():
+    if sys.argv[1:] == ["--types"]:          # shown while a new fish is being painted
+        # the drawings changed: your fish are painted again from save.json when the game starts
+        shutil.rmtree(os.path.join(sheets.ROOT, "sprites", "painted"), ignore_errors=True)
+        for kind in genes.TYPES:
+            save(genes.plain(kind), f"types/{kind}")
+            print(kind, flush=True)
+        # the grey fry of a mystery fish, which must not give its colours away
+        save(genes._genome(genes.INK, genes.VIOLET, genes.INK, "solid", "veil"), "types/mystery")
+        return
+    genome = genes.clean(json.loads(sys.argv[1]))
+    if not genome:
+        sys.exit("not a genome")
+    save(genome, f"painted/{genes.art_id(genome)}")
 
 
 if __name__ == "__main__":

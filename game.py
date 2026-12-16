@@ -16,24 +16,26 @@ STAGES = (("baby", 0), ("juvenile", 15), ("adult", 50))    # (name, meals needed
 COIN_VALUE = {"bronze": 1, "silver": 2, "gold": 10, "diamond": 100}
 STAGE_COIN = {"juvenile": "bronze", "adult": "silver"}     # babies drop nothing
 MEDICINE = 20
-GOLD_CHANCE = 0.06         # share of drops that are gold instead
+GOLD_CHANCE = {"juvenile": 0.02, "adult": 0.06}            # share of drops that are gold instead
 DIAMOND_CHANCE = 0.005     # and that are diamonds, for an adult that has earned enough
 DIAMOND_AFTER = 1000       # coins a fish must have produced before it can drop one
 BREED_COST = 50
 BRED = "bred"              # the kind of a fish born here; its looks come from its genes
+MYSTERY = "mystery"        # a baby that shows what it is when it grows up
+MYSTERY_PRICE = 250        # never goes up
+PRICE_RISE = 0.25          # each one bought adds this share of the first price to its type
+SELL = {"juvenile": 0.25, "adult": 0.6}    # share of the type's first price
+SELL_BABY = 10             # flat, so breeding and selling babies loses money
+SELL_BONUS = {"marble": 1.3, "koi": 1.5}
+SELL_SHIMMER = 1.3
+START = "veiltail"         # your first fish, already a juvenile
 MAX_FISH = 5               # swimming at once; any number can be owned
 NAME_LIMIT = 16
 SIZES = (0.5, 0.75, 1.0, 1.25, 1.5)
 
-# variety: (real-world tail / colour name, price), cheapest first.  The keys name the art folders.
-FISH = {"blue": ("Royal Blue Halfmoon", 100), "scarlet": ("Super Red Halfmoon", 120),
-        "crowntail": ("Black-Red Crowntail", 160), "ember": ("Red Dragon Halfmoon", 180),
-        "wild": ("Wild-type Betta", 200), "platinum": ("Platinum White Crowntail", 220),
-        "redblue": ("Red-Blue Marble Halfmoon", 250), "mustard": ("Mustard Gas Halfmoon", 300),
-        "emerald": ("Green-Gold Halfmoon", 350), "violet": ("Purple Butterfly Rosetail", 400),
-        "nemo": ("Koi Halfmoon", 500), "rainbow": ("Candy Rosetail", 600),
-        "alien": ("Turquoise Alien Betta", 700), "dumbo": ("Cotton Candy Dumbo", 800),
-        "sunset": ("Sunset Fire Halfmoon", 900)}
+# type: (name, price), cheapest first.  Colours and pattern are a surprise.
+FISH = {"veiltail": ("Veiltail", 100), "plakat": ("Plakat", 150), "halfmoon": ("Halfmoon", 200),
+        "crowntail": ("Crowntail", 300), "double": ("Double Tail", 450), "dumbo": ("Dumbo", 600)}
 DECOR = {"grass": ("Green plant", 30), "redplant": ("Red plant", 40),
          "rock": ("Rock", 25), "castle": ("Castle", 80)}
 UPGRADES = {"premium": ("Premium food (twice as filling)", 60),
@@ -54,8 +56,8 @@ class Pet:
 
     def __init__(self, kind, name, xp=0, hunger=PECKISH, sick=False, shown=True, earned=0,
                  genome=None):
-        self.kind = kind
-        self.genome = genome             # None for a shop fish
+        self.kind = kind                 # the type it was bought as, or BRED
+        self.genome = genome or genes.random_fish(kind)     # its looks and what it passes on
         self.name = name
         self.xp = xp
         self.hunger = float(hunger)      # a new fish is ready for its first meal
@@ -66,18 +68,28 @@ class Pet:
         self.told_hungry = False
 
     @property
+    def hidden(self):
+        """A mystery fish that has not shown what it is yet."""
+        return self.kind == MYSTERY and self.stage == "baby"
+
+    def reveal(self):
+        """A grown mystery fish is just a fish of its type."""
+        if self.kind == MYSTERY and not self.hidden:
+            self.kind = genes.type_of(self.genome)
+
+    @property
     def type_name(self):
-        return genes.title(self.genome) if self.genome else FISH[self.kind][0]
+        return "Mystery Fish" if self.hidden else genes.title(self.genome)
+
+    @property
+    def painted(self):
+        """The folder under sprites/ for this fish's own pictures."""
+        return f"painted/{genes.art_id(self.genome)}"
 
     @property
     def art(self):
-        """The folder under sprites/ with this fish's pictures."""
-        return f"{BRED}/{genes.art_id(self.genome)}" if self.genome else self.kind
-
-    @property
-    def genes(self):
-        """What it passes on."""
-        return self.genome or genes.FOUNDERS[self.kind]
+        """The folder it is drawn from: a mystery fish keeps its secret."""
+        return "types/mystery" if self.hidden else self.painted
 
     @property
     def stage(self):
@@ -101,12 +113,25 @@ class Pet:
         return not self.sick and self.hunger > SATED
 
 
+def read_fish(entry, number):
+    """(kind, genome) of a saved fish.  A damaged or old entry still gets a fish."""
+    kind, genome = entry["kind"], genes.clean(entry.get("genes"))
+    if not genome and kind in genes.LEGACY:                  # a hand-drawn fish of old
+        genome = genes.clean(genes.LEGACY[kind])
+    if genome:
+        return (kind if kind in (BRED, MYSTERY) else genes.type_of(genome)), genome
+    kind = kind if kind in FISH else START
+    return kind, genes.random_fish(kind, random.Random(f"{number}{entry.get('name')}"))
+
+
 class Game:
     def __init__(self, now):
         self.coins = 0
         self.own, self.play = [], []     # your fish, and the free ones in sandbox mode
         self.sandbox = False
-        self.new_fish("blue")            # you start with one
+        self.rng = random.Random()
+        self.starter()                   # you start with one
+        self.bought = {}                 # type -> how many you ever bought, for its price
         self.owned = set()               # upgrades and decorations
         self.decor = {}                  # kind -> x position
         self.hotkey = "ctrl+alt+f"
@@ -116,7 +141,6 @@ class Game:
         self.helper = "snail"            # which look the coin collector wears
         self.helper_shown = True
         self.last = now
-        self.rng = random.Random()
 
     @property
     def fish(self):
@@ -141,8 +165,11 @@ class Game:
         away: the player can't see the tank (fullscreen), so no fish can get sick."""
         dt = max(0.0, now - self.last)
         self.last = now
-        away = away or self.sandbox          # play fish never get sick or drop coins
         events = []
+        if self.sandbox:                     # play fish are never hungry and drop nothing
+            for pet in self.fish:
+                pet.hunger, pet.sick = 0.0, False
+            return events
         for pet in self.tank:
             if away or dt > GAP:                        # away: hunger stops at "hungry"
                 pet.hunger = max(pet.hunger, min(pet.hunger + dt, HUNGRY))
@@ -167,7 +194,7 @@ class Game:
         rich = pet.stage == "adult" and pet.earned > DIAMOND_AFTER
         if rich and roll < DIAMOND_CHANCE:
             coin = "diamond"
-        elif roll > 1 - GOLD_CHANCE:
+        elif roll > 1 - GOLD_CHANCE[pet.stage]:
             coin = "gold"
         else:
             coin = STAGE_COIN[pet.stage]
@@ -182,6 +209,7 @@ class Game:
         before = pet.stage
         pet.hunger = max(0.0, pet.hunger - FOOD["premium" if "premium" in self.owned else "basic"])
         pet.xp += 1
+        pet.reveal()
         if pet.hunger < HUNGRY:
             pet.told_hungry = False
         return pet.stage != before
@@ -199,17 +227,48 @@ class Game:
     # ------------------------------------------------------------ your fish
     def new_fish(self, kind, genome=None):
         """A fish with its own stats; it waits in storage if the tank is full."""
+        genome = genome or genes.random_fish(kind, self.rng)
         pet = Pet(kind, self.default_name(), shown=len(self.tank) < MAX_FISH, genome=genome)
         self.fish.append(pet)
         return pet
 
+    def starter(self):
+        self.new_fish(START).xp = dict(STAGES)["juvenile"]
+
+    def price(self, kind):
+        if kind == MYSTERY:
+            return MYSTERY_PRICE
+        first = FISH[kind][1]
+        return first + round(first * PRICE_RISE * self.bought.get(kind, 0))
+
     def buy_fish(self, kind):
         """Returns the new fish, or None if you can't afford it."""
-        price = FISH[kind][1]
+        price = self.price(kind)
         if self.sandbox or self.coins < price:
             return None
         self.coins -= price
+        if kind == MYSTERY:
+            return self.new_fish(MYSTERY, genes.random_fish(self.rng.choice(list(FISH)), self.rng))
+        self.bought[kind] = self.bought.get(kind, 0) + 1
         return self.new_fish(kind)
+
+    def sell_value(self, pet):
+        if pet.stage == "baby":                # also keeps a mystery fish's secret
+            return SELL_BABY
+        look = genes.phenotype(pet.genome)
+        value = FISH[genes.type_of(pet.genome)][1] * SELL[pet.stage]
+        value *= SELL_BONUS.get(look["pattern"], 1) * (SELL_SHIMMER if look["shimmer"] else 1)
+        return round(value)
+
+    def sell(self, pet):
+        """Returns the coins paid, or 0 if it can't be sold."""
+        if self.sandbox:
+            return 0
+        value = self.sell_value(pet)
+        if not self.release(pet):
+            return 0
+        self.coins += value
+        return value
 
     # ------------------------------------------------------------ breeding
     @property
@@ -230,23 +289,46 @@ class Game:
         if dad not in self.partners(mum) or self.coins < self.breed_cost:
             return None
         self.coins -= self.breed_cost
-        return self.new_fish(BRED, genes.breed(mum.genes, dad.genes, self.rng))
+        return self.new_fish(BRED, genes.breed(mum.genome, dad.genome, self.rng))
 
     # ------------------------------------------------------------ sandbox
     def set_sandbox(self, on):
         """Your own fish are paused while you play.  The first visit starts with copies of
         the fish in your tank; later visits find the sandbox as you left it."""
         if on and not self.play:
-            self.play = [Pet(p.kind, p.name, p.xp, genome=p.genome) for p in self.tank]
+            # a copy of a mystery fish gets other genes, or it would give the secret away
+            self.play = [Pet(p.kind, p.name, p.xp, genome=genes.random_fish(
+                             self.rng.choice(list(FISH)), self.rng) if p.hidden else p.genome)
+                         for p in self.tank]
         self.sandbox = bool(on)
+        if on:
+            for pet in self.play:
+                pet.hunger, pet.sick = 0.0, False
 
     def add_free(self, kind):
         """A grown fish for the sandbox; None outside it or when its tank is full."""
         if not self.sandbox or len(self.tank) >= MAX_FISH:
             return None
         pet = self.new_fish(kind)
-        pet.xp = STAGES[-1][1]
+        pet.xp, pet.hunger = STAGES[-1][1], 0.0
         return pet
+
+    def set_stage(self, pet, stage):
+        """Sandbox only: make a fish a baby, juvenile or adult."""
+        if not self.sandbox or pet not in self.play:
+            return False
+        pet.xp = dict(STAGES)[stage]
+        pet.reveal()
+        return True
+
+    def set_look(self, pet, body, fin, accent, pattern):
+        """Sandbox only: choose a fish's colours and pattern."""
+        if not self.sandbox or pet not in self.play or pet.hidden:
+            return False
+        genome = genes.clean(genes.repaint(pet.genome, body, fin, accent, pattern))
+        if genome:
+            pet.genome = genome            # a new dict: copies of your fish share the old one
+        return bool(genome)
 
     def can_toggle(self, pet):
         """At least one fish stays in the tank, and no more than MAX_FISH."""
@@ -290,11 +372,12 @@ class Game:
         def entries(pets):
             return [{"kind": p.kind, "name": p.name, "xp": p.xp, "hunger": p.hunger,
                      "sick": p.sick, "shown": p.shown, "earned": p.earned,
-                     **({"genes": p.genome} if p.genome else {})} for p in pets]
+                     "genes": p.genome} for p in pets]
 
         data = {"version": 3, "coins": self.coins, "owned": sorted(self.owned), "decor": self.decor,
                 "hotkey": self.hotkey, "size": self.size, "show_names": self.show_names, "sound": self.sound,
                 "helper": self.helper, "helper_shown": self.helper_shown,
+                "bought": self.bought,
                 "last": self.last, "fish": entries(self.own), "sandbox": entries(self.play)}
         with open(path + ".tmp", "w", encoding="utf-8") as f:
             json.dump(data, f, indent=1)
@@ -317,8 +400,8 @@ class Game:
             def read(entries, pets):
                 for p in entries:
                     swimming = sum(q.shown for q in pets)
-                    genome = genes.clean(p.get("genes")) if p["kind"] == BRED else None
-                    pets.append(Pet(BRED if genome else p["kind"] if p["kind"] in FISH else "blue",
+                    kind, genome = read_fish(p, len(pets))
+                    pets.append(Pet(kind,
                                     clean_name(p.get("name", "")) or f"Betta {len(pets) + 1}",
                                     max(0, int(p["xp"])), max(0.0, float(p["hunger"])), bool(p["sick"]),
                                     bool(p.get("shown", True)) and swimming < MAX_FISH,
@@ -330,7 +413,8 @@ class Game:
             read(entries, game.own)
             read(data.get("sandbox", []), game.play)
             if not game.own:
-                game.new_fish("blue")
+                game.starter()
+            game.bought = {k: max(0, int(v)) for k, v in data.get("bought", {}).items() if k in FISH}
             game.decor = {k: int(v) for k, v in data["decor"].items() if k in DECOR}
             game.hotkey = str(data["hotkey"])
             game.size = data.get("size") if data.get("size") in SIZES else 1.0

@@ -3,12 +3,18 @@
 A pixel-art betta that lives on your Windows desktop. Your whole screen is the aquarium: feed it,
 collect its coins, watch it grow, then buy more fish and give each one a name.
 
-![The fifteen bettas](docs/lineup.png)
+![The six types of betta](docs/lineup.png)
 
 ## Run it
 
-You need Windows and Python 3.10 or newer (with tkinter, which the python.org installer includes).
-There is nothing else to install to play. Breeding also needs `pip install Pillow numpy`, to paint the babies.
+You need Windows and Python 3.10 or newer (with tkinter, which the python.org installer includes),
+plus two libraries that paint your fish:
+
+```
+pip install Pillow numpy
+```
+
+Without them the game still runs, but every fish stays a plain red one.
 
 ```
 git clone https://github.com/Farabirza/betta-tank.git
@@ -42,11 +48,11 @@ The feeder shortcut can be changed from the menu.
 
 ## Your fish
 
-- You start with one Royal Blue Halfmoon. Every fish you buy is a **new fish of its own**, with its
-  own name, hunger, growth and health. You can buy the same type as often as you like.
+- You start with one juvenile Veiltail. Every fish you buy is a **new fish of its own**, with its own
+  colours, name, hunger, growth and health.
 - Up to **5 fish** swim at once. You can own more: the extras wait in **My fish**.
 - **My fish** (right-click a fish or the tray icon) lists them all. Show or put away each one,
-  rename it (up to 16 characters) or release it.
+  rename it (up to 16 characters), sell it or release it.
 - A fish that is put away is **paused**: it doesn't get hungry or sick, and drops no coins.
 - **Show names** writes each name above its fish.
 - **Fish size** sets how big they all are: 50%, 75%, 100%, 125% or 150%.
@@ -59,16 +65,18 @@ accent colours blend; tail shape and pattern follow dominance; dumbo fins and sh
 both genes carry them; now and then a gene mutates. Brothers and sisters can look alike - breed them
 with each other to see hidden traits come out.
 
-A baby's pictures are painted on your PC, which takes a few seconds; until then it borrows a shop
-fish's looks. **Painting needs `pip install Pillow numpy`** - everything else runs without them.
+A new fish's pictures are painted on your PC, which takes a few seconds; until then it shows as a
+plain red fish of its type.
 
 ## Sandbox mode
 
 Right-click a fish or the tray icon and tick **Sandbox mode** to play without coins.
 
-- Add any of the fish types for free, fully grown, and remove them whenever you like. Up to 5 swim
+- Add any type of fish for free, fully grown, and remove them whenever you like. Up to 5 swim
   at once and at least one stays.
-- No coins drop, nothing gets sick and there are no reminders. The shop is hidden.
+- Right-click a fish to switch its **Stage** (baby, juvenile, adult) or choose its **Colours** and
+  pattern.
+- Fish are never hungry or sick. No coins drop and there are no reminders. The shop is hidden.
 - Your own fish are **paused** and untouched. Untick it to get them back.
 - The first visit starts with copies of the fish in your tank. After that the sandbox stays as you
   left it. The app always opens in normal mode.
@@ -85,34 +93,53 @@ Right-click a fish or the tray icon and tick **Sandbox mode** to play without co
   |---|---|---|
   | Bronze coin | 1 | juveniles |
   | Silver coin | 2 | adults |
-  | Gold coin, sparkling | 10 | juveniles and adults, now and then |
+  | Gold coin, sparkling | 10 | adults now and then (6 in 100), juveniles less often (2 in 100) |
   | Diamond, sparkling | 100 | very rarely, an adult that has already produced over 1000 coins |
 
-- **Growth:** every fish starts as a baby, turns juvenile after 15 pellets and adult after 50.
+- **Growth:** every new fish you buy or breed starts as a baby, turns juvenile after 15 pellets and adult after 50.
   Adults drop silver instead of bronze.
 - **Bubbles:** after eating, when it dashes or flicks its tail, and while it rests or sleeps.
 
 ## Shop
 
-Fish types are named after real tail shapes and colours, matched to the artwork by eye.
+You choose the **type**; the colours and pattern are a surprise, so two of the same type rarely match.
 
-| Fish | Coins | | Extras (bought once) | Coins |
+| Type | Coins | | Extras (bought once) | Coins |
 |---|---|---|---|---|
-| Royal Blue Halfmoon | 100 (first one free) | | Premium food (twice as filling) | 60 |
-| Super Red Halfmoon | 120 | | Snail (collects coins) | 100 |
-| Black-Red Crowntail | 160 | | Hermit crab (a new look for the snail) | 150 |
-| Red Dragon Halfmoon | 180 | | Green plant | 30 |
-| Wild-type Betta | 200 | | Red plant | 40 |
-| Platinum White Crowntail | 220 | | Rock | 25 |
-| Red-Blue Marble Halfmoon | 250 | | Castle | 80 |
-| Mustard Gas Halfmoon | 300 | |  |  |
-| Green-Gold Halfmoon | 350 | |  |  |
-| Purple Butterfly Rosetail | 400 | |  |  |
-| Koi Halfmoon | 500 | |  |  |
-| Candy Rosetail | 600 | |  |  |
-| Turquoise Alien Betta | 700 | |  |  |
-| Cotton Candy Dumbo | 800 | |  |  |
-| Sunset Fire Halfmoon | 900 | |  |  |
+| Veiltail | 100 | | Premium food (twice as filling) | 60 |
+| Plakat | 150 | | Snail (collects coins) | 100 |
+| Halfmoon | 200 | | Hermit crab (a new look for the snail) | 150 |
+| Crowntail | 300 | | Green plant | 30 |
+| Double Tail | 450 | | Red plant | 40 |
+| Dumbo | 600 | | Rock | 25 |
+|  |  | | Castle | 80 |
+
+| Pattern | How often |
+|---|---|
+| Solid | 40 in 100 |
+| Ombre, Butterfly | 22 in 100 each |
+| Marble | 9 in 100 |
+| Koi | 7 in 100 |
+
+Each fish you buy makes the **next one of that type** dearer, by a quarter of its first price: a
+Plakat costs 150, then 188, then 225. Selling does not bring the price down.
+
+**Mystery Fish** (250 coins, never dearer) is a dusky purple baby. When it grows into a juvenile it shows
+which type and colours it is.
+
+**Selling** (right-click a fish, or **My fish**):
+
+| Fish | You get |
+|---|---|
+| Baby | 10 coins |
+| Juvenile | a quarter of its type's first price |
+| Adult | 60% of its type's first price |
+
+Juveniles and adults fetch 30% more for marble, 50% more for koi and 30% more for shimmer. The
+last fish in the tank can't be sold.
+
+About 8 in 100 also shimmer. A fish can carry a rarer pattern or tail, dumbo fins or shimmer without
+showing it, and pass it on when you breed it.
 
 ## Coin collector
 
@@ -139,21 +166,24 @@ hidden collector collects nothing.
 | `fish.py` | How one fish looks, swims and eats |
 | `sprite.py` | The small transparent window everything is drawn in |
 | `bubbles.py` | Bubble effects |
-| `genes.py` | Heredity: genes, breeding, what shop fish pass on |
-| `tools/bred_art.py` | Paints a bred fish from `tools/templates/` |
+| `genes.py` | Heredity: genes, breeding, random shop fish |
+| `tools/bred_art.py` | Paints each fish from `tools/templates/` |
 | `win.py` | Global shortcut, tray icon, fullscreen detection |
 
-Fish art is cut from the sheets in `source/` (4 x 4 frames each, on a green, white or transparent
-background). All fish share `source/baby.webp` for their baby stage, tinted with the adult's
-colours. After changing a sheet, run these (they need `pip install Pillow numpy`):
+Each type of fish is one red drawing in `raw/betta_templates/`, all over the same body.
+`tools/bred_art.py` recolours it from a fish's genes. After changing a drawing, run these:
 
 ```
-python tools/slice_sheets.py
-python tools/make_items.py
+python tools/betta_templates.py
+python tools/bred_art.py --types
 python tools/make_lineup.py
 ```
 
-The snail and hermit crab are cut from `source/snail.webp` and `source/hermit.webp`.
+`--types` also clears `sprites/painted/`, so your own fish are painted again with the new drawing.
+
+The snail and hermit crab are cut from `source/snail.webp` and `source/hermit.webp` by
+`tools/slice_sheets.py`. All fish share `source/baby.webp` for their baby stage, tinted with their
+colours.
 The coins and diamond are cut from `source/coins.png`; `tools/make_items.py` also draws the pickup
 burst and writes the chimes.
 

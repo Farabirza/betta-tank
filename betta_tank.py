@@ -11,10 +11,12 @@ import math
 import os
 import queue
 import random
+import shutil
 import subprocess
 import sys
 import time
 import tkinter as tk
+from tkinter import colorchooser
 import traceback
 import winsound
 
@@ -34,6 +36,7 @@ SAVE = os.path.join(HERE, "save_demo.json" if DEMO else "save.json")
 LOG = os.path.join(HERE, "error.log")
 TICK_MS = 40
 MAX_PELLETS, MAX_COINS = 10, 20
+MAX_PAINTING = 2           # fish painted at once; the rest wait their turn
 MAX_EFFECTS = 8            # pickup bursts on screen at once
 FEEDER_TIMEOUT = 30
 
@@ -60,15 +63,17 @@ class App:
         self.root = root
         self.left, self.top, self.right, self.bottom = win.work_area()
         self.game = g.Game.load(SAVE, time.time())
-        with open(os.path.join(SPRITES, "meta.json"), encoding="utf-8") as f:
-            self.meta = json.load(f)
+        self.meta = {}                           # art folder -> sizes and mouth positions
         self.cache = {}
         self.painting = {}                       # art -> the process painting a bred fish
         self.unpainted = set()                   # arts that failed, so we don't retry them
+        self.waiting = {}                        # art -> genome, next in line
+        self.drop_unused_art()
         self.pellets, self.coins, self.decor = [], [], {}
         self.effects = []                        # pickup bursts in flight
         self.combo, self.picked_at = 0, 0.0      # quick pickups ring higher and higher
         self.hidden = self.user_hidden = False
+        self.picking = False                     # a colour chooser is open
         self.overlay = None
         self.feeder_clock = 0
         self.helper = None                       # the coin collector
@@ -121,29 +126,48 @@ class App:
         return self.frame_cache[look]
 
     # ------------------------------------------------------------ pictures of bred fish
-    def art_for(self, pet):
-        """The folder to draw this fish from: its own, or a shop fish while that is painted."""
-        if not pet.genome:
-            return pet.kind
-        art = pet.art
+    def load_meta(self, art):
+        """True if the pictures in this folder are ready (meta.json is written last)."""
         if art not in self.meta:
-            try:                                     # meta.json is written last: all is there
+            try:
                 with open(os.path.join(SPRITES, art, "meta.json"), encoding="utf-8") as f:
                     self.meta[art] = json.load(f)
             except (OSError, ValueError):
-                self.paint(pet)
-                return genes.stand_in(pet.genome)
+                return False
+        return True
+
+    def art_for(self, pet, worn=None):
+        """The folder to draw this fish from.  While its own pictures are painted it keeps
+        the ones it is wearing, or shows the plain fish of its type."""
+        ready = self.load_meta(pet.painted)
+        if not ready:
+            self.paint(pet)                   # a mystery fish is painted early, ready to show
+        if pet.hidden or ready:
+            self.load_meta(pet.art)
+            return pet.art
+        if worn and worn.startswith("painted/"):
+            return worn
+        art = genes.stand_in(pet.genome)
+        self.load_meta(art)
         return art
 
     def paint(self, pet):
         """Paint a bred fish in its own process, so the tank keeps swimming."""
-        art = pet.art
-        if art in self.painting or art in self.unpainted:
-            return
+        art = pet.painted
+        if art not in self.painting and art not in self.unpainted:
+            self.waiting[art] = pet.genome
+            self.start_painting()
+
+    def start_painting(self):
+        while self.waiting and len(self.painting) < MAX_PAINTING:
+            art = next(iter(self.waiting))
+            self.start_one(art, self.waiting.pop(art))
+
+    def start_one(self, art, genome):
         try:
             with open(LOG, "a", encoding="utf-8") as errors:
                 self.painting[art] = subprocess.Popen(
-                    [sys.executable, os.path.join(HERE, "tools", "bred_art.py"), json.dumps(pet.genome)],
+                    [sys.executable, os.path.join(HERE, "tools", "bred_art.py"), json.dumps(genome)],
                     stdout=subprocess.DEVNULL, stderr=errors, creationflags=subprocess.CREATE_NO_WINDOW)
         except OSError:
             self.unpainted.add(art)
@@ -154,9 +178,18 @@ class App:
         for art in done:
             if self.painting.pop(art).returncode:
                 self.unpainted.add(art)
-                self.say("I couldn't paint the baby's colours.\nIt needs Pillow and numpy - see error.log.", 8)
+                self.say("I couldn't paint a fish's colours.\nIt needs Pillow and numpy - see error.log.", 8)
         if done:
+            self.start_painting()
             self.sync_fish()
+
+    def drop_unused_art(self):
+        """Delete the pictures of fish nobody owns any more."""
+        folder = os.path.join(SPRITES, "painted")
+        used = {os.path.basename(p.painted) for p in self.game.own + self.game.play}
+        for name in os.listdir(folder) if os.path.isdir(folder) else []:
+            if name not in used:
+                shutil.rmtree(os.path.join(folder, name), ignore_errors=True)
 
     # ------------------------------------------------------------ the fish
     def sync_fish(self):
@@ -474,6 +507,8 @@ class App:
             m.add_command(label=f"Give medicine to all sick fish ({len(sick)})",
                           command=lambda: self.cure(sick))
 
+        if fish and game.sandbox:
+            self.sandbox_menu(m, fish.pet)
         if fish and fish.pet.stage == "adult":
             self.breed_menu(m, fish.pet)
         if fish:
@@ -484,6 +519,8 @@ class App:
             if game.sandbox:
                 m.add_command(label="Remove this fish", state=alone, command=lambda: self.release(fish.pet))
             else:
+                m.add_command(label=f"Sell this fish...  ({game.sell_value(fish.pet)} coins)", state=alone,
+                              command=lambda: mytank.confirm_sell(self, fish.pet))
                 m.add_command(label="Release this fish...", state=alone,
                               command=lambda: mytank.confirm_release(self, fish.pet))
         if game.sandbox:
@@ -498,7 +535,9 @@ class App:
         if not game.sandbox:
             shop = tk.Menu(m, tearoff=0)
             aisle = tk.Menu(shop, tearoff=0)
-            for key, (label, price) in g.FISH.items():
+            aisle.add_command(label="Colours and pattern are a surprise", state="disabled")
+            for key, (label, _) in [*g.FISH.items(), (g.MYSTERY, ("Mystery Fish", 0))]:
+                price = game.price(key)
                 have = sum(p.kind == key for p in game.fish)
                 aisle.add_command(label=f"{label}  -  {price} coins" + (f"  (you have {have})" if have else ""),
                                   command=lambda k=key: self.buy_fish(k),
@@ -550,6 +589,43 @@ class App:
         self.root.focus_force()                       # so clicking elsewhere closes the menu
         m.tk_popup(*self.root.winfo_pointerxy())
 
+    def sandbox_menu(self, menu, pet):
+        stages = tk.Menu(menu, tearoff=0)
+        self.stage_choice = tk.StringVar(value=pet.stage)
+        for stage, _ in g.STAGES:
+            stages.add_radiobutton(label=stage.title(), value=stage, variable=self.stage_choice,
+                                   command=lambda s=stage: self.set_stage(pet, s))
+        menu.add_cascade(label="Stage", menu=stages)
+        menu.add_command(label="Colours...", command=lambda: self.ask_look(pet),
+                         state="disabled" if pet.hidden else "normal")
+
+    def set_stage(self, pet, stage):
+        if self.game.set_stage(pet, stage):
+            self.sync_fish()
+            self.persist()
+            self.refresh_my_fish()
+
+    def set_look(self, pet, body, fin, accent, pattern):
+        if self.game.set_look(pet, body, fin, accent, pattern):
+            self.art_for(pet)
+            self.sync_fish()
+            self.persist()
+            self.refresh_my_fish()
+            self.say("Painting my new colours...", 4)
+
+    def ask_look(self, pet):
+        self.stop_feeding()
+        mytank.ask_look(self, pet)
+
+    def pick_colour(self, parent, start):
+        """The Windows colour chooser; returns (r, g, b) or None if cancelled."""
+        self.picking = True
+        try:
+            chosen, _ = colorchooser.askcolor("#%02x%02x%02x" % tuple(start), parent=parent)
+        finally:
+            self.picking = False
+        return tuple(int(c) for c in chosen) if chosen else None
+
     def breed_menu(self, menu, pet):
         game = self.game
         partners = game.partners(pet)
@@ -596,6 +672,7 @@ class App:
         pet = self.game.buy_fish(kind)
         if not pet:
             return
+        self.art_for(pet)                             # start painting even if it is put away
         self.sync_fish()
         self.persist()
         if pet.shown:
@@ -646,6 +723,15 @@ class App:
             self.sync_fish()
             self.persist()
             self.refresh_my_fish()
+
+    def sell(self, pet):
+        value = self.game.sell(pet)
+        if value:
+            self.sync_fish()
+            self.persist()
+            self.refresh_my_fish()
+            self.chime("gold")
+            self.say(f"Sold {pet.name} for {value} coins.", 4)
 
     def set_show_names(self):
         self.game.show_names = self.names_choice.get()
@@ -802,7 +888,7 @@ class App:
                 self.move_effects()
                 self.move_fishes(now)
                 self.bubbles.update(self.top)
-                if self.ticks % 50 == 0:
+                if self.ticks % 50 == 0 and not self.picking:
                     self.raise_all()
                 if self.bubble and self.bubble.state() == "normal":
                     if now > self.bubble_until:
@@ -834,7 +920,7 @@ def demo(app):
     game.coins = 999
     del game.fish[1:]
     game.fish[0].shown = True
-    for kind in ("mustard", "violet", "crowntail", "nemo"):
+    for kind in ("plakat", "halfmoon", "crowntail", "dumbo"):
         game.new_fish(kind)
     for pet, name in zip(game.fish, ("Sapphire", "Sunny", "Plum", "Shadow", "Mochi")):
         pet.name, pet.xp, pet.hunger, pet.sick = name, 60, float(g.HUNGRY), False
