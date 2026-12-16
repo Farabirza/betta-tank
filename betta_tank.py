@@ -23,17 +23,18 @@ import winsound
 import game as g
 import genes
 import mytank
+import paths
 import win
 from bubbles import Bubbles
 from fish import Fish, load_frames
+from nest import Nest
 from sprite import Sprite
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SPRITES = os.path.join(HERE, "sprites")
+SPRITES = os.path.join(paths.BUNDLE, "sprites")
 ITEMS = os.path.join(SPRITES, "items")
 DEMO = "--demo" in sys.argv
-SAVE = os.path.join(HERE, "save_demo.json" if DEMO else "save.json")
-LOG = os.path.join(HERE, "error.log")
+SAVE = os.path.join(paths.DATA, "save_demo.json" if DEMO else "save.json")
+LOG = os.path.join(paths.DATA, "error.log")
 TICK_MS = 40
 MAX_PELLETS, MAX_COINS = 10, 20
 MAX_PAINTING = 2           # fish painted at once; the rest wait their turn
@@ -85,6 +86,7 @@ class App:
         self.speaker = None
         self.frame_cache = {}
         self.fishes = []
+        self.nest, self.nest_at = None, {}       # the bubble nest; where each fish likes to build
 
         self.bubbles = Bubbles(lambda image: Sprite(root, image),
                                [self.picture(ITEMS, f"bubble_{i}.png") for i in range(3)],
@@ -121,8 +123,9 @@ class App:
         """Fish pictures for (art folder, stage, size), shared by fish that look the same."""
         if look not in self.frame_cache:
             art, stage, size = look
-            self.frame_cache[look] = load_frames(self.root, os.path.join(SPRITES, art, stage),
-                                                 self.meta[art][stage]["mouth"], size)
+            self.frame_cache[look] = load_frames(self.root, os.path.join(paths.art_dir(art), stage),
+                                                 self.meta[art][stage]["mouth"], size,
+                                                 self.meta[art][stage].get("flare"))
         return self.frame_cache[look]
 
     # ------------------------------------------------------------ pictures of bred fish
@@ -130,7 +133,7 @@ class App:
         """True if the pictures in this folder are ready (meta.json is written last)."""
         if art not in self.meta:
             try:
-                with open(os.path.join(SPRITES, art, "meta.json"), encoding="utf-8") as f:
+                with open(os.path.join(paths.art_dir(art), "meta.json"), encoding="utf-8") as f:
                     self.meta[art] = json.load(f)
             except (OSError, ValueError):
                 return False
@@ -164,10 +167,12 @@ class App:
             self.start_one(art, self.waiting.pop(art))
 
     def start_one(self, art, genome):
+        # a built .exe has no Python beside it, so it runs itself as the painter
+        painter = ["--paint"] if paths.FROZEN else [os.path.join(paths.BUNDLE, "tools", "bred_art.py")]
         try:
             with open(LOG, "a", encoding="utf-8") as errors:
                 self.painting[art] = subprocess.Popen(
-                    [sys.executable, os.path.join(HERE, "tools", "bred_art.py"), json.dumps(genome)],
+                    [sys.executable, *painter, json.dumps(genome)],
                     stdout=subprocess.DEVNULL, stderr=errors, creationflags=subprocess.CREATE_NO_WINDOW)
         except OSError:
             self.unpainted.add(art)
@@ -185,7 +190,7 @@ class App:
 
     def drop_unused_art(self):
         """Delete the pictures of fish nobody owns any more."""
-        folder = os.path.join(SPRITES, "painted")
+        folder = paths.art_dir("painted")
         used = {os.path.basename(p.painted) for p in self.game.own + self.game.play}
         for name in os.listdir(folder) if os.path.isdir(folder) else []:
             if name not in used:
@@ -211,6 +216,40 @@ class App:
         used = {f.look for f in self.fishes}
         for look in [k for k in self.frame_cache if k not in used]:
             del self.frame_cache[look]                # free pictures nobody wears
+
+    # ------------------------------------------------------------ the bubble nest
+    def can_nest(self, fish):
+        """A fed, healthy adult may build; there is one nest at a time."""
+        pet = fish.pet
+        if pet.stage != "adult" or pet.sick or pet.hunger >= g.PECKISH:
+            return False
+        return not self.nest or (self.nest.owner is pet and not self.nest.full)
+
+    def nest_x(self, fish):
+        if self.nest:
+            return self.nest.x
+        return self.nest_at.setdefault(fish.pet, random.randint(self.left + 200, self.right - 200))
+
+    def blow_nest(self, fish):
+        if not self.nest:
+            self.nest = Nest(self.root, fish.pet, self.nest_x(fish), self.top,
+                             [self.picture(ITEMS, f"bubble_{i}.png") for i in range(3)], self.pop_nest)
+        self.nest.add()
+        self.bubbles.puff(fish.mouth_point)
+
+    def pop_nest(self):
+        if self.nest:
+            x, top = self.nest.x, self.top
+            self.nest.destroy()
+            self.nest = None
+            self.nest_at.clear()
+            self.bubbles.puff(lambda: (x + random.uniform(-40, 40), top + 40), 4, gap=1)
+
+    def tend_nest(self):
+        """A nest breaks up when its builder goes hungry, falls sick or leaves the tank."""
+        pet = self.nest and self.nest.owner
+        if pet and (pet not in self.game.tank or pet.sick or pet.hunger >= g.HUNGRY):
+            self.pop_nest()
 
     def bubble_click(self, event, sprite):
         if self.overlay:
@@ -784,7 +823,8 @@ class App:
     def windows(self):
         items = list(self.decor.values()) + ([self.helper] if self.helper else []) + self.bubbles.sprites
         items += self.pellets + self.coins + self.effects
-        return [s.win for s in items + [f.sprite for f in self.fishes]]
+        nest = [self.nest] if self.nest else []
+        return [s.win for s in nest + items + [f.sprite for f in self.fishes]]
 
     def raise_all(self):
         if self.overlay:
@@ -868,7 +908,9 @@ class App:
 
     def move_fishes(self, now):
         # every fish, every frame: skipping frames for a crowd made them visibly stutter
-        for fish in self.fishes:
+        for i, fish in enumerate(self.fishes):
+            for other in self.fishes[i + 1:]:
+                fish.meet(other, now)
             fish.step(now, 1)
             fish.breathe(now, len(self.fishes))
 
@@ -880,6 +922,7 @@ class App:
             if self.ticks % 25 == 0:
                 self.update_visibility()
                 self.check_painting()
+                self.tend_nest()
             self.rules(now)
             if self.overlay and (win.key_down(0x1B) or now - self.feeder_clock > FEEDER_TIMEOUT):
                 self.stop_feeding()
@@ -938,12 +981,29 @@ def demo(app):
     app.root.after(9000, app.stop_feeding)
 
 
+def paint_one(genome):
+    """The built .exe run as `--paint <genome>`: paint one fish and leave."""
+    try:
+        sys.path.insert(0, os.path.join(paths.BUNDLE, "tools"))
+        import bred_art
+        bred_art.run([genome])
+    except Exception:
+        log(traceback.format_exc())
+        sys.exit(1)
+
+
 def main():
+    if sys.argv[1:2] == ["--paint"]:
+        return paint_one(sys.argv[2])
     sys.excepthook = lambda *e: log("".join(traceback.format_exception(*e)))
     if not win.single_instance("BettaTankDemo" if DEMO else "BettaTank"):
         if not DEMO:
             win.wake_running()                        # only one betta at a time
         return
+    try:
+        paths.prepare()
+    except OSError:
+        log(traceback.format_exc())
     win.dpi_aware()
     root = tk.Tk()
     root.withdraw()

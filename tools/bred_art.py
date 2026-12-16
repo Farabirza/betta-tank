@@ -3,21 +3,26 @@
     python tools/bred_art.py '<genome as JSON>'
     python tools/bred_art.py --types        # the ready-made red ones in sprites/types/
 
-Writes sprites/painted/<id>/{baby,juvenile,adult}/{swim,turn,sick}_<n>.png and meta.json there.
+Writes painted/<id>/{baby,juvenile,adult}/{swim,turn,sick}_<n>.png and meta.json in the data folder.
 The game runs this as its own process.  Needs Pillow and numpy.
 """
 import colorsys
+import copy
 import json
 import math
 import os
 import shutil
 import sys
 
+# numpy otherwise sets memory aside for every processor core, which painting never uses
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+
 from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.dirname(HERE)]
 import genes  # noqa: E402
+import paths  # noqa: E402
 import slice_sheets as sheets  # noqa: E402
 
 ADULT_SCALE = 0.7      # template pixels -> adult sprite, to match the shop fish (about 170 x 120)
@@ -78,7 +83,14 @@ EAR = [(1083, 625), (1085, 560), (1110, 505), (1150, 475), (1215, 468), (1262, 4
        (1100, 700)]
 
 
-with open(os.path.join(HERE, "templates", "box.json")) as f:
+# the gill and beard on the flaring drawing (veiltail_flare.webp), same coordinates as above
+FLARE = [(1415, 560), (1450, 540), (1485, 600), (1530, 660), (1590, 675), (1645, 665), (1690, 630),
+         (1710, 660), (1620, 790), (1515, 775), (1460, 735), (1415, 650)]
+
+
+TEMPLATES = os.path.join(paths.BUNDLE, "tools", "templates")
+
+with open(os.path.join(TEMPLATES, "box.json")) as f:
     BOX = json.load(f)
 
 
@@ -114,7 +126,7 @@ class Tpl:
     def __init__(self, name):
         self.name, self.amp = name, AMP[name]
         self.eye = at(*EYES.get(name, EYE))
-        self.img = Image.open(os.path.join(HERE, "templates", name + ".png")).convert("RGBA")
+        self.img = Image.open(os.path.join(TEMPLATES, name + ".png")).convert("RGBA")
         self.fin = "ear" if name == "dumbo" else "pectoral"
         mask = Image.new("L", self.img.size, 0)
         draw = ImageDraw.Draw(mask)
@@ -305,6 +317,51 @@ def outline(img):
     return img
 
 
+SET_BACK = -15         # template pixels, measured against the veiltail head
+
+
+def flaring(genome, tpl):
+    """The fish repainted with its gills open, and the area where that shows."""
+    drawn = Image.open(os.path.join(TEMPLATES, "flare.png")).convert("RGBA")
+    dx = 0 if tpl.name in EYES else SET_BACK          # some types' heads sit further back
+    shifted = Image.new("RGBA", tpl.img.size, (0, 0, 0, 0))
+    shifted.paste(drawn, (dx, 0))
+    area = Image.new("L", tpl.img.size, 0)
+    ImageDraw.Draw(area).polygon([(x + dx, y) for x, y in native(FLARE)], fill=255)
+    area.paste(0, mask=tpl.side)                      # a dumbo's ear stays on top
+    area.paste(0, mask=shifted.getchannel("A").point(lambda a: 0 if a else 255))
+    head = copy.copy(tpl)
+    head.img = tpl.img.copy()
+    head.img.paste(shifted, mask=area)
+    body = Image.new("L", tpl.img.size, 0)
+    ImageDraw.Draw(body).polygon(native(BODY), fill=255)
+    body.paste(0, mask=tpl.side)
+    body.paste(255, mask=area)                        # the beard takes the body colour
+    head.body = body.load()
+    head.still = tpl.still.copy()
+    head.still.paste(255, mask=area)
+    return recolor(genome, head), area
+
+
+def save_flare(folder, normal, flared, area, factor):
+    """flare.png: just the pixels that change, to lay over any swim frame.  Returns its corner."""
+    big = outline(shrink(flared, factor))
+    mask = area.resize(big.size, Image.BOX).point(lambda a: 255 if a >= 64 else 0).load()
+    a, b = big.load(), normal.load()
+    patch = Image.new("RGBA", big.size, (0, 0, 0, 0))
+    po = patch.load()
+    for y in range(big.height):
+        for x in range(big.width):
+            if mask[x, y] and a[x, y][3] and a[x, y] != b[x, y]:
+                po[x, y] = a[x, y]
+    x0, y0, x1, y1 = patch.getbbox()
+    # corner and size in fours, so every "Fish size" setting drops the same pixels as the frames
+    x0, y0 = x0 // 4 * 4, y0 // 4 * 4
+    patch.crop((x0, y0, x0 + (x1 - x0 + 3) // 4 * 4, y0 + (y1 - y0 + 3) // 4 * 4)).save(
+        os.path.join(folder, "flare.png"))
+    return [x0, y0]
+
+
 def paint(genome, out_name):
     """All three growth stages into sprites/<out_name>; returns what goes in its meta.json."""
     tpl = template_for(genome)
@@ -314,32 +371,37 @@ def paint(genome, out_name):
     stages["juvenile"] = [outline(shrink(f, ADULT_SCALE * JUVENILE)) for f in swim_big]
     fry = sheets.cut("baby", False, sheets.BABY_SIZE)          # the same fry as every other fish
     stages["baby"] = [sheets.tint(frame, stages["adult"][0]) for frame in fry]
-    return {stage: sheets.save_stage(out_name, stage, frames) for stage, frames in stages.items()}
+    meta = {stage: sheets.save_stage(out_name, stage, frames) for stage, frames in stages.items()}
+    flared, area = flaring(genome, tpl)
+    for stage, factor in (("adult", ADULT_SCALE), ("juvenile", ADULT_SCALE * JUVENILE)):
+        folder = os.path.join(paths.art_dir(out_name), stage)
+        meta[stage]["flare"] = save_flare(folder, stages[stage][0], flared, area, factor)
+    return meta
 
 
 def save(genome, name):
-    folder = os.path.join(sheets.ROOT, "sprites", name)
+    folder = paths.art_dir(name)
     meta = paint(genome, name)
     with open(os.path.join(folder, "meta.tmp"), "w", encoding="utf-8") as f:
         json.dump(meta, f, indent=1)
     os.replace(os.path.join(folder, "meta.tmp"), os.path.join(folder, "meta.json"))  # "it's ready"
 
 
-def main():
-    if sys.argv[1:] == ["--types"]:          # shown while a new fish is being painted
+def run(args):
+    if args == ["--types"]:          # shown while a new fish is being painted
         # the drawings changed: your fish are painted again from save.json when the game starts
-        shutil.rmtree(os.path.join(sheets.ROOT, "sprites", "painted"), ignore_errors=True)
+        shutil.rmtree(paths.art_dir("painted"), ignore_errors=True)
         for kind in genes.TYPES:
             save(genes.plain(kind), f"types/{kind}")
             print(kind, flush=True)
         # the grey fry of a mystery fish, which must not give its colours away
         save(genes._genome(genes.INK, genes.VIOLET, genes.INK, "solid", "veil"), "types/mystery")
         return
-    genome = genes.clean(json.loads(sys.argv[1]))
+    genome = genes.clean(json.loads(args[0]))
     if not genome:
         sys.exit("not a genome")
     save(genome, f"painted/{genes.art_id(genome)}")
 
 
 if __name__ == "__main__":
-    main()
+    run(sys.argv[1:])

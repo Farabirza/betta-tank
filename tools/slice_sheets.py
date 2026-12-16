@@ -7,11 +7,15 @@ top to bottom.  bred_art.py also uses the cutting, baby tinting and saving here 
 """
 import json
 import os
+import sys
 
 import numpy as np
 from PIL import Image, ImageFilter
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import paths  # noqa: E402
+
+ROOT = paths.BUNDLE
 MIN_BLOB = 0.02             # loose specks smaller than this share of the fish are dropped
 COLS, ROWS = 4, 4
 SCALE = 0.5                 # sheet pixels -> sprite pixels, for cells CELL wide
@@ -222,7 +226,7 @@ def sicken(img):
 
 def save_stage(name, stage, swim):
     """Write one growth stage's pictures; returns its entry for meta.json."""
-    folder = os.path.join(ROOT, "sprites", name, stage)
+    folder = os.path.join(paths.art_dir(name), stage)
     os.makedirs(folder, exist_ok=True)
     sets = {"swim": swim,
             "turn": [squash(swim[0], 0.66), squash(swim[0], 0.34)],

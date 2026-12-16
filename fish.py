@@ -8,8 +8,17 @@ from fractions import Fraction
 
 from sprite import Sprite
 
+NEST_VISITS = 0.15         # share of a fed adult's new goals that are a trip to its bubble nest
+NEST_PUFFS = 5             # bubbles added per visit, one every NEST_GAP seconds
+NEST_GAP = 0.8
 
-def load_frames(root, folder, mouth, size):
+# Flaring at the cursor: one small picture of the open gills laid over the swimming frames.
+FLARE_WAIT, FLARE_TIME, FLARE_REST = 0.5, 3.0, 12.0      # seconds: stare, flare, then calm down
+FACE_OFF_TIME, FACE_OFF_REST = 4.0, 300.0                 # two fish flaring at each other
+SEEK_RIVAL = 0.05                                          # share of swims that go looking for one
+
+
+def load_frames(root, folder, mouth, size, flare=None):
     """(frames by animation and facing, half size, mouth position) at `size` times the art."""
     ratio = Fraction(size).limit_denominator(8)
 
@@ -31,6 +40,10 @@ def load_frames(root, folder, mouth, size):
     for anim, count in (("swim", 16), ("turn", 2), ("sick", 2)):
         right = [load(f"{anim}_{i}.png") for i in range(count)]
         frames[anim] = {1: right, -1: [mirrored(i) for i in right]}
+    if flare:                                  # the open-gill head and its corner, each way
+        head, x, y = load("flare.png"), int(flare[0] * ratio), int(flare[1] * ratio)
+        frames["flare"] = {1: (head, x, y),
+                           -1: (mirrored(head), right[0].width() - x - head.width(), y)}
     half = right[0].width() / 2, right[0].height() / 2
     return frames, half, (mouth[0] * size, mouth[1] * size)
 
@@ -48,6 +61,10 @@ class Fish:
         self.eat_until = 0.0
         self.dragging = None
         self.dashing = False
+        self.stare_since = self.flare_until = self.flare_ready = 0.0
+        self.flare_drawn = None
+        self.rival, self.rival_ready = None, 0.0
+        self.nest_side, self.puffs, self.puff_at = 1, 0, 0.0
         self.blub_at = time.time() + random.uniform(2, 8)
         self.phase = random.uniform(0, 16)
         self.sprite = None
@@ -94,6 +111,7 @@ class Fish:
         if self.app.overlay:
             self.app.drop(event.x_root, event.y_root)
         else:
+            self.calm(time.time())
             self.dragging = (event.x_root - self.x, event.y_root - self.y, False)
 
     def drag(self, event):
@@ -134,6 +152,7 @@ class Fish:
                 self.mode, self.target = "sick", (random.uniform(lo_x, hi_x), hi_y)
             return self.target, 0.6
         if app.pellets and self.pet.wants_food():
+            self.calm(now)                            # food beats a quarrel
             self.mode = "chase"
             p = min(app.pellets, key=lambda p: math.hypot(p.x - x, p.y - y))
             # Turn only for food clearly behind the centre; otherwise the mouth
@@ -145,7 +164,13 @@ class Fish:
             if math.hypot(x + mx - p.x, y + my - p.y) < max(16, 14 * self.scale):
                 self.eat(p, now)
             return (p.x - mx, p.y - my), 6.0
-        if self.mode in ("chase", "sick"):
+        if self.rival:
+            if self.facing_off(now):
+                return self.target, 1.5
+        elif self.watch_cursor(now):                  # stop, face it and flare
+            self.mode, self.target = "flare", (x, y)
+            return self.target, 0.0
+        if self.mode in ("chase", "sick", "flare"):
             self.mode, self.mode_until = "idle", now + 1
         if now >= self.mode_until:
             hour = time.localtime().tm_hour
@@ -157,9 +182,18 @@ class Fish:
             elif roll < sleepy:
                 self.mode, self.mode_until = "sleep", now + random.uniform(15, 40)
                 self.target = (x, hi_y)
+            elif roll < sleepy + NEST_VISITS and app.can_nest(self):
+                self.mode, self.mode_until = "nest", now + 40
+                self.nest_side = 1 if x < app.nest_x(self) else -1       # which way to face it
+                self.puffs, self.puff_at = 0, 0.0
             else:
                 self.mode, self.mode_until = "swim", now + 20
-                if roll > 0.85:                       # curious about your cursor
+                others = [f for f in app.fishes if f is not self and f.can_quarrel(now)]
+                if 0.85 - SEEK_RIVAL < roll <= 0.85 and others and self.can_quarrel(now):      # go and find a rival
+                    other = random.choice(others)
+                    near = (self.half[0] + other.half[0]) * 0.8
+                    self.target = (other.x - near if other.x > x else other.x + near, other.y)
+                elif roll > 0.85:                     # curious about your cursor
                     px, py = app.root.winfo_pointerxy()
                     near = 90 * self.scale
                     self.target = (px - near if px > x else px + near, py)
@@ -172,7 +206,103 @@ class Fish:
             return (self.target[0], self.target[1] + math.sin(now * 2 + self.phase) * 6), 0.5
         if self.mode == "sleep":
             return self.target, 0.35
+        if self.mode == "nest":
+            return self.build(now, lo_x, hi_x, lo_y)
         return self.target, 2.2
+
+    def can_quarrel(self, now):
+        return (not self.pet.sick and self.pet.stage != "baby" and not self.dragging and not self.app.overlay
+                and self.mode not in ("sleep", "chase", "flare") and now >= self.rival_ready)
+
+    def meet(self, other, now):
+        """Two fish close enough to annoy each other: line up mouth to mouth and flare."""
+        if not (self.can_quarrel(now) and other.can_quarrel(now)):
+            return
+        if abs(self.x - other.x) > self.half[0] + other.half[0] + 60 or abs(self.y - other.y) > self.half[1]:
+            return
+        left, right = sorted((self, other), key=lambda f: f.x)
+        reach = [abs(f.mouth_offset(1)[0]) for f in (left, right)]
+        gap = sum(reach) + 16 * min(left.scale, right.scale)
+        app = self.app
+        start = min(max((left.x + right.x - gap) / 2, app.left + left.half[0]), app.right - right.half[0] - gap)
+        level = (left.y + right.y) / 2
+        for fish, rival, spot, way in ((left, right, start, 1), (right, left, start + gap, -1)):
+            fish.rival, fish.mode, fish.target = rival, "flare", (spot, level)
+            fish.flare_until, fish.stare_since = now + FACE_OFF_TIME, 0.0
+            fish.chase_way = way
+
+    def facing_off(self, now):
+        """True while both are still at it; afterwards they swim off their own ways."""
+        rival = self.rival
+        if (now < self.flare_until and rival in self.app.fishes and rival.rival is self
+                and rival.mode == "flare" and not rival.dragging and not self.app.overlay):
+            return True
+        self.calm(now)
+        app, away = self.app, -self.chase_way
+        x = min(max(self.x + away * random.uniform(200, 450), app.left + self.half[0]), app.right - self.half[0])
+        self.mode, self.mode_until, self.target = "swim", now + 8, (x, self.y)
+        return False
+
+    def calm(self, now):
+        """Drop any flare, whatever started it."""
+        if self.rival:
+            self.rival, self.rival_ready = None, now + FACE_OFF_REST
+        if self.flare_until:
+            self.flare_until, self.flare_ready = 0.0, now + FLARE_REST
+
+    def watch_cursor(self, now):
+        """True while flaring: the cursor stayed close long enough to annoy the fish."""
+        if self.flare_until:
+            if now < self.flare_until and not self.app.overlay:
+                self.face_cursor(self.app.root.winfo_pointerx())
+                return True
+            self.flare_until, self.flare_ready = 0.0, now + FLARE_REST
+            return False
+        if now < self.flare_ready or self.app.overlay or self.pet.stage == "baby" or self.mode == "sleep":
+            self.stare_since = 0.0
+            return False
+        px, py = self.app.root.winfo_pointerxy()
+        if abs(px - self.x) > self.half[0] + 70 * self.scale or abs(py - self.y) > self.half[1]:
+            self.stare_since = 0.0
+            return False
+        self.stare_since = self.stare_since or now
+        if now - self.stare_since < FLARE_WAIT:
+            return False
+        self.stare_since, self.flare_until = 0.0, now + FLARE_TIME
+        self.chase_way = self.facing
+        self.face_cursor(px)
+        return True
+
+    def face_cursor(self, px):
+        if abs(px - self.x) > 20 * self.scale:        # no spinning when it is right on top
+            self.chase_way = 1 if px > self.x else -1
+
+    def draw_flare(self):
+        """Lay the open gills over the picture while flaring, and take them off after."""
+        canvas, key = self.sprite.canvas, None
+        if self.mode == "flare" and not self.turn_queue and not self.dragging and "flare" in self.frames:
+            left, top = canvas.coords(self.sprite.item)
+            image, x, y = self.frames["flare"][self.facing]
+            key = (image, left + x, top + y)
+        if key != self.flare_drawn:
+            self.flare_drawn = key
+            canvas.delete("flare")
+            if key:
+                canvas.create_image(key[1], key[2], anchor="nw", image=key[0], tags="flare")
+
+    def build(self, now, lo_x, hi_x, lo_y):
+        """Swim up under the nest and blow bubbles into it."""
+        if not self.app.can_nest(self):               # popped full, hungry, or someone else's now
+            self.mode_until = now
+            return (self.x, self.y), 0.0
+        reach = self.mouth_offset(self.nest_side)[0]
+        spot = (min(max(self.app.nest_x(self) - reach, lo_x), hi_x), lo_y)
+        if math.hypot(spot[0] - self.x, spot[1] - self.y) < 14 and now >= self.puff_at:
+            self.app.blow_nest(self)
+            self.puffs, self.puff_at = self.puffs + 1, now + NEST_GAP
+            if self.puffs >= NEST_PUFFS:
+                self.mode_until = now + NEST_GAP
+        return spot, 1.8
 
     def eat(self, pellet, now):
         self.app.take_pellet(pellet)
@@ -189,6 +319,7 @@ class Fish:
         """Move and animate; `ticks` is how many clock ticks this step covers."""
         if self.dragging:
             self.animate(now, ticks)
+            self.draw_flare()
             return
         (tx, ty), speed = self.choose_goal(now)
         dx, dy = tx - self.x, ty - self.y
@@ -198,7 +329,9 @@ class Fish:
         ease = 1 - (1 - (0.18 if self.mode == "chase" else 0.07)) ** ticks
         self.vx += (dx / dist * want - self.vx) * ease
         self.vy += (dy / dist * want - self.vy) * ease
-        if self.mode == "chase":
+        if self.mode == "nest" and abs(tx - self.x) < 40:
+            way = self.nest_side
+        elif self.mode in ("chase", "flare"):
             way = self.chase_way
         else:
             way = 1 if self.vx > 0.35 else -1 if self.vx < -0.35 else self.facing
@@ -218,6 +351,7 @@ class Fish:
         y = min(max(self.y + self.vy * ticks, app.top + hy + self.sprite.head), max(low, min(self.y, low + 4)))
         self.animate(now, ticks)
         self.sprite.move(x, y)
+        self.draw_flare()
 
     def animate(self, now, ticks):
         if self.turn_queue:
@@ -230,7 +364,7 @@ class Fish:
         if self.pet.sick:
             anim, step = "sick", 0.6
         else:
-            fast = now < self.eat_until or self.mode == "chase" or self.dragging
+            fast = now < self.eat_until or self.mode in ("chase", "flare") or self.dragging
             anim, step = "swim", 0.05 if fast else 0.22 if self.mode == "sleep" else 0.1
         frames = self.frames[anim][self.facing]
         self.phase = (self.phase + 0.04 * ticks / step) % 16

@@ -42,6 +42,7 @@ To quit, right-click the fish or its tray icon and choose **Quit**.
 | Right-click the tray icon | Menu: My fish, shop, fish size, show names, change shortcut, hide tank, quit |
 | Click a coin | Collect it: it bursts into sparks with a chime (switch **Coin sounds** off in the menu) |
 | Click a bubble | Pop it |
+| Hold the cursor near a juvenile or adult | It turns and flares at it |
 | Drag the fish or a decoration | Move it |
 
 The feeder shortcut can be changed from the menu.
@@ -98,6 +99,9 @@ Right-click a fish or the tray icon and tick **Sandbox mode** to play without co
 
 - **Growth:** every new fish you buy or breed starts as a baby, turns juvenile after 15 pellets and adult after 50.
   Adults drop silver instead of bronze.
+- **Face-off:** two juveniles or adults that meet turn mouth to mouth and flare, then swim apart.
+- **Bubble nest:** a fed, healthy adult builds one at the top of the screen. Click it to pop it.
+  It also breaks up when its builder gets hungry.
 - **Bubbles:** after eating, when it dashes or flicks its tail, and while it rests or sleeps.
 
 ## Shop
@@ -154,7 +158,8 @@ hidden collector collects nothing.
 - The tank uses the main monitor only, and hides during fullscreen apps and presentations.
 - With five fish it uses about 35-70 MB of RAM (more at larger sizes), about a quarter of one CPU
   core while they swim and up to about 40% while they chase food.
-- Progress is saved in `save.json` next to the program. Problems are written to `error.log`.
+- Progress is saved in `%APPDATA%\BettaTank\save.json`, with your painted fish beside it. Problems are
+  written to `error.log` there. An older save next to the program is copied over the first time.
 
 ## Changing things
 
@@ -166,12 +171,13 @@ hidden collector collects nothing.
 | `fish.py` | How one fish looks, swims and eats |
 | `sprite.py` | The small transparent window everything is drawn in |
 | `bubbles.py` | Bubble effects |
+| `nest.py` | The bubble nest |
 | `genes.py` | Heredity: genes, breeding, random shop fish |
 | `tools/bred_art.py` | Paints each fish from `tools/templates/` |
 | `win.py` | Global shortcut, tray icon, fullscreen detection |
 
 Each type of fish is one red drawing in `raw/betta_templates/`, all over the same body.
-`tools/bred_art.py` recolours it from a fish's genes. After changing a drawing, run these:
+`tools/bred_art.py` recolours it from a fish's genes. `veiltail_flare.webp` is the same drawing with the gills open; its head is used for all six types. After changing a drawing, run these:
 
 ```
 python tools/betta_templates.py
@@ -187,5 +193,8 @@ The snail and hermit crab are cut from `source/snail.webp` and `source/hermit.we
 colours.
 The coins and diamond are cut from `source/coins.png`; `tools/make_items.py` also draws the pickup
 burst and writes the chimes.
+
+To build a Windows program that needs no Python, run `pip install pyinstaller` once, then
+`python build_exe.py`. It appears in `dist/BettaTank/`.
 
 Tests: `python -m unittest test_game`

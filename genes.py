@@ -174,7 +174,7 @@ def repaint(genome, body, fin, accent, pattern):
     return {**genome, "body": two(body), "fin": two(fin), "accent": two(accent), "pattern": [pattern] * 2}
 
 
-ART_VERSION = 2            # raise it when bred_art.py paints differently: fish are repainted
+ART_VERSION = 3            # raise it when bred_art.py paints differently: fish are repainted
 
 
 def art_id(genome):

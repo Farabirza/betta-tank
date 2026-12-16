@@ -13,3 +13,9 @@ sprites/crimson/
 sprites/royal/
 sprites/koi/
 tools/make_sprites.py
+
+# the built program
+build/
+dist/
+*.spec
+.venv/
