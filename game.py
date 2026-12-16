@@ -26,7 +26,8 @@ MYSTERY_PRICE = 250        # never goes up
 PRICE_RISE = 0.25          # each one bought adds this share of the first price to its type
 SELL = {"juvenile": 0.25, "adult": 0.6}    # share of the type's first price
 SELL_BABY = 10             # flat, so breeding and selling babies loses money
-SELL_BONUS = {"marble": 1.3, "koi": 1.5}
+SELL_BONUS = {"marble": 1.3, "koi": 1.5, "samurai": 1.6, "dragon scale": 1.6, "galaxy": 1.8, "alien": 1.8}
+SELL_GIANT = 1.3
 SELL_SHIMMER = 1.3
 START = "veiltail"         # your first fish, already a juvenile
 MAX_FISH = 5               # swimming at once; any number can be owned
@@ -34,8 +35,11 @@ NAME_LIMIT = 16
 SIZES = (0.5, 0.75, 1.0, 1.25, 1.5)
 
 # type: (name, price), cheapest first.  Colours and pattern are a surprise.
-FISH = {"veiltail": ("Veiltail", 100), "plakat": ("Plakat", 150), "halfmoon": ("Halfmoon", 200),
-        "crowntail": ("Crowntail", 300), "double": ("Double Tail", 450), "dumbo": ("Dumbo", 600)}
+FISH = {"veiltail": ("Veiltail", 100), "wild": ("Wild Type", 125), "round": ("Round Tail", 125),
+        "plakat": ("Plakat", 150), "delta": ("Delta", 175), "halfmoon": ("Halfmoon", 200),
+        "comb": ("Comb Tail", 225), "spade": ("Spade Tail", 250), "crowntail": ("Crowntail", 300),
+        "halfsun": ("Half-sun", 350), "overhalfmoon": ("Over-halfmoon", 400), "double": ("Double Tail", 450),
+        "rosetail": ("Rosetail", 500), "feathertail": ("Feathertail", 550), "dumbo": ("Dumbo", 600)}
 DECOR = {"grass": ("Green plant", 30), "redplant": ("Red plant", 40),
          "rock": ("Rock", 25), "castle": ("Castle", 80)}
 UPGRADES = {"premium": ("Premium food (twice as filling)", 60),
@@ -258,6 +262,7 @@ class Game:
         look = genes.phenotype(pet.genome)
         value = FISH[genes.type_of(pet.genome)][1] * SELL[pet.stage]
         value *= SELL_BONUS.get(look["pattern"], 1) * (SELL_SHIMMER if look["shimmer"] else 1)
+        value *= SELL_GIANT if look["giant"] else 1
         return round(value)
 
     def sell(self, pet):
@@ -319,6 +324,13 @@ class Game:
             return False
         pet.xp = dict(STAGES)[stage]
         pet.reveal()
+        return True
+
+    def set_giant(self, pet, on):
+        """Sandbox only: make a fish a giant, or not."""
+        if not self.sandbox or pet not in self.play:
+            return False
+        pet.genome = {**pet.genome, "giant": [bool(on)] * 2}
         return True
 
     def set_look(self, pet, body, fin, accent, pattern):

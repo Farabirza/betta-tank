@@ -3,7 +3,7 @@
 A pixel-art betta that lives on your Windows desktop. Your whole screen is the aquarium: feed it,
 collect its coins, watch it grow, then buy more fish and give each one a name.
 
-![The six types of betta](docs/lineup.png)
+![The fifteen types of betta](docs/lineup.png)
 
 ## Run it
 
@@ -111,19 +111,32 @@ You choose the **type**; the colours and pattern are a surprise, so two of the s
 | Type | Coins | | Extras (bought once) | Coins |
 |---|---|---|---|---|
 | Veiltail | 100 | | Premium food (twice as filling) | 60 |
-| Plakat | 150 | | Snail (collects coins) | 100 |
-| Halfmoon | 200 | | Hermit crab (a new look for the snail) | 150 |
-| Crowntail | 300 | | Green plant | 30 |
-| Double Tail | 450 | | Red plant | 40 |
-| Dumbo | 600 | | Rock | 25 |
-|  |  | | Castle | 80 |
+| Wild Type | 125 | | Snail (collects coins) | 100 |
+| Round Tail | 125 | | Hermit crab (a new look for the snail) | 150 |
+| Plakat | 150 | | Green plant | 30 |
+| Delta | 175 | | Red plant | 40 |
+| Halfmoon | 200 | | Rock | 25 |
+| Comb Tail | 225 | | Castle | 80 |
+| Spade Tail | 250 | |  |  |
+| Crowntail | 300 | |  |  |
+| Half-sun | 350 | |  |  |
+| Over-halfmoon | 400 | |  |  |
+| Double Tail | 450 | |  |  |
+| Rosetail | 500 | |  |  |
+| Feathertail | 550 | |  |  |
+| Dumbo | 600 | |  |  |
 
 | Pattern | How often |
 |---|---|
-| Solid | 40 in 100 |
-| Ombre, Butterfly | 22 in 100 each |
-| Marble | 9 in 100 |
-| Koi | 7 in 100 |
+| Solid | 30 in 100 |
+| Ombre, Butterfly | 16 in 100 each |
+| Cambodian, Mustard Gas | 8 in 100 each |
+| Marble | 7 in 100 |
+| Koi | 5 in 100 |
+| Samurai, Dragon Scale | 3 in 100 each |
+| Galaxy, Alien | 2 in 100 each |
+
+About 3 in 100 are **giants**: the adult is half as big again. It is a hidden trait, like shimmer.
 
 Each fish you buy makes the **next one of that type** dearer, by a quarter of its first price: a
 Plakat costs 150, then 188, then 225. Selling does not bring the price down.
@@ -139,7 +152,8 @@ which type and colours it is.
 | Juvenile | a quarter of its type's first price |
 | Adult | 60% of its type's first price |
 
-Juveniles and adults fetch 30% more for marble, 50% more for koi and 30% more for shimmer. The
+Juveniles and adults fetch 30% more for marble, 50% more for koi, 60% for samurai and dragon scale,
+80% for galaxy and alien, and 30% more again for shimmer or a giant. The
 last fish in the tank can't be sold.
 
 About 8 in 100 also shimmer. A fish can carry a rarer pattern or tail, dumbo fins or shimmer without
@@ -177,7 +191,7 @@ hidden collector collects nothing.
 | `win.py` | Global shortcut, tray icon, fullscreen detection |
 
 Each type of fish is one red drawing in `raw/betta_templates/`, all over the same body.
-`tools/bred_art.py` recolours it from a fish's genes. `veiltail_flare.webp` is the same drawing with the gills open; its head is used for all six types. After changing a drawing, run these:
+`tools/bred_art.py` recolours it from a fish's genes. `veiltail_flare.webp` is the same drawing with the gills open; its head is used for every type. After changing a drawing, run these:
 
 ```
 python tools/betta_templates.py

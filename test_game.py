@@ -359,6 +359,19 @@ class RandomFish(unittest.TestCase):
             self.assertEqual(genes.type_of(genome), kind)
 
 
+class Giants(unittest.TestCase):
+    def test_older_saves_have_no_giants_and_keep_their_painted_pictures(self):
+        fish = genes.plain("plakat")
+        old = {k: v for k, v in fish.items() if k != "giant"}
+        self.assertEqual(genes.clean(old)["giant"], [False, False])
+        self.assertEqual(genes.art_id(old), genes.art_id({**fish, "giant": [True, True]}))
+
+    def test_a_giant_needs_the_gene_from_both_parents(self):
+        fish = genes.plain("plakat")
+        self.assertFalse(genes.phenotype({**fish, "giant": [False, True]})["giant"])
+        self.assertTrue(genes.title({**fish, "giant": [True, True]}).startswith("Giant "))
+
+
 class Breeding(unittest.TestCase):
     def parents(self):
         game = g.Game(0)

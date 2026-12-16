@@ -105,8 +105,8 @@ def native(points):
 
 
 # where each template's eye was drawn (320x180 pixels); the painted eye must cover it exactly
-EYES = {"veiltail": (258, 90), "halfmoon": (258, 90), "double": (258, 90)}
-EYE = (247, 90)              # the rest
+EYES = {"plakat": (247, 90), "crowntail": (247, 90), "dumbo": (247, 90)}    # their heads sit further back
+EYE = (258, 90)              # the rest
 
 
 def set_roots():
@@ -117,9 +117,12 @@ def set_roots():
     SIDE_ROOT = at(224, 101)         # where the side fin joins, by the gill
     TAIL_X, DORSAL_Y = at(134, 88)
     CENTRE = at(197, 88)
-AMP = {"plakat": 2.2, "halfmoon": 3.0, "double": 3.0, "dumbo": 3.0, "crowntail": 3.2, "veiltail": 4.0}
+AMP = {"plakat": 2.2, "halfmoon": 3.0, "double": 3.0, "dumbo": 3.0, "crowntail": 3.2, "veiltail": 4.0,
+       "delta": 3.0, "spade": 3.2, "rosetail": 2.8,
+       "halfsun": 3.0, "overhalfmoon": 2.8, "round": 2.2, "comb": 3.0, "feathertail": 2.8, "wild": 2.0}
 OF_TAIL = {"veil": "veiltail", "halfmoon": "halfmoon", "plakat": "plakat",
-           "crown": "crowntail", "double": "double"}
+           "crown": "crowntail", "double": "double", "delta": "delta", "spade": "spade", "rosetail": "rosetail",
+           "halfsun": "halfsun", "overhalfmoon": "overhalfmoon", "round": "round", "comb": "comb", "feathertail": "feathertail", "wild": "wild"}
 
 
 class Tpl:
@@ -191,6 +194,27 @@ def clamp(v):
     return max(0.0, min(1.0, v))
 
 
+# patterns whose scales are drawn (on the halfmoon's body) instead of worked out here
+DRAWN = {"samurai": "samurai", "alien": "alien", "dragon scale": "dragon"}
+
+
+def drawn(name):
+    """{(x, y): (kind, shade)} of a pattern drawing: its white, near-black and red pixels."""
+    im = Image.open(os.path.join(TEMPLATES, f"pattern_{name}.png")).convert("RGBA")
+    px, found = im.load(), {}
+    for y in range(im.height):
+        for x in range(im.width):
+            r, g, b, a = px[x, y]
+            if a < 8:
+                continue
+            _, s, v = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
+            kind = "white" if s < .25 and v > .45 else "dark" if v < .36 else "red"
+            found[(x, y)] = (kind, (.3 * r + .59 * g + .11 * b) / 255)
+    middle = {k: percentile([l for kind, l in found.values() if kind == k] or [.5], .5)
+              for k in ("white", "dark", "red")}
+    return {xy: (kind, clamp(.5 + (l - middle[kind]) * 1.6)) for xy, (kind, l) in found.items()}
+
+
 def recolor(genome, tpl):
     p = genes.phenotype(genome)
     W, H = tpl.img.size
@@ -213,6 +237,7 @@ def recolor(genome, tpl):
     out_of = {k: math.hypot(k[0] - CENTRE[0], (k[1] - CENTRE[1]) * 1.9) for k in fins}
     longest = max(out_of.values())
     pat, seed, acc_c = p["pattern"], p["seed"], p["accent"]
+    art = drawn(DRAWN[pat]) if pat in DRAWN else None
     out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     po = out.load()
     for (x, y), L in lum.items():
@@ -234,10 +259,34 @@ def recolor(genome, tpl):
             else:
                 blot_x, blot_y = x / 3.2, y / 3.2
             if part == "fin":                                    # streaked tips, hard edged
-                start = {"ombre": .62, "solid": .8, "marble": .86, "butterfly": .84, "koi": 2}[pat]
+                start = {"ombre": .62, "solid": .8, "marble": .86, "butterfly": .84, "mustard gas": .45,
+                         "samurai": .86, "dragon scale": .84}.get(pat, 2)
                 if f > start + (.5 - ray) * (.12 if pat == "butterfly" else .3):
                     col = acc
-            if pat == "marble":
+            if pat == "cambodian" and part == "body":
+                col = gradient((244, 208, 196), t)
+            elif art and part == "body":
+                kind, shade = art.get((x, y), ("red", t))
+                if kind == "white":
+                    col = gradient(acc_c, shade + .1)
+                    if pat == "dragon scale":                         # metallic on any colour
+                        col = mix(col, (236, 240, 250), .4 * clamp(shade * 1.5))
+                elif kind == "dark":
+                    col = [c * .7 for c in gradient(p["body"], shade * .7)]
+                elif pat != "dragon scale":                      # flecks take the fin colour
+                    col = gradient(p["fin"], shade * .6)
+            elif pat == "galaxy":                                # koi patches under bright speckles
+                n = noise(blot_x, blot_y, 4.5, seed)
+                if n > .62:
+                    col = acc
+                elif n < .28:
+                    col = gradient((40, 34, 96), t)
+                speck = noise(x, y, 1.7, seed + 21)
+                if speck > .74:
+                    col = gradient(CYAN, t + .25) if speck < .84 else (248, 250, 255)
+            elif pat == "alien":                                 # dark fins, bright rays
+                col = mix(gradient((28, 26, 44), t), gradient(acc_c, t), clamp((t - .4) * 2.2))
+            elif pat == "marble":
                 if noise(blot_x, blot_y, 5, seed) > .57:
                     col = acc
             elif pat == "koi":
@@ -323,7 +372,7 @@ SET_BACK = -15         # template pixels, measured against the veiltail head
 def flaring(genome, tpl):
     """The fish repainted with its gills open, and the area where that shows."""
     drawn = Image.open(os.path.join(TEMPLATES, "flare.png")).convert("RGBA")
-    dx = 0 if tpl.name in EYES else SET_BACK          # some types' heads sit further back
+    dx = SET_BACK if tpl.name in EYES else 0          # some types' heads sit further back
     shifted = Image.new("RGBA", tpl.img.size, (0, 0, 0, 0))
     shifted.paste(drawn, (dx, 0))
     area = Image.new("L", tpl.img.size, 0)

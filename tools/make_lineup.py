@@ -11,7 +11,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 import game  # noqa: E402
 
-COLS = 3
+COLS = 5
 CELL_W, ART_H, LABEL_H = 400, 280, 46
 BACK, INK = (24, 62, 92), (255, 243, 208)
 

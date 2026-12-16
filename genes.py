@@ -7,28 +7,36 @@ import hashlib
 import json
 import random
 
-PATTERNS = ["solid", "ombre", "butterfly", "marble", "koi"]          # dominant first: rare ones hide
-TAILS = ["veil", "plakat", "halfmoon", "crown", "double"]            # dominant first
+PATTERNS = ["solid", "ombre", "butterfly", "cambodian", "mustard gas", "marble", "samurai",
+            "dragon scale", "koi", "galaxy", "alien"]                  # dominant first: rare ones hide
+TAILS = ["wild", "veil", "round", "delta", "plakat", "comb", "halfmoon", "spade", "overhalfmoon",
+         "crown", "halfsun", "double", "feathertail", "rosetail"]              # dominant first
 # the types you can buy, with the tail gene of each
 TYPES = {"veiltail": "veil", "plakat": "plakat", "halfmoon": "halfmoon", "crowntail": "crown",
-         "double": "double", "dumbo": "halfmoon"}
+         "double": "double", "dumbo": "halfmoon", "delta": "delta", "spade": "spade", "rosetail": "rosetail",
+         "halfsun": "halfsun", "overhalfmoon": "overhalfmoon", "round": "round", "comb": "comb", "feathertail": "feathertail", "wild": "wild"}
 TYPE_NAMES = {"veiltail": "Veiltail", "plakat": "Plakat", "halfmoon": "Halfmoon",
-              "crowntail": "Crowntail", "double": "Double Tail", "dumbo": "Dumbo"}
-RARITY = {"solid": 40, "ombre": 22, "butterfly": 22, "marble": 9, "koi": 7}     # chance in 100
+              "crowntail": "Crowntail", "double": "Double Tail", "dumbo": "Dumbo",
+              "delta": "Delta", "spade": "Spade Tail", "rosetail": "Rosetail",
+              "halfsun": "Half-sun", "overhalfmoon": "Over-halfmoon", "round": "Round Tail", "comb": "Comb Tail",
+              "feathertail": "Feathertail", "wild": "Wild Type"}
+RARITY = {"solid": 30, "ombre": 16, "butterfly": 16, "cambodian": 8, "mustard gas": 8, "marble": 7,
+          "koi": 5, "samurai": 3, "dragon scale": 3, "galaxy": 2, "alien": 2}        # chance in 100
 COLOURS = ("body", "fin", "accent")
 MUTATION = 0.04              # chance, per trait, that a passed-on allele changes
 
 
-def _genome(body, fin, accent, pattern, tail, ears=False, shimmer=False):
+def _genome(body, fin, accent, pattern, tail, ears=False, shimmer=False, giant=False):
     two = lambda v: [list(v), list(v)] if isinstance(v, tuple) else [v, v]
     return {"body": two(body), "fin": two(fin), "accent": two(accent), "pattern": two(pattern),
-            "tail": two(tail), "ears": two(ears), "shimmer": two(shimmer), "seed": [0, 0]}
+            "tail": two(tail), "ears": two(ears), "shimmer": two(shimmer), "giant": two(giant), "seed": [0, 0]}
 
 
 ROYAL, SCARLET, SUN = (28, 66, 220), (226, 38, 24), (250, 205, 20)
 INK, PEARL, SKY = (46, 36, 62), (238, 232, 234), (96, 168, 236)
 TEAL, VIOLET, EMERALD = (24, 172, 160), (150, 58, 224), (24, 170, 92)
 ORANGE, PINK, CYAN = (255, 118, 24), (240, 116, 170), (60, 220, 230)
+FLESH = (244, 208, 196)                 # the pale body of a Cambodian
 
 # the hand-drawn fish of earlier versions, so an old save turns into the closest new fish
 LEGACY = {
@@ -62,6 +70,12 @@ SCHEMES = {
     "marble": [(SKY, SCARLET, ROYAL), (SCARLET, ORANGE, PEARL), (PINK, SKY, SUN), (TEAL, TEAL, CYAN),
                (PEARL, PEARL, ROYAL), (VIOLET, PINK, SUN)],
     "koi": [(PEARL, PEARL, SCARLET), (PEARL, PEARL, ORANGE), (SUN, PEARL, SCARLET), (PEARL, SKY, ROYAL)],
+    "cambodian": [(FLESH, SCARLET, ORANGE), (FLESH, ROYAL, SKY), (FLESH, VIOLET, PINK)],
+    "mustard gas": [(ROYAL, ROYAL, SUN), (TEAL, TEAL, SUN), (INK, ROYAL, ORANGE), (EMERALD, EMERALD, SUN)],
+    "samurai": [(INK, INK, PEARL), (INK, SCARLET, PEARL), (INK, INK, SKY), (ROYAL, INK, PEARL)],
+    "dragon scale": [(SCARLET, SCARLET, PEARL), (INK, SCARLET, PEARL), (ROYAL, ROYAL, SKY), (ORANGE, SCARLET, SUN)],
+    "galaxy": [(PEARL, SKY, ROYAL), (PEARL, PEARL, SCARLET), (SKY, VIOLET, INK)],
+    "alien": [(INK, TEAL, EMERALD), (INK, ROYAL, CYAN), (INK, EMERALD, SKY)],
 }
 
 
@@ -95,6 +109,8 @@ def random_fish(kind, rng=random):
         genome["ears"][1] = True
     roll = rng.random()                                       # shown 8 in 100, carried 15
     genome["shimmer"] = [True, True] if roll < 0.08 else [False, True] if roll < 0.23 else [False, False]
+    roll = rng.random()                                       # giants: shown 3 in 100, carried 10
+    genome["giant"] = [True, True] if roll < 0.03 else [False, True] if roll < 0.13 else [False, False]
     genome["seed"] = [rng.randrange(1 << 30), rng.randrange(1 << 30)]
     return genome
 
@@ -144,6 +160,7 @@ def phenotype(genome):
         "pattern": min(genome["pattern"], key=PATTERNS.index),
         "tail": min(genome["tail"], key=TAILS.index),
         "ears": all(genome["ears"]), "shimmer": all(genome["shimmer"]),     # recessive
+        "giant": all(genome["giant"]),                                       # recessive too
         "seed": genome["seed"][0] ^ genome["seed"][1],
     }
 
@@ -163,6 +180,7 @@ def clean(genome):
                 "pattern": pair("pattern", PATTERNS.__contains__),
                 "tail": pair("tail", TAILS.__contains__),
                 "ears": pair("ears", flag), "shimmer": pair("shimmer", flag),
+                "giant": pair("giant", flag) if "giant" in genome else [False, False],   # older saves
                 "seed": pair("seed", lambda v: type(v) is int and 0 <= v < 1 << 30)}
     except (KeyError, TypeError, ValueError):
         return None
@@ -179,7 +197,10 @@ ART_VERSION = 3            # raise it when bred_art.py paints differently: fish 
 
 def art_id(genome):
     """The name of the folder holding this genome's pictures."""
-    text = f"{ART_VERSION}{json.dumps(genome, sort_keys=True)}"
+    drawn = {k: v for k, v in genome.items() if k != "giant"}       # a giant is only shown larger
+    text = f"{ART_VERSION}{json.dumps(drawn, sort_keys=True)}"
+    if phenotype({**drawn, "giant": [False, False]})["pattern"] in ("samurai", "alien", "dragon scale"):
+        text += "drawn"                                    # repaint those painted before the drawings
     return hashlib.sha1(text.encode()).hexdigest()[:12]
 
 
@@ -193,7 +214,8 @@ def type_of(genome):
 
 def title(genome):
     p = phenotype(genome)
-    words = ["Shimmer"] if p["shimmer"] else []
+    words = ["Giant"] if p["giant"] else []
+    words += ["Shimmer"] if p["shimmer"] else []
     if p["pattern"] != "solid":
         words.append(p["pattern"].title())
     return " ".join(words + [TYPE_NAMES[type_of(genome)]])

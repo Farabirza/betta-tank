@@ -6,8 +6,10 @@ import time
 import tkinter as tk
 from fractions import Fraction
 
+import genes
 from sprite import Sprite
 
+GIANT = {0.5: 0.75, 0.75: 1.0, 1.0: 1.5, 1.25: 1.75, 1.5: 2.0}   # a giant's size at each setting
 NEST_VISITS = 0.15         # share of a fed adult's new goals that are a trip to its bubble nest
 NEST_PUFFS = 5             # bubbles added per visit, one every NEST_GAP seconds
 NEST_GAP = 0.8
@@ -92,7 +94,10 @@ class Fish:
     def refresh(self):
         """Reload the pictures if the art, growth stage or size setting changed."""
         worn = self.look[0] if self.look else None
-        look = (self.app.art_for(self.pet, worn), self.pet.stage, self.app.game.size)
+        size = self.app.game.size
+        if self.pet.stage == "adult" and not self.pet.hidden and genes.phenotype(self.pet.genome)["giant"]:
+            size = GIANT[size]
+        look = (self.app.art_for(self.pet, worn), self.pet.stage, size)
         if look == self.look:
             return
         self.look = look

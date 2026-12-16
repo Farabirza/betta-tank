@@ -635,11 +635,21 @@ class App:
             stages.add_radiobutton(label=stage.title(), value=stage, variable=self.stage_choice,
                                    command=lambda s=stage: self.set_stage(pet, s))
         menu.add_cascade(label="Stage", menu=stages)
+        self.giant_choice = tk.BooleanVar(value=genes.phenotype(pet.genome)["giant"])
+        menu.add_checkbutton(label="Giant (adults)", variable=self.giant_choice,
+                             command=lambda: self.set_giant(pet, self.giant_choice.get()),
+                             state="disabled" if pet.hidden else "normal")
         menu.add_command(label="Colours...", command=lambda: self.ask_look(pet),
                          state="disabled" if pet.hidden else "normal")
 
     def set_stage(self, pet, stage):
         if self.game.set_stage(pet, stage):
+            self.sync_fish()
+            self.persist()
+            self.refresh_my_fish()
+
+    def set_giant(self, pet, on):
+        if self.game.set_giant(pet, on):
             self.sync_fish()
             self.persist()
             self.refresh_my_fish()
