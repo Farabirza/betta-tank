@@ -180,6 +180,7 @@ python tools/make_lineup.py
 ```
 
 `--types` also clears `sprites/painted/`, so your own fish are painted again with the new drawing.
+If you change how `bred_art.py` paints, raise `ART_VERSION` in `genes.py` so everyone's fish are redone.
 
 The snail and hermit crab are cut from `source/snail.webp` and `source/hermit.webp` by
 `tools/slice_sheets.py`. All fish share `source/baby.webp` for their baby stage, tinted with their

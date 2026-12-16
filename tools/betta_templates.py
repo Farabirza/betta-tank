@@ -21,7 +21,7 @@ for name in NAMES:
     im.putalpha(alpha)
     ims[name] = im
 boxes = [i.getchannel("A").getbbox() for i in ims.values()]
-PAD = 6                                  # room for the fins to sway without being cut off
+PAD = 15                                 # room for the fins to sway without being cut off
 box = (min(b[0] for b in boxes) - PAD, min(b[1] for b in boxes) - PAD,
        max(b[2] for b in boxes) + PAD, max(b[3] for b in boxes) + PAD)
 for name, im in ims.items():

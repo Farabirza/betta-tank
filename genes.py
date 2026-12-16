@@ -174,9 +174,13 @@ def repaint(genome, body, fin, accent, pattern):
     return {**genome, "body": two(body), "fin": two(fin), "accent": two(accent), "pattern": [pattern] * 2}
 
 
+ART_VERSION = 2            # raise it when bred_art.py paints differently: fish are repainted
+
+
 def art_id(genome):
     """The name of the folder holding this genome's pictures."""
-    return hashlib.sha1(json.dumps(genome, sort_keys=True).encode()).hexdigest()[:12]
+    text = f"{ART_VERSION}{json.dumps(genome, sort_keys=True)}"
+    return hashlib.sha1(text.encode()).hexdigest()[:12]
 
 
 def type_of(genome):

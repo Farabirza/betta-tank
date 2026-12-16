@@ -92,15 +92,19 @@ def native(points):
     return [(x / 6.25 - BOX[0], y / 6.25 - BOX[1]) for x, y in points]
 
 
+# where each template's eye was drawn (320x180 pixels); the painted eye must cover it exactly
+EYES = {"veiltail": (258, 90), "halfmoon": (258, 90), "double": (258, 90)}
+EYE = (247, 90)              # the rest
+
+
 def set_roots():
-    global EYE, TAIL_ROOT, DORSAL_ROOT, ANAL_ROOT, SIDE_ROOT, TAIL_X, DORSAL_Y, CENTRE
+    global TAIL_ROOT, DORSAL_ROOT, ANAL_ROOT, SIDE_ROOT, TAIL_X, DORSAL_Y, CENTRE
     TAIL_ROOT = at(129, 88)          # where the tail rays fan out from
     DORSAL_ROOT = at(192, 78)
     ANAL_ROOT = at(197, 47)          # virtual point the anal / ventral rays run away from
     SIDE_ROOT = at(224, 101)         # where the side fin joins, by the gill
     TAIL_X, DORSAL_Y = at(134, 88)
     CENTRE = at(197, 88)
-    EYE = at(247, 90)
 AMP = {"plakat": 2.2, "halfmoon": 3.0, "double": 3.0, "dumbo": 3.0, "crowntail": 3.2, "veiltail": 4.0}
 OF_TAIL = {"veil": "veiltail", "halfmoon": "halfmoon", "plakat": "plakat",
            "crown": "crowntail", "double": "double"}
@@ -109,6 +113,7 @@ OF_TAIL = {"veil": "veiltail", "halfmoon": "halfmoon", "plakat": "plakat",
 class Tpl:
     def __init__(self, name):
         self.name, self.amp = name, AMP[name]
+        self.eye = at(*EYES.get(name, EYE))
         self.img = Image.open(os.path.join(HERE, "templates", name + ".png")).convert("RGBA")
         self.fin = "ear" if name == "dumbo" else "pectoral"
         mask = Image.new("L", self.img.size, 0)
@@ -240,9 +245,9 @@ def recolor(genome, tpl):
         col = res["fin"] if w == 0 else res["body"] if w == 1 else mix(res["fin"], res["body"], w)
         if L < .12:
             col = [c * (L / .12) * .8 + 8 for c in col]
-        eye = math.hypot(x - EYE[0], y - EYE[1])
+        eye = math.hypot(x - tpl.eye[0], y - tpl.eye[1])
         if eye <= 3.4:                            # a dark pupil whatever the body colour
-            col = (238, 240, 246) if math.hypot(x - EYE[0] - 1, y - EYE[1] + 1.5) <= 1.2 else (10, 8, 14)
+            col = (238, 240, 246) if math.hypot(x - tpl.eye[0] - 1, y - tpl.eye[1] + 1.5) <= 1.2 else (10, 8, 14)
         elif eye <= 5.6:                          # pale iris ring, so it reads on dark fish too
             col = mix(col, (232, 214, 160), .55)
         elif eye <= 7:
@@ -252,7 +257,7 @@ def recolor(genome, tpl):
 
 
 def swim(base, frame, tpl):
-    """Fake swim: fins ripple like cloth, more the further they are from the body."""
+    """Fake swim: one broad wave down the fins, reaching further towards their tips."""
     W, H = base.size
     src = base.load()
     out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -264,9 +269,9 @@ def swim(base, frame, tpl):
             if d == 0:
                 po[x, y] = src[x, y]
                 continue
-            w = min(1.0, d / 34) * (1.0 if x < TAIL_X else .65)
-            sx = round(x - tpl.amp * w * math.sin(t - y * .06 - x * .03))
-            sy = round(y - tpl.amp * .35 * w * math.sin(t - x * .05 + 1.2))
+            w = min(1.0, d / 40) ** 1.35 * (1.0 if x < TAIL_X else .6)
+            sx = round(x - tpl.amp * 1.7 * w * math.sin(t - y * .025 - x * .012))
+            sy = round(y - tpl.amp * 1.2 * w * math.sin(t + x * .028 + 1.2))
             if 0 <= sx < W and 0 <= sy < H and tpl.away[(sx, sy)] > 0:
                 po[x, y] = src[sx, sy]
     return out
