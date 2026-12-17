@@ -167,10 +167,11 @@ class Fish:
             goal = self.follow(now)
             if goal:
                 return goal
-        if app.pellets and self.pet.wants_food():
+        wanted = [p for p in app.pellets if self.pet.wants(p.food)]
+        if wanted:
             self.calm(now)                            # food beats a quarrel
             self.mode = "chase"
-            p = self.prey = min(app.pellets, key=lambda p: math.hypot(p.x - x, p.y - y))
+            p = self.prey = min(wanted, key=lambda p: math.hypot(p.x - x, p.y - y))
             # Turn only for food clearly behind the centre; otherwise the mouth
             # offset flips sides with the fish and it spins under the pellet.
             dead = 20 * self.scale
@@ -197,6 +198,8 @@ class Fish:
                 return self.follow(now) or ((x, y), 0.0)
             hour = time.localtime().tm_hour
             sleepy = (0.3 if hour >= 22 or hour < 6 else 0.06) * social.trait(self, "sleepy")
+            if "daphnia" in self.pet.buffs:
+                sleepy = 0.0
             roll = random.random()
             if self.mode == "swim":
                 self.mode, self.mode_until = "idle", now + random.uniform(1.5, 5) * social.trait(self, "idle")
@@ -373,7 +376,7 @@ class Fish:
         self.app.take_pellet(pellet)
         self.eat_until = now + 0.45
         secret = self.pet.hidden
-        if self.app.game.eat(self.pet):
+        if self.app.game.eat(self.pet, pellet.food):
             self.refresh()
             self.app.say(f"Surprise! I'm a {self.pet.type_name}!" if secret
                          else f"I grew into a {self.pet.stage}!", 5, self)
@@ -391,6 +394,8 @@ class Fish:
             speed *= social.trait(self, "food")
         elif self.mode != "enter":
             speed *= social.trait(self, "speed")
+        if "daphnia" in self.pet.buffs and self.mode != "enter":
+            speed *= 1.5
         dx, dy = tx - self.x, ty - self.y
         dist = math.hypot(dx, dy) or 1
         # ease off gently, but not so much while hunting that a sinking pellet stays out of reach

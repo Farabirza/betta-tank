@@ -44,6 +44,7 @@ To quit, right-click the fish or its tray icon and choose **Quit**.
 | Click a bubble | Pop it |
 | Hold the cursor near a juvenile or adult | It turns and flares at it |
 | Drag the fish or a decoration | Move it |
+| Drag the snail or hermit crab | Pick it up; let go up high and it sinks back down in bubbles |
 
 The feeder shortcut can be changed from the menu.
 
@@ -97,7 +98,7 @@ Right-click a fish or the tray icon and tick **Sandbox mode** to play without co
   | Gold coin, sparkling | 10 | adults now and then (6 in 100), juveniles less often (2 in 100) |
   | Diamond, sparkling | 100 | very rarely, an adult that has already produced over 1000 coins |
 
-- **Growth:** every new fish you buy or breed starts as a baby, turns juvenile after 15 pellets and adult after 50.
+- **Growth:** every new fish you buy or breed (except one from Today's fish) starts as a baby, turns juvenile after 15 pellets and adult after 50.
   Adults drop silver instead of bronze.
 - **New fish:** a fish you buy, add or bring out of **My fish** drops in from the top of the screen
   in a splash of bubbles, and the others swim over to look.
@@ -127,13 +128,13 @@ Right-click a fish or the tray icon and tick **Sandbox mode** to play without co
 
 ## Shop
 
-You choose the **type**; the colours and pattern are a surprise, so two of the same type rarely match.
+**Shop > Fish...** shows the shape of every type. You choose the **type**; the colours and pattern are a surprise, so two of the same type rarely match.
 
 | Type | Coins | | Extras (bought once) | Coins |
 |---|---|---|---|---|
 | Veiltail | 100 | | Premium food (twice as filling) | 60 |
 | Wild Type | 125 | | Snail (collects coins) | 100 |
-| Round Tail | 125 | | Hermit crab (a new look for the snail) | 150 |
+| Round Tail | 125 | | Hermit crab (collects coins, a bit faster) | 150 |
 | Plakat | 150 | | Green plant | 30 |
 | Delta | 175 | | Red plant | 40 |
 | Halfmoon | 200 | | Rock | 25 |
@@ -180,13 +181,40 @@ last fish in the tank can't be sold.
 About 8 in 100 also shimmer. A fish can carry a rarer pattern or tail, dumbo fins or shimmer without
 showing it, and pass it on when you breed it.
 
-## Coin collector
+## Food
 
-Buy the **snail** and it crawls along the bottom, collecting the coins that land. Once you also own
-the **hermit crab** it is a second look for the same helper.
+The feeder drops free pellets. **Shop > Food** sells special food in packs, as often as you like:
 
-In the menu, **Coin collector** lets you **show or hide** it and switch between the looks you own. A
-hidden collector collects nothing.
+| Food | Pack | Coins | What it does for 10 minutes |
+|---|---|---|---|
+| Bloodworm | 10 | 80 | coins come twice as fast |
+| Brine shrimp | 10 | 100 | gold coins are five times as likely |
+| Daphnia | 10 | 40 | swims half as fast again and doesn't sleep |
+| Mealworm | 5 | 60 | counts as three meals toward growing (babies and juveniles) |
+
+- A pack you buy is what the feeder drops next. Switch with **Food** in the menu.
+- Each piece dropped uses one. A piece nobody eats goes back in stock.
+- A hungry fish eats any of them. A full one still takes a treat that would help it, but not a second
+  of the same kind until its last minute.
+- Different treats work together. Boosts pause while a fish is put away or the game is closed.
+- Sandbox mode has pellets only.
+
+## Coin collectors
+
+The **snail** and the **hermit crab** crawl along the bottom, collecting the coins that land. They are
+separate helpers: own both and they work side by side, each going for its own coin when it can. The
+hermit crab is a bit faster.
+
+In the menu, **Coin collectors** lets you show or hide each one. A hidden one collects nothing.
+
+## Today's fish
+
+**Shop > Today's fish** sells 2 to 5 particular fish, new each day by your PC's date. Each card shows
+the fish's picture, type, stage, pattern, colours and special traits. Its looks are shown before you buy; it can still carry hidden traits.
+
+- The price follows the type and stage (a juvenile costs more than a baby, an adult about twice as
+  much), rises for rare patterns, shimmer and giants, and varies a little from day to day.
+- A fish you buy leaves the list. It does not make its type dearer in the ordinary shop.
 
 ## Notes
 
@@ -202,7 +230,7 @@ hidden collector collects nothing.
 |---|---|
 | `game.py` | Rules: timers, prices, gold and diamond chances |
 | `betta_tank.py` | The app: feeder, coins, decorations, menus |
-| `mytank.py` | The My fish window and the rename box |
+| `mytank.py` | The My fish, fish shop and Today's fish windows, and the rename box |
 | `fish.py` | How one fish looks, swims and eats |
 | `sprite.py` | The small transparent window everything is drawn in |
 | `bubbles.py` | Bubble effects |

@@ -2,6 +2,7 @@
 import json
 import os
 import random
+import time
 
 import genes
 
@@ -29,6 +30,9 @@ SELL_BABY = 10             # flat, so breeding and selling babies loses money
 SELL_BONUS = {"marble": 1.3, "koi": 1.5, "samurai": 1.6, "dragon scale": 1.6, "galaxy": 1.8, "alien": 1.8}
 SELL_GIANT = 1.3
 SELL_SHIMMER = 1.3
+DAILY_COUNT = (2, 5)       # fish in today's section of the shop
+DAILY_STAGES = {"baby": 1.0, "juvenile": 1.4, "adult": 2.0}     # price, as a share of the type's first
+DAILY_HAGGLE = 0.15        # and then up to this much cheaper or dearer
 START = "veiltail"         # your first fish, already a juvenile
 MAX_FISH = 5               # swimming at once; any number can be owned
 NAME_LIMIT = 16
@@ -45,8 +49,19 @@ DECOR = {"grass": ("Green plant", 30), "redplant": ("Red plant", 40),
          "rock": ("Rock", 25), "castle": ("Castle", 80)}
 UPGRADES = {"premium": ("Premium food (twice as filling)", 60),
             "snail": ("Snail (collects coins)", 100),
-            "hermit": ("Hermit crab (a new look for the snail)", 150)}
-HELPERS = {"snail": "Snail", "hermit": "Hermit crab"}      # the coin collector's looks
+            "hermit": ("Hermit crab (collects coins, a bit faster)", 150)}
+HELPERS = {"snail": "Snail", "hermit": "Hermit crab"}      # the coin collectors
+PELLET = "pellet"          # the free, endless food
+# special food: (name, price of a pack, pieces in it, what it does).  Bought again and again.
+TREATS = {"bloodworm": ("Bloodworm", 80, 10, "coins twice as fast"),
+          "brineshrimp": ("Brine shrimp", 100, 10, "far more gold coins"),
+          "daphnia": ("Daphnia", 40, 10, "lively: swims fast, stays awake"),
+          "mealworm": ("Mealworm", 60, 5, "a meal that counts as three")}
+BUFF_TIME = 10 * 60        # seconds a treat lasts; a fish takes another in the last minute
+BUFF_AGAIN = 60
+BLOODWORM_RATE = 2.0       # coin clock speed
+SHRIMP_GOLD = 5            # times the usual chance of gold
+MEALWORM_MEALS = 3
 CATALOG = {**UPGRADES, **DECOR}     # bought once; fish can be bought again and again
 
 
@@ -72,6 +87,7 @@ class Pet:
         self.coin_clock = 0.0
         self.told_hungry = False
         self.nature = nature if nature in NATURES else random.choice(NATURES)
+        self.buffs = {}                  # treat -> seconds it still works
 
     @property
     def hidden(self):
@@ -118,6 +134,23 @@ class Pet:
     def wants_food(self):
         return not self.sick and self.hunger > SATED
 
+    def gains(self, food):
+        """Would this treat do anything special for it?"""
+        if food in ("bloodworm", "brineshrimp"):
+            return self.stage != "baby"              # babies drop no coins
+        return food != "mealworm" or self.stage != "adult"      # adults are done growing
+
+    def wants(self, food):
+        """Would it eat this?  A hungry fish eats anything; a full one takes a treat that helps."""
+        if food == PELLET or self.wants_food():
+            return self.wants_food()
+        return not self.sick and self.gains(food) and self.buffs.get(food, 0) <= BUFF_AGAIN
+
+    def boosts(self):
+        """"Bloodworm 8 min, Daphnia 2 min", or ""."""
+        return ", ".join(f"{TREATS[k][0]} {int(left // 60) + 1} min" for k, left in self.buffs.items()
+                         if k != "mealworm")             # its good was done at once
+
 
 def read_fish(entry, number):
     """(kind, genome) of a saved fish.  A damaged or old entry still gets a fish."""
@@ -144,8 +177,10 @@ class Game:
         self.size = 1.0
         self.show_names = True
         self.sound = True                # chimes when you pick up coins
-        self.helper = "snail"            # which look the coin collector wears
-        self.helper_shown = True
+        self.helpers_hidden = set()      # coin collectors you own but put away
+        self.daily_day, self.daily = "", []      # today's fish for sale
+        self.food = {}                   # treat -> pieces in stock
+        self.feed = PELLET               # what the feeder drops
         self.last = now
 
     @property
@@ -185,10 +220,11 @@ class Game:
                     pet.sick = True
                     events.append(("sick", pet))
                 if not pet.sick and pet.hunger < PECKISH and pet.stage in STAGE_COIN:
-                    pet.coin_clock += dt
+                    pet.coin_clock += dt * (BLOODWORM_RATE if "bloodworm" in pet.buffs else 1)
                     while pet.coin_clock >= COIN_EVERY:
                         pet.coin_clock -= COIN_EVERY
                         events.append((self.drop(pet), pet))
+                pet.buffs = {k: left - dt for k, left in pet.buffs.items() if left > dt}
             if pet.hunger >= HUNGRY and not pet.sick and not pet.told_hungry:
                 pet.told_hungry = True
                 events.append(("hungry", pet))
@@ -200,7 +236,7 @@ class Game:
         rich = pet.stage == "adult" and pet.earned > DIAMOND_AFTER
         if rich and roll < DIAMOND_CHANCE:
             coin = "diamond"
-        elif roll > 1 - GOLD_CHANCE[pet.stage]:
+        elif roll > 1 - GOLD_CHANCE[pet.stage] * (SHRIMP_GOLD if "brineshrimp" in pet.buffs else 1):
             coin = "gold"
         else:
             coin = STAGE_COIN[pet.stage]
@@ -208,17 +244,47 @@ class Game:
         return coin
 
     # ------------------------------------------------------------ feeding and care
-    def eat(self, pet):
-        """One pellet. Returns True if the fish grew."""
-        if not pet.wants_food():
+    def eat(self, pet, food=PELLET):
+        """One piece of food. Returns True if the fish grew."""
+        if not pet.wants(food):
             return False
-        before = pet.stage
+        before, gains = pet.stage, food != PELLET and pet.gains(food)
         pet.hunger = max(0.0, pet.hunger - FOOD["premium" if "premium" in self.owned else "basic"])
-        pet.xp += 1
+        pet.xp += MEALWORM_MEALS if food == "mealworm" and gains else 1
+        if gains:
+            pet.buffs[food] = float(BUFF_TIME)
         pet.reveal()
         if pet.hunger < HUNGRY:
             pet.told_hungry = False
         return pet.stage != before
+
+    def buy_food(self, kind):
+        price, pieces = TREATS[kind][1:3]
+        if self.sandbox or self.coins < price:
+            return False
+        self.coins -= price
+        self.food[kind] = self.food.get(kind, 0) + pieces
+        self.feed = kind                                 # you bought it to use it
+        return True
+
+    def take_food(self):
+        """What the feeder drops now, taken out of stock if it is a treat."""
+        if self.sandbox or self.feed == PELLET:
+            return PELLET
+        kind = self.feed
+        if self.food.get(kind, 0) < 1:
+            self.feed = PELLET
+            return PELLET
+        self.food[kind] -= 1
+        if not self.food[kind]:
+            del self.food[kind]
+            self.feed = PELLET
+        return kind
+
+    def return_food(self, kind):
+        """A treat nobody ate goes back in the tin."""
+        if kind in TREATS:
+            self.food[kind] = self.food.get(kind, 0) + 1
 
     def cure(self, pet):
         """Medicine costs what you can afford, so a sick fish is never stuck."""
@@ -375,29 +441,62 @@ class Game:
         price = CATALOG[item][1]
         if self.sandbox or item in self.owned or self.coins < price:
             return False
-        if item == "hermit" and "snail" not in self.owned:      # it is a look for the snail
-            return False
         self.coins -= price
         self.owned.add(item)
-        if item == "hermit":
-            self.helper = item                                   # and you'll want to see it
+        self.helpers_hidden.discard(item)
         return True
 
-    def set_helper(self, look):
-        """Choose the coin collector's look; only what you own."""
-        if look == "snail" or look in HELPERS and look in self.owned:
-            self.helper = look
+    @property
+    def helpers(self):
+        """The coin collectors that are out."""
+        return [k for k in HELPERS if k in self.owned and k not in self.helpers_hidden]
+
+    def show_helper(self, kind, on):
+        if on:
+            self.helpers_hidden.discard(kind)
+        elif kind in HELPERS:
+            self.helpers_hidden.add(kind)
+
+    # ------------------------------------------------------------ today's fish
+    def refresh_daily(self, now):
+        """New fish for sale once a day (your PC's date).  True if they changed."""
+        day = time.strftime("%Y-%m-%d", time.localtime(now))
+        if day == self.daily_day:
+            return False
+        self.daily_day, self.daily = day, [self.offer() for _ in range(self.rng.randint(*DAILY_COUNT))]
+        return True
+
+    def offer(self):
+        genome = genes.random_fish(self.rng.choice(list(FISH)), self.rng)
+        stage = self.rng.choice(list(DAILY_STAGES))
+        look = genes.phenotype(genome)
+        price = FISH[genes.type_of(genome)][1] * DAILY_STAGES[stage]
+        price *= SELL_BONUS.get(look["pattern"], 1) * (SELL_SHIMMER if look["shimmer"] else 1)
+        price *= (SELL_GIANT if look["giant"] else 1) * self.rng.uniform(1 - DAILY_HAGGLE, 1 + DAILY_HAGGLE)
+        return {"genes": genome, "stage": stage, "price": 5 * round(price / 5)}
+
+    def buy_daily(self, offer):
+        """Returns the new fish, or None if it has gone or you can't afford it."""
+        if self.sandbox or offer not in self.daily or self.coins < offer["price"]:
+            return None
+        self.coins -= offer["price"]
+        self.daily.remove(offer)
+        pet = self.new_fish(genes.type_of(offer["genes"]), offer["genes"])
+        pet.xp = dict(STAGES)[offer["stage"]]
+        return pet
 
     # ------------------------------------------------------------ saving
     def save(self, path):
         def entries(pets):
             return [{"kind": p.kind, "name": p.name, "xp": p.xp, "hunger": p.hunger,
                      "sick": p.sick, "shown": p.shown, "earned": p.earned,
-                     "genes": p.genome, "nature": p.nature} for p in pets]
+                     "genes": p.genome, "nature": p.nature, "buffs": p.buffs} for p in pets]
 
         data = {"version": 3, "coins": self.coins, "owned": sorted(self.owned), "decor": self.decor,
                 "hotkey": self.hotkey, "size": self.size, "show_names": self.show_names, "sound": self.sound,
-                "helper": self.helper, "helper_shown": self.helper_shown,
+                "helpers_hidden": sorted(self.helpers_hidden),
+                "daily": {"day": self.daily_day, "offers": self.daily},
+                "food": self.food, "feed": self.feed,
                 "bought": self.bought,
                 "last": self.last, "fish": entries(self.own), "sandbox": entries(self.play)}
         with open(path + ".tmp", "w", encoding="utf-8") as f:
@@ -430,6 +529,8 @@ class Game:
                                     max(0, int(p["xp"])), max(0.0, float(p["hunger"])), bool(p["sick"]),
                                     bool(p.get("shown", True)) and swimming < MAX_FISH,
                                     max(0, int(p.get("earned", 0))), genome, nature))
+                    pets[-1].buffs = {k: min(float(v), BUFF_TIME) for k, v in p.get("buffs", {}).items()
+                                      if k in TREATS and float(v) > 0}
                 if pets and not any(q.shown for q in pets):
                     pets[0].shown = True
 
@@ -444,9 +545,17 @@ class Game:
             game.size = data.get("size") if data.get("size") in SIZES else 1.0
             game.show_names = bool(data.get("show_names", True))
             game.sound = bool(data.get("sound", True))
-            look = data.get("helper", "snail")
-            game.helper = look if look == "snail" or look in HELPERS and look in game.owned else "snail"
-            game.helper_shown = bool(data.get("helper_shown", True))
+            hidden = data.get("helpers_hidden",       # an older save had one collector, shown or not
+                              [] if data.get("helper_shown", True) else list(HELPERS))
+            game.helpers_hidden = {k for k in hidden if k in HELPERS}
+            game.food = {k: int(v) for k, v in data.get("food", {}).items() if k in TREATS and int(v) > 0}
+            game.feed = data.get("feed") if data.get("feed") in game.food else PELLET
+            daily = data.get("daily", {})
+            game.daily_day = str(daily.get("day", ""))
+            game.daily = [{"genes": genome, "stage": o["stage"], "price": max(1, int(o["price"]))}
+                          for o in daily.get("offers", [])[:DAILY_COUNT[1]]
+                          for genome in [genes.clean(o.get("genes"))]
+                          if genome and o.get("stage") in DAILY_STAGES]
             game.last = float(data["last"])
         except FileNotFoundError:
             return cls(now)

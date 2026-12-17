@@ -221,6 +221,22 @@ def title(genome):
     return " ".join(words + [TYPE_NAMES[type_of(genome)]])
 
 
+def colour_name(rgb):
+    """A colour in a word, for describing a fish."""
+    h, s, v = colorsys.rgb_to_hsv(*[x / 255 for x in rgb])
+    if v < 0.3:
+        return "Black"
+    if s < 0.12:
+        return "White" if v > 0.75 else "Grey"
+    if s < 0.25 and v > 0.85:
+        return "Cream"
+    for limit, name in ((15, "Red"), (40, "Orange"), (65, "Yellow"), (160, "Green"), (195, "Teal"),
+                        (215, "Sky blue"), (255, "Blue"), (295, "Purple"), (345, "Pink")):
+        if h * 360 < limit:
+            return name
+    return "Red"
+
+
 def stand_in(genome):
     """The folder under sprites/ to show while this genome's own pictures are being painted."""
     return "types/" + type_of(genome)

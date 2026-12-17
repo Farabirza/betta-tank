@@ -287,32 +287,31 @@ class Trading(unittest.TestCase):
 
 
 class Helper(unittest.TestCase):
-    def test_hermit_is_a_look_for_the_snail(self):
+    def test_snail_and_hermit_work_side_by_side(self):
         game = g.Game(0)
         game.coins = 1000
-        self.assertFalse(game.buy("hermit"))                  # no snail yet
+        self.assertTrue(game.buy("hermit"))                   # no snail needed
+        self.assertEqual(game.helpers, ["hermit"])
         self.assertTrue(game.buy("snail"))
-        game.set_helper("hermit")
-        self.assertEqual(game.helper, "snail")                # not bought
-        self.assertTrue(game.buy("hermit"))
-        self.assertEqual((game.helper, game.coins), ("hermit", 1000 - 100 - 150))
-        game.set_helper("snail")
-        self.assertEqual(game.helper, "snail")
-        game.set_helper("dragon")
-        self.assertEqual(game.helper, "snail")
+        self.assertEqual(game.helpers, ["snail", "hermit"])
+        game.show_helper("snail", False)
+        self.assertEqual(game.helpers, ["hermit"])
 
     def test_helper_choices_are_saved(self):
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, "save.json")
             game = g.Game(0)
             game.owned |= {"snail", "hermit"}
-            game.helper, game.helper_shown = "hermit", False
+            game.show_helper("hermit", False)
             game.save(path)
-            back = g.Game.load(path, 0)
-            self.assertEqual((back.helper, back.helper_shown), ("hermit", False))
-            game.owned.discard("hermit")                      # a look you don't own is ignored
-            game.save(path)
-            self.assertEqual(g.Game.load(path, 0).helper, "snail")
+            self.assertEqual(g.Game.load(path, 0).helpers, ["snail"])
+            with open(path) as f:                             # an older save that hid its collector
+                data = json.load(f)
+            del data["helpers_hidden"]
+            data["helper_shown"] = False
+            with open(path, "w") as f:
+                json.dump(data, f)
+            self.assertEqual(g.Game.load(path, 0).helpers, [])
 
     def test_pictures_exist(self):
         root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sprites", "helpers")
@@ -509,6 +508,105 @@ class Natures(unittest.TestCase):
             with open(path, "w") as f:
                 json.dump(data, f)
             self.assertEqual(sorted(p.nature for p in g.Game.load(path, 0.0).fish), sorted(g.NATURES))
+
+
+class Daily(unittest.TestCase):
+    DAY = 86400
+
+    def test_changes_once_a_day_and_is_saved(self):
+        game = g.Game(0)
+        self.assertTrue(game.refresh_daily(1_000_000))
+        self.assertIn(len(game.daily), range(2, 6))
+        self.assertFalse(game.refresh_daily(1_000_000))
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game.save(path)
+            back = g.Game.load(path, 0)
+            self.assertEqual(back.daily, game.daily)
+            self.assertFalse(back.refresh_daily(1_000_000))
+            self.assertTrue(back.refresh_daily(1_000_000 + self.DAY))
+
+    def test_a_bought_fish_leaves_the_shop(self):
+        game = g.Game(0)
+        game.refresh_daily(1_000_000)
+        offer, before = game.daily[0], len(game.daily)
+        self.assertIsNone(game.buy_daily(offer))              # no coins
+        game.coins = offer["price"]
+        pet = game.buy_daily(offer)
+        self.assertEqual((pet.genome, pet.stage, game.coins), (offer["genes"], offer["stage"], 0))
+        self.assertEqual(len(game.daily), before - 1)
+        game.coins = 10 ** 6
+        self.assertIsNone(game.buy_daily(offer))
+
+    def test_selling_back_never_pays(self):
+        game = g.Game(0)
+        for _ in range(300):
+            offer = game.offer()
+            pet = g.Pet("plakat", "x", genome=offer["genes"])
+            pet.xp = dict(g.STAGES)[offer["stage"]]
+            self.assertLess(game.sell_value(pet), offer["price"])
+
+
+class Treats(unittest.TestCase):
+    def pet(self, game, xp=50):
+        pet = game.fish[0]
+        pet.xp, pet.hunger = xp, 0.0
+        return pet
+
+    def test_bought_in_packs_and_used_up(self):
+        game = g.Game(0)
+        self.assertFalse(game.buy_food("mealworm"))
+        game.coins = 120
+        self.assertTrue(game.buy_food("mealworm") and game.buy_food("mealworm"))
+        self.assertEqual((game.food, game.coins, game.feed), ({"mealworm": 10}, 0, "mealworm"))
+        self.assertEqual([game.take_food() for _ in range(11)], ["mealworm"] * 10 + ["pellet"])
+        self.assertEqual((game.food, game.feed), ({}, "pellet"))
+
+    def test_bloodworm_doubles_coins_and_wears_off(self):
+        game = g.Game(0)
+        pet = self.pet(game)
+        game.eat(pet, "bloodworm")                    # taken though the fish is full
+        self.assertEqual(pet.buffs, {"bloodworm": g.BUFF_TIME})
+        self.assertFalse(pet.wants("bloodworm"))
+        dropped = sum(len(game.tick(t)) for t in range(30, g.BUFF_TIME + 1, 30))
+        self.assertEqual(dropped, g.BUFF_TIME // g.COIN_EVERY * 2)
+        self.assertEqual(pet.buffs, {})
+
+    def test_shrimp_brings_gold_and_mealworm_grows(self):
+        game = g.Game(0)
+        pet = self.pet(game)
+        game.rng.random = lambda: 0.8
+        self.assertEqual(game.drop(pet), "silver")
+        game.eat(pet, "brineshrimp")
+        self.assertEqual(game.drop(pet), "gold")
+        pet.xp = 0
+        self.assertFalse(pet.wants("brineshrimp"))
+        game.eat(pet, "mealworm")
+        self.assertEqual(pet.xp, 3)
+
+    def test_a_hungry_fish_eats_any_treat(self):
+        game = g.Game(0)
+        pet = self.pet(game, xp=0)
+        pet.hunger = float(g.HUNGRY)
+        game.eat(pet, "bloodworm")                    # a baby: just a meal
+        self.assertEqual((pet.xp, pet.buffs), (1, {}))
+        self.assertLess(pet.hunger, g.HUNGRY)
+        pet.xp, pet.buffs = 50, {"bloodworm": 500.0}
+        self.assertTrue(pet.wants("bloodworm"))       # still hungry
+        pet.hunger = 0.0
+        self.assertFalse(pet.wants("bloodworm"))
+
+    def test_stock_and_boosts_are_saved(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game = g.Game(0)
+            game.coins = 500
+            game.buy_food("daphnia")
+            game.fish[0].buffs = {"daphnia": 90.0}
+            game.save(path)
+            back = g.Game.load(path, 0)
+            self.assertEqual((back.food, back.feed, back.fish[0].buffs),
+                             ({"daphnia": 10}, "daphnia", {"daphnia": 90.0}))
 
 
 if __name__ == "__main__":

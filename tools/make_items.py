@@ -49,6 +49,18 @@ def pellets():
     save("pellet_premium", grid(shape, {"h": (255, 190, 170, 255), "m": (216, 62, 70, 255)}))
 
 
+def treats():
+    """The special foods, each with a shape of its own."""
+    red = {"m": (214, 40, 54, 255), "h": (255, 116, 110, 255)}
+    save("bloodworm", grid([".oo......", "ohmo...o.", "omomo.omo", "om.omomho", ".o..omho.", ".....oo.."], red))
+    pink = {"m": (255, 128, 60, 255), "h": (255, 190, 120, 255)}
+    save("brineshrimp", grid(["..ooo..", ".ohhho.", "ohmomoo", "omo.o..", "omo....", ".ommoo.", "..o.o.."], pink))
+    green = {"m": (130, 190, 90, 255), "h": (210, 240, 160, 255)}
+    save("daphnia", grid(["o.....o", ".o...o.", "..ooo..", ".ohhmo.", ".ohomo.", ".ommmo.", "..ooo..", "...o..."], green))
+    tan = {"m": (196, 140, 58, 255), "h": (244, 204, 116, 255)}
+    save("mealworm", grid([".oooooooo.", "ohohohohho", "omomomommo", ".oooooooo."], tan))
+
+
 KINDS = ("bronze", "silver", "gold", "diamond")      # left to right on source/coins.png
 WIDTH = {"bronze": 30, "silver": 30, "gold": 30, "diamond": 34}
 SPIN = (1.0, 0.7, 0.25, 0.7)                        # how wide the face looks while turning
@@ -279,6 +291,7 @@ def app_icon():
 def main():
     os.makedirs(OUT, exist_ok=True)
     pellets()
+    treats()
     coins()
     sounds()
     bubbles()

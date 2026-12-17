@@ -1,9 +1,12 @@
-"""Small windows: the "My fish" list, and the name and confirm boxes."""
+"""Small windows: the "My fish" list, today's fish for sale, and the name and confirm boxes."""
+import os
+import time
 import tkinter as tk
 from tkinter import ttk
 
 import game as g
 import genes
+import paths
 
 
 def box(app, title):
@@ -115,6 +118,129 @@ def ask_look(app, pet):
     centre(app, d)
     d.colours, d.pattern, d.apply = colours, pattern, apply
     return d
+
+
+class Daily:
+    """Today's fish for sale, one card each."""
+
+    def __init__(self, app):
+        self.app = app
+        app.game.refresh_daily(time.time())
+        self.win = box(app, "Today's fish")
+        self.head = tk.Label(self.win, pady=8)
+        self.head.pack()
+        self.row = tk.Frame(self.win)
+        self.row.pack(padx=8, pady=(0, 10))
+        self.shown, self.cards = None, []
+        self.refresh()
+        centre(app, self.win)
+        self.tick()
+
+    def alive(self):
+        return bool(self.win.winfo_exists())
+
+    def card(self, offer):
+        pet = g.Pet(genes.type_of(offer["genes"]), "", genome=offer["genes"])
+        look = genes.phenotype(offer["genes"])
+        frame = tk.Frame(self.row, bd=1, relief="solid", padx=10, pady=8)
+        frame.pack(side="left", padx=4, fill="y")
+        holder = tk.Frame(frame, width=180, height=130)
+        holder.pack()
+        holder.pack_propagate(False)
+        picture = tk.Label(holder)
+        picture.pack(expand=True)
+        tk.Label(frame, text=pet.type_name, font=("Segoe UI", 10, "bold"), wraplength=180).pack()
+        extras = [name for name, has in (("Shimmer", look["shimmer"]), ("Giant", look["giant"]),
+                                         ("Dumbo fins", look["ears"])) if has]
+        for line in (f"Type: {genes.TYPE_NAMES[pet.kind]}", f"Stage: {offer['stage'].title()}",
+                     f"Pattern: {look['pattern'].title()}", f"Special: {', '.join(extras) or 'none'}"):
+            tk.Label(frame, text=line).pack(anchor="w")
+        for part, label in (("body", "Body"), ("fin", "Fins"), ("accent", "Accent")):
+            line = tk.Frame(frame)
+            line.pack(anchor="w")
+            tk.Label(line, width=2, bg="#%02x%02x%02x" % tuple(look[part]), relief="solid", bd=1).pack(side="left")
+            tk.Label(line, text=f"{label}: {genes.colour_name(look[part])}").pack(side="left", padx=4)
+        buy = tk.Button(frame, width=18, text=f"Buy  -  {offer['price']} coins",
+                        command=lambda: (self.app.buy_daily(offer), self.refresh()))
+        buy.pack(pady=(8, 0))
+        return {"offer": offer, "pet": pet, "picture": picture, "buy": buy, "file": None}
+
+    def refresh(self):
+        game = self.app.game
+        offers = [id(o) for o in game.daily]
+        if offers != self.shown:                       # sold, or a new day
+            self.shown = offers
+            for child in self.row.winfo_children():
+                child.destroy()
+            self.cards = [self.card(o) for o in game.daily]
+            if not self.cards:
+                tk.Label(self.row, padx=60, pady=30, text="All sold. Come back tomorrow.").pack()
+        self.head.config(text=f"You have {game.coins} coins   •   new fish every day")
+        for c in self.cards:
+            c["buy"].config(state="normal" if game.coins >= c["offer"]["price"] else "disabled")
+            art = self.app.art_for(c["pet"], None)     # painted in the background the first time
+            file = os.path.join(paths.art_dir(art), c["offer"]["stage"], "swim_0.png")
+            if file != c["file"]:
+                c["file"] = file
+                c["picture"].image = tk.PhotoImage(file=file)
+                c["picture"].config(image=c["picture"].image)
+
+    def tick(self):
+        if self.alive():
+            self.refresh()
+            self.win.after(1000, self.tick)
+
+
+class FishShop:
+    """Every type for sale, so you can see its shape.  Colours stay a surprise."""
+    ACROSS = 6
+
+    def __init__(self, app):
+        self.app = app
+        self.win = box(app, "Fish shop")
+        self.head = tk.Label(self.win, pady=6)
+        self.head.pack()
+        grid = tk.Frame(self.win)
+        grid.pack(padx=8, pady=(0, 10))
+        self.buttons = {}
+        kinds = [*((k, label) for k, (label, _) in g.FISH.items()), (g.MYSTERY, "Mystery Fish")]
+        for n, (kind, label) in enumerate(kinds):
+            card = tk.Frame(grid, bd=1, relief="solid", padx=6, pady=5)
+            card.grid(row=n // self.ACROSS, column=n % self.ACROSS, padx=3, pady=3, sticky="nsew")
+            holder = tk.Frame(card, width=176, height=112)
+            holder.pack()
+            holder.pack_propagate(False)
+            folder = paths.art_dir(f"types/{kind}")
+            stage = "adult" if os.path.isdir(os.path.join(folder, "adult")) else "baby"
+            picture = tk.Label(holder)
+            picture.image = tk.PhotoImage(file=os.path.join(folder, stage, "swim_0.png"))
+            picture.config(image=picture.image)
+            picture.pack(expand=True)
+            tk.Label(card, text=label, font=("Segoe UI", 10, "bold")).pack()
+            owned = tk.Label(card)
+            owned.pack()
+            buy = tk.Button(card, width=18, command=lambda k=kind: (self.app.buy_fish(k), self.refresh()))
+            buy.pack(pady=(3, 0))
+            self.buttons[kind] = (buy, owned)
+        self.refresh()
+        centre(app, self.win)
+        self.tick()
+
+    def alive(self):
+        return bool(self.win.winfo_exists())
+
+    def refresh(self):
+        game = self.app.game
+        self.head.config(text=f"You have {game.coins} coins   •   colours and pattern are a surprise")
+        for kind, (buy, owned) in self.buttons.items():
+            price, have = game.price(kind), sum(p.kind == kind for p in game.fish)
+            buy.config(text=f"Buy  -  {price} coins", state="normal" if game.coins >= price else "disabled")
+            owned.config(text=f"you have {have}" if have else " ")
+
+    def tick(self):
+        if self.alive():
+            self.refresh()
+            self.win.after(1000, self.tick)
 
 
 class MyFish:

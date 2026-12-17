@@ -37,6 +37,7 @@ DEMO = "--demo" in sys.argv
 SAVE = os.path.join(paths.DATA, "save_demo.json" if DEMO else "save.json")
 LOG = os.path.join(paths.DATA, "error.log")
 TICK_MS = 40
+HELPER_PACE = {"snail": 3.0, "hermit": 4.0}      # how far each coin collector steps
 MAX_PELLETS, MAX_COINS = 10, 20
 MAX_PAINTING = 2           # fish painted at once; the rest wait their turn
 MAX_EFFECTS = 8            # pickup bursts on screen at once
@@ -78,7 +79,7 @@ class App:
         self.picking = False                     # a colour chooser is open
         self.overlay = None
         self.feeder_clock = 0
-        self.helper = None                       # the coin collector
+        self.helpers = {}                        # kind -> the coin collector crawling about
         self.helper_cache = {}
         self.bubble = None
         self.bubble_place = None
@@ -98,9 +99,9 @@ class App:
         self.names_choice = tk.BooleanVar(value=self.game.show_names)
         self.sandbox_choice = tk.BooleanVar(value=False)
         self.sound_choice = tk.BooleanVar(value=self.game.sound)
-        self.helper_choice = tk.BooleanVar(value=self.game.helper_shown)
-        self.look_choice = tk.StringVar(value=self.game.helper)
-        self.dialogs, self.my_fish_window = [], None
+        self.dialogs, self.my_fish_window, self.daily_window = [], None, None
+        self.shop_window = None
+        self.game.refresh_daily(time.time())
         self.sync_fish()
         self.sync_shop()
 
@@ -195,6 +196,7 @@ class App:
         """Delete the pictures of fish nobody owns any more."""
         folder = paths.art_dir("painted")
         used = {os.path.basename(p.painted) for p in self.game.own + self.game.play}
+        used |= {genes.art_id(o["genes"]) for o in self.game.daily}
         for name in os.listdir(folder) if os.path.isdir(folder) else []:
             if name not in used:
                 shutil.rmtree(os.path.join(folder, name), ignore_errors=True)
@@ -303,7 +305,8 @@ class App:
         purse = "Sandbox mode" if self.game.sandbox else f"{self.game.coins} coins"
         if pet.earned:
             purse = f"{purse}"
-        self.say(f"{pet.name}: {pet.mood}\n{pet.progress()}, {pet.nature.lower()}\n{purse}", 4, fish)
+        boosts = f"\n{pet.boosts()}" if pet.buffs else ""
+        self.say(f"{pet.name}: {pet.mood}\n{pet.progress()}, {pet.nature.lower()}{boosts}\n{purse}", 4, fish)
 
     # ------------------------------------------------------------ speech bubble
     def say(self, text, seconds=3, fish=None):
@@ -377,13 +380,20 @@ class App:
         self.feeder_clock = time.time()
         if len(self.pellets) >= MAX_PELLETS:
             return
-        name = "pellet_premium.png" if "premium" in self.game.owned else "pellet.png"
-        p = Sprite(self.root, self.picture(ITEMS, name))
+        food = self.game.take_food()
+        name = food if food != g.PELLET else "pellet_premium" if "premium" in self.game.owned else "pellet"
+        p = Sprite(self.root, self.picture(ITEMS, name + ".png"))
+        p.food = food
         p.phase, p.landed = random.uniform(0, 6), 0
         p.move(x, y)
         p.canvas.bind("<Button-1>", lambda e: self.drop(e.x_root, e.y_root))
         self.pellets.append(p)
-        if not any(f.pet.wants_food() for f in self.fishes):
+        if food != g.PELLET:
+            if food not in self.game.food:
+                self.say(f"That was the last {g.TREATS[food][0].lower()}.\nBack to pellets.", 3)
+            elif not any(f.pet.wants(food) for f in self.fishes):
+                self.say("Nobody wants that right now.", 3)
+        elif not any(f.pet.wants_food() for f in self.fishes):
             sick = any(f.pet.sick for f in self.fishes)
             self.say("I'm sick... I need medicine" if sick else "We're all full!"
                      if len(self.fishes) > 1 else "I'm full!", 3)
@@ -391,6 +401,12 @@ class App:
     def take_pellet(self, pellet):
         self.pellets.remove(pellet)
         pellet.destroy()
+
+    def clear_food(self):
+        """Take uneaten food out of the water; treats go back in stock."""
+        for pellet in self.pellets[:]:
+            self.game.return_food(pellet.food)
+            self.take_pellet(pellet)
 
     # ------------------------------------------------------------ coins, helper, decorations
     def floor(self, sprite):
@@ -455,15 +471,9 @@ class App:
         except RuntimeError:                      # no sound device
             pass
 
-    def set_helper_shown(self):
-        self.game.helper_shown = self.helper_choice.get()
-        self.sync_helper()
-        self.persist()
-
-    def set_helper_look(self, look):
-        self.game.set_helper(look)
-        self.game.helper_shown = True             # choosing a look means you want to see it
-        self.sync_helper()
+    def show_helper(self, kind, on):
+        self.game.show_helper(kind, on)
+        self.sync_helpers()
         self.persist()
 
     def set_sound(self):
@@ -485,32 +495,65 @@ class App:
                 s.canvas.bind("<B1-Motion>", lambda e, s=s, k=kind: self.drag_decor(e, s, k))
                 s.canvas.bind("<Button-3>", lambda e: self.menu())
                 self.decor[kind] = s
-        self.sync_helper()
+        self.sync_helpers()
 
     def helper_frames(self, look):
         """The collector's 16 crawling pictures, facing right (1) and left (-1)."""
         if look not in self.helper_cache:
             folder = os.path.join(SPRITES, "helpers", look)
             right = [tk.PhotoImage(file=os.path.join(folder, f"swim_{i}.png")) for i in range(16)]
-            self.helper_cache = {look: {1: right, -1: [self.mirrored(f) for f in right]}}
+            self.helper_cache[look] = {1: right, -1: [self.mirrored(f) for f in right]}
         return self.helper_cache[look][1], self.helper_cache[look][-1]
 
-    def sync_helper(self):
-        """Show the coin collector you own, in the look you chose, unless you hid it."""
-        game = self.game
-        want = game.helper if "snail" in game.owned and game.helper_shown else None
-        if self.helper and self.helper.look != want:
-            self.helper.destroy()
-            self.helper = None
-        if want and not self.helper:
-            right, _ = self.helper_frames(want)
-            h = self.helper = Sprite(self.root, right[0])
-            h.look, h.facing, h.stride = want, 1, 0
-            h.goal = random.randint(self.left, self.right)
-            h.canvas.bind("<Button-3>", lambda e: self.menu())
-            h.move(random.randint(self.left + 60, self.right - 60), self.floor(h))
-        if not want:
-            self.helper_cache.clear()
+    def sync_helpers(self):
+        """Put out every coin collector you own, unless you hid it."""
+        want = self.game.helpers
+        for kind in [k for k in self.helpers if k not in want]:
+            self.helpers.pop(kind).destroy()
+            self.helper_cache.pop(kind, None)
+        for kind in want:
+            if kind not in self.helpers:
+                right, _ = self.helper_frames(kind)
+                h = self.helpers[kind] = Sprite(self.root, right[0])
+                h.look, h.facing, h.stride = kind, 1, 0
+                h.goal = random.randint(self.left, self.right)
+                h.canvas.bind("<Button-3>", lambda e: self.menu())
+                h.held, h.sinking, h.fall, h.trail = None, False, 0.0, 0
+                h.canvas.bind("<ButtonPress-1>", lambda e, h=h: self.grab_helper(e, h))
+                h.canvas.bind("<B1-Motion>", lambda e, h=h: self.drag_helper(e, h))
+                h.canvas.bind("<ButtonRelease-1>", lambda e, h=h: self.drop_helper(h))
+                h.move(random.randint(self.left + 60, self.right - 60), self.floor(h))
+
+    def grab_helper(self, event, h):
+        if self.overlay:
+            self.drop(event.x_root, event.y_root)
+        else:
+            h.held, h.sinking, h.fall = (event.x_root - h.x, event.y_root - h.y), False, 0.0
+
+    def drag_helper(self, event, h):
+        if h.held:
+            x = min(max(event.x_root - h.held[0], self.left + 20), self.right - 20)
+            y = min(max(event.y_root - h.held[1], self.top + 20), self.floor(h))
+            h.move(x, y)
+
+    def drop_helper(self, h):
+        h.held = None
+        h.sinking = h.y < self.floor(h) - 1
+        h.goal = h.x
+
+    def sink_helper(self, s):
+        """Let go up high: it drifts down slowly, trailing bubbles."""
+        floor = self.floor(s)
+        s.fall = min(s.fall + 0.08, 3.0)
+        y = min(s.y + s.fall, floor)
+        s.move(s.x + math.sin(self.ticks / 9) * 0.5, y)
+        s.goal = s.x
+        s.trail += 1
+        if y >= floor:
+            s.fall, s.sinking = 0.0, False
+            self.bubbles.puff(lambda: (s.x, floor - 10), 3, gap=2, limit=14)
+        elif s.trail % 8 == 0:
+            self.bubbles.puff(lambda: (s.x + random.uniform(-12, 12), s.y - s.size[1] / 2), limit=14)
 
     def drag_decor(self, event, sprite, kind):
         if not self.overlay:
@@ -518,18 +561,24 @@ class App:
             self.game.decor[kind] = x
             sprite.move(x, self.floor(sprite))
 
-    def move_helper(self):
-        s = self.helper
+    def move_helper(self, s):
+        if s.held:
+            return
+        if s.sinking:
+            self.sink_helper(s)
+            return
         landed = [c for c in self.coins if c.y >= self.floor(c) - 1]
-        if landed:
-            s.goal = min(landed, key=lambda c: abs(c.x - s.x)).x
+        if landed:                                    # leave the other one its own coin
+            taken = [o.goal for o in self.helpers.values() if o is not s]
+            s.goal = min([c for c in landed if c.x not in taken] or landed, key=lambda c: abs(c.x - s.x)).x
         elif abs(s.goal - s.x) < 2:
             if random.random() > 0.003:               # mostly rests, sometimes wanders
                 return
             s.goal = random.randint(self.left + 40, self.right - 40)
         if self.ticks % 3:
             return
-        step = max(-3.0, min(3.0, s.goal - s.x))
+        pace = HELPER_PACE[s.look]
+        step = max(-pace, min(pace, s.goal - s.x))
         if abs(step) > 0.5:
             s.facing = 1 if step > 0 else -1
         if abs(step) > 0.5:
@@ -548,8 +597,8 @@ class App:
             else:
                 p.landed += 1
                 if p.landed > 8000 / TICK_MS:          # uneaten food dissolves
-                    self.pellets.remove(p)
-                    p.destroy()
+                    self.game.return_food(p.food)
+                    self.take_pellet(p)
         for c in self.coins:
             falling = c.y < self.floor(c)
             frame = self.ticks // 4 % 4 if falling else 0
@@ -557,8 +606,8 @@ class App:
                 frame = 4 + self.ticks // 6 % 4
             c.set_image(self.picture(ITEMS, f"coin_{c.kind}_{frame}.png"))
             c.move(c.x, min(c.y + 2.0, self.floor(c)))
-        if self.helper:
-            self.move_helper()
+        for helper in self.helpers.values():
+            self.move_helper(helper)
 
     # ------------------------------------------------------------ menu and shop
     def menu(self, fish=None):
@@ -572,6 +621,8 @@ class App:
             note(f"{fish.pet.name}  -  {fish.pet.mood}")
             note(f"{fish.pet.type_name}  -  {fish.pet.progress()}")
             note(f"Personality: {fish.pet.nature}")
+            if fish.pet.buffs:
+                note(f"Boosted: {fish.pet.boosts()}")
             if fish.pet.earned:
                 note(f"Has produced {fish.pet.earned} coins")
         else:
@@ -580,6 +631,15 @@ class App:
         note("SANDBOX - free fish, no coins" if game.sandbox else f"{game.coins} coins")
         m.add_separator()
         m.add_command(label=f"Feeder  ({self.hotkey_label()})", command=self.toggle_feeder)
+        if game.food and not game.sandbox:
+            foods = tk.Menu(m, tearoff=0)
+            self.feed_choice = tk.StringVar(value=game.feed)
+            for kind in [g.PELLET, *game.food]:
+                label = "Pellets" if kind == g.PELLET else f"{g.TREATS[kind][0]}  ({game.food[kind]} left)"
+                foods.add_radiobutton(label=label, value=kind, variable=self.feed_choice,
+                                      command=lambda k=kind: self.set_feed(k))
+            now = "Pellets" if game.feed == g.PELLET else g.TREATS[game.feed][0]
+            m.add_cascade(label=f"Food: {now}", menu=foods)
         sick = [f for f in self.fishes if f.pet.sick]
         if fish and fish.pet.sick:
             m.add_command(label=f"Give medicine  ({min(g.MEDICINE, game.coins)} coins)",
@@ -615,22 +675,21 @@ class App:
 
         if not game.sandbox:
             shop = tk.Menu(m, tearoff=0)
-            aisle = tk.Menu(shop, tearoff=0)
-            aisle.add_command(label="Colours and pattern are a surprise", state="disabled")
-            for key, (label, _) in [*g.FISH.items(), (g.MYSTERY, ("Mystery Fish", 0))]:
-                price = game.price(key)
-                have = sum(p.kind == key for p in game.fish)
-                aisle.add_command(label=f"{label}  -  {price} coins" + (f"  (you have {have})" if have else ""),
-                                  command=lambda k=key: self.buy_fish(k),
-                                  state="normal" if game.coins >= price else "disabled")
-            shop.add_cascade(label="Fish", menu=aisle)
+            self.game.refresh_daily(time.time())
+            shop.add_command(label=f"Today's fish...  ({len(game.daily)} for sale)", command=self.show_daily)
+            shop.add_command(label="Fish...", command=self.show_fish_shop)
+            larder = tk.Menu(shop, tearoff=0)
+            for kind, (label, price, pieces, effect) in g.TREATS.items():
+                have = f", you have {game.food[kind]}" if kind in game.food else ""
+                larder.add_command(label=f"{label} x{pieces}  -  {price} coins  ({effect}{have})",
+                                   command=lambda k=kind: self.buy_food(k),
+                                   state="normal" if game.coins >= price else "disabled")
+            shop.add_cascade(label="Food", menu=larder)
             for title, goods in (("Upgrades", g.UPGRADES), ("Decorations", g.DECOR)):
                 aisle = tk.Menu(shop, tearoff=0)
                 for key, (label, price) in goods.items():
                     if key in game.owned:
                         aisle.add_command(label=f"{label}  -  owned", state="disabled")
-                    elif key == "hermit" and "snail" not in game.owned:
-                        aisle.add_command(label=f"{label}  -  buy the snail first", state="disabled")
                     else:
                         aisle.add_command(label=f"{label}  -  {price} coins", command=lambda k=key: self.buy(k),
                                           state="normal" if game.coins >= price else "disabled")
@@ -645,18 +704,15 @@ class App:
         m.add_cascade(label="Fish size", menu=sizes)
         self.names_choice.set(game.show_names)
         m.add_checkbutton(label="Show names", variable=self.names_choice, command=self.set_show_names)
-        if "snail" in game.owned:
+        if any(k in game.owned for k in g.HELPERS):
             helper = tk.Menu(m, tearoff=0)
-            self.helper_choice.set(game.helper_shown)
-            helper.add_checkbutton(label="Show it", variable=self.helper_choice,
-                                   command=self.set_helper_shown)
-            helper.add_separator()
-            self.look_choice.set(game.helper)
-            for look, label in g.HELPERS.items():
-                if look == "snail" or look in game.owned:
-                    helper.add_radiobutton(label=label, value=look, variable=self.look_choice,
-                                           command=lambda k=look: self.set_helper_look(k))
-            m.add_cascade(label="Coin collector", menu=helper)
+            self.helper_choices = {}                  # kept, or the ticks vanish
+            for kind, label in g.HELPERS.items():
+                if kind in game.owned:
+                    on = self.helper_choices[kind] = tk.BooleanVar(value=kind in game.helpers)
+                    helper.add_checkbutton(label=f"Show {label.lower()}", variable=on,
+                                           command=lambda k=kind, v=on: self.show_helper(k, v.get()))
+            m.add_cascade(label="Coin collectors", menu=helper)
         self.sound_choice.set(game.sound)
         m.add_checkbutton(label="Coin sounds", variable=self.sound_choice, command=self.set_sound)
         m.add_separator()
@@ -756,17 +812,33 @@ class App:
             self.say("Much better. Now I'm hungry!", 4, cured[0])
             self.persist()
 
+    def set_feed(self, kind):
+        self.game.feed = kind
+        self.persist()
+
+    def buy_food(self, kind):
+        if self.game.buy_food(kind):
+            name, _, pieces, _ = g.TREATS[kind]
+            self.persist()
+            self.say(f"{pieces} x {name.lower()}!\nPress {self.hotkey_label()} to feed it.", 4)
+
     def buy(self, key):
         if self.game.buy(key):
-            if key in g.HELPERS:
-                self.game.helper_shown = True
             self.sync_shop()
             self.persist()
 
     def buy_fish(self, kind):
         pet = self.game.buy_fish(kind)
-        if not pet:
-            return
+        if pet:
+            self.welcome(pet)
+
+    def buy_daily(self, offer):
+        pet = self.game.buy_daily(offer)
+        if pet:
+            self.welcome(pet)
+
+    def welcome(self, pet):
+        """A fish just bought: drop it in and ask its name."""
         self.art_for(pet)                             # start painting even if it is put away
         self.arriving[pet] = None
         self.sync_fish()
@@ -795,8 +867,7 @@ class App:
         self.arriving.clear()
         for coin in self.coins[:]:               # bank what is on screen before leaving
             self.collect(coin, show=False)
-        for pellet in self.pellets[:]:
-            self.take_pellet(pellet)
+        self.clear_food()
         self.bubbles.clear()
         for d in self.dialogs:                   # they list the other mode's fish
             if d.winfo_exists():
@@ -843,6 +914,22 @@ class App:
         self.sync_fish()
         self.persist()
 
+    def show_fish_shop(self):
+        if self.shop_window and self.shop_window.alive():
+            self.shop_window.win.lift()
+            self.shop_window.win.focus_force()
+        else:
+            self.stop_feeding()
+            self.shop_window = mytank.FishShop(self)
+
+    def show_daily(self):
+        if self.daily_window and self.daily_window.alive():
+            self.daily_window.win.lift()
+            self.daily_window.win.focus_force()
+        else:
+            self.stop_feeding()
+            self.daily_window = mytank.Daily(self)
+
     def show_my_fish(self):
         if self.my_fish_window and self.my_fish_window.alive():
             self.my_fish_window.win.lift()
@@ -887,7 +974,7 @@ class App:
 
     # ------------------------------------------------------------ showing and hiding
     def windows(self):
-        items = list(self.decor.values()) + ([self.helper] if self.helper else []) + self.bubbles.sprites
+        items = list(self.decor.values()) + list(self.helpers.values()) + self.bubbles.sprites
         items += self.pellets + self.coins + self.effects
         nest = [self.nest] if self.nest else []
         return [s.win for s in nest + items + [f.sprite for f in self.fishes]]
@@ -992,6 +1079,8 @@ class App:
                 self.update_visibility()
                 self.check_painting()
                 self.tend_nest()
+                if self.game.refresh_daily(now):
+                    self.persist()
             self.rules(now)
             if self.overlay and (win.key_down(0x1B) or now - self.feeder_clock > FEEDER_TIMEOUT):
                 self.stop_feeding()
@@ -1020,6 +1109,7 @@ class App:
             log(traceback.format_exc())
 
     def quit(self):
+        self.clear_food()
         self.persist()
         self.shell.stop()
         self.root.destroy()
