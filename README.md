@@ -73,6 +73,19 @@ with each other to see hidden traits come out.
 A new fish's pictures are painted on your PC, which takes a few seconds; until then it shows as a
 plain red fish of its type.
 
+## Fish show
+
+Right-click a fish or the tray icon > **Fish show**. There is one show a day (your PC's date), with a
+theme such as *Best Koi pattern*, *Best Halfmoon*, *Best Giant* or *Best Blue fish*, and five rival fish.
+Pick one of your fish and enter it; the judges score everyone and you see the whole table:
+
+- **Score:** the pattern's rarity (rarer is more), the tail's price, +10 for shimmer, +10 for a giant,
+  +10 for a well-fed fish and +25 if it fits the theme, plus or minus up to 8 for the judges' taste.
+  The taste is fixed by the day and the fish, so entering again or renaming can't re-roll it.
+- **Who can enter:** a healthy, fed adult in your real tank, one fish a day. Not in the sandbox.
+- **Prizes:** 1st 250 coins and a ribbon, 2nd 120, 3rd 60. Each ribbon adds 10% to that fish's sell
+  value (up to 5), and **My fish** shows how many it has won.
+
 ## Fish codes
 
 Share a fish as a line of text, like `BETTA-AEPB4-KA6DY-...`:
@@ -95,6 +108,31 @@ even after you sell the fish:
 
 A speech bubble tells you when something new goes in. A mystery fish counts once it has grown up,
 and sandbox fish never count. A save from before the book fills it from the fish you own.
+
+### Eggs in the bubble nest
+
+When a nest is **full**, right-click its builder, or a healthy adult of the other gender, and choose
+**Spawn in the nest**. The pair dance under the nest, then lay eggs. It is free, unlike **Breed with...**,
+but slower:
+
+- Pearly eggs appear under the bubbles. After 10 minutes they hatch into a baby (dark eyes show shortly
+  before), which is named `Betta N` and waits in **My fish** if the tank is full.
+- One clutch at a time. Clicking a nest with eggs in it does not pop it.
+- The builder must stay healthy and fed. If it goes hungry, falls sick, or is put away or removed, the
+  nest breaks up and **the eggs are lost**.
+- Eggs are saved. Closing the game keeps them: they hatch when time is up, even if the game was closed
+  (the baby is there when you come back). In the sandbox they wait.
+
+## Photo mode and tank themes
+
+- **Take a photo** (right-click menu) saves the tank as a PNG in `Pictures\Betta Tank`: your wallpaper, the
+  fish, decorations, nest, bubbles and coins, without your desktop icons or other windows. Names are left out.
+- **Tank theme** (right-click menu > appears once you own two wallpapers) changes the wallpaper for you:
+  - **A different wallpaper every day** goes through the wallpapers you own, one per day.
+  - **Day and night** uses one wallpaper from 7:00 to 19:00 and another after that. At first these are
+    *Sunlit Seascape* and *Moonlit Depths* if you own them. Pick a wallpaper from the **Wallpaper** menu and it
+    becomes the one for the time of day it is now.
+  - A wallpaper you pick yourself stays until the theme next changes it.
 
 ## Sandbox mode
 

@@ -23,7 +23,7 @@ def spots():
 class Nest:
     def __init__(self, root, owner, x, top, pictures, on_click):
         self.owner, self.x, self.pictures = owner, x, pictures
-        self.spots, self.count = spots(), 0
+        self.spots, self.count, self.eggs, self.placed, self.progress = spots(), 0, False, [], 0.0
         self.win = tk.Toplevel(root)
         self.win.overrideredirect(True)
         self.win.attributes("-topmost", True)
@@ -38,10 +38,30 @@ class Nest:
     def full(self):
         return self.count >= FULL
 
+    def fill(self):
+        while not self.full:
+            self.add()
+
+    def set_eggs(self, progress):
+        """Pearly eggs under the bubbles; they get two dark eyes shortly before they hatch."""
+        self.canvas.delete("egg")
+        self.eggs, self.progress = True, progress
+        for i, (x, y) in enumerate(self.egg_spots()):
+            self.canvas.create_oval(x - 3, y - 4, x + 3, y + 4, fill="#f6ecd2", outline="#b9a878", tags="egg")
+            if progress > .75:
+                self.canvas.create_rectangle(x - 1, y - 1, x, y, fill="#3a2c3c", outline="", tags="egg")
+                self.canvas.create_rectangle(x + 1, y - 1, x + 2, y, fill="#3a2c3c", outline="", tags="egg")
+        self.canvas.tag_raise("egg")
+
+    @staticmethod
+    def egg_spots():
+        return [(WIDTH / 2 + (i - 2) * 9, HEIGHT - 13 + (i % 2) * 2) for i in range(5)]
+
     def add(self):
         if not self.full:
             picture = random.choice(self.pictures[:2])        # small and medium
             self.canvas.create_image(*self.spots[self.count], image=picture)
+            self.placed.append((*self.spots[self.count], picture))
             self.count += 1
 
     def destroy(self):

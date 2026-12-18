@@ -277,10 +277,11 @@ def mingle(app, now):
 
 # ------------------------------------------------------------ courtship
 class Courtship:
-    """Two parents circle each other under a nest; the baby appears when they are done."""
+    """Two parents circle each other under a nest; the baby appears when they are done.
+    With no baby, `then` is called instead (spawning in a nest: the eggs are laid)."""
 
-    def __init__(self, app, parents, baby, now):
-        self.app, self.fish, self.baby = app, parents, baby
+    def __init__(self, app, parents, baby, now, then=None):
+        self.app, self.fish, self.baby, self.then = app, parents, baby, then
         self.parents = [f.pet for f in parents]
         a, b = parents
         hy = max(a.half[1], b.half[1])

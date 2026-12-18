@@ -381,7 +381,7 @@ class FishShop:
 class MyFish:
     """Every fish you own, swimming or put away."""
     COLUMNS = (("name", "Name", 130), ("sex", "Gender", 70), ("type", "Type", 190), ("stage", "Stage", 75),
-               ("mood", "Mood", 70), ("where", "Where", 80))
+               ("mood", "Mood", 70), ("ribbons", "Ribbons", 60), ("where", "Where", 80))
 
     def __init__(self, app):
         self.app = app
@@ -455,7 +455,7 @@ class MyFish:
                 self.tree.delete(row)
         for index, (row, p) in enumerate(self.pets.items()):
             values = (p.name, f"{p.sign} {p.sex.title()}", p.type_name, p.stage.title(), p.mood,
-                      "In tank" if p.shown else "Put away")
+                      f"\u2605 {p.ribbons}" if p.ribbons else "", "In tank" if p.shown else "Put away")
             if not self.tree.exists(row):
                 self.tree.insert("", index, iid=row, values=values)
             elif tuple(self.tree.item(row, "values")) != values:
@@ -608,6 +608,95 @@ class Book:
                                  + ("found" if has else "not found yet"))
 
         canvas.bind("<Motion>", point)
+
+    def tick(self):
+        if self.alive():
+            self.refresh()
+            self.win.after(1000, self.tick)
+
+
+class Show:
+    """Today's fish show: a theme, five rivals, and one of your fish to enter."""
+
+    def __init__(self, app):
+        self.app = app
+        app.game.refresh_show(time.time())
+        self.win = box(app, "Fish show")
+        self.title = tk.Label(self.win, font=("Segoe UI", 12, "bold"), pady=6)
+        self.title.pack()
+        self.rules = tk.Label(self.win, justify="center", padx=14, text=(
+            f"Fish that fit the theme get +{g.SHOW_THEME} points. Rarer patterns, pricier tails, shimmer and giants\n"
+            f"score more, and so does a well-fed fish. Only healthy, fed adults can enter, one fish a day.\n"
+            f"1st place wins {g.SHOW_PRIZES[1]} coins and a ribbon (+{round(g.SELL_RIBBON * 100)}% sell value), "
+            f"2nd {g.SHOW_PRIZES[2]}, 3rd {g.SHOW_PRIZES[3]}."))
+        self.rules.pack()
+        self.entry = tk.Frame(self.win, pady=8)
+        self.entry.pack()
+        self.tree = ttk.Treeview(self.win, columns=("place", "fish", "score"), show="headings", height=6,
+                                 selectmode="none")
+        for key, title, width in (("place", "Place", 50), ("fish", "Fish", 330), ("score", "Score", 60)):
+            self.tree.heading(key, text=title)
+            self.tree.column(key, width=width, anchor="w")
+        self.tree.pack(padx=12)
+        self.tree.tag_configure("mine", background="#ffe9a8", font=("Segoe UI", 9, "bold"))
+        self.note = tk.Label(self.win, pady=8)
+        self.note.pack()
+        self.picks, self.shown, self.choice = {}, None, tk.StringVar(self.win)
+        self.refresh()
+        centre(app, self.win)
+        self.tick()
+
+    def alive(self):
+        return bool(self.win.winfo_exists())
+
+    def refresh(self):
+        game = self.app.game
+        game.refresh_show(time.time())
+        show = game.show
+        eligible = [p for p in game.own if game.can_enter(p)]
+        state = (show["day"], bool(show["result"]), tuple(id(p) for p in eligible))
+        self.title.config(text=f"{game.theme_name(show['theme'])}   \u2022   {time.strftime('%A')}'s show")
+        if state == self.shown:
+            return
+        self.shown = state
+        for child in self.entry.winfo_children():
+            child.destroy()
+        for row in self.tree.get_children():
+            self.tree.delete(row)
+        result = show["result"]
+        if result:
+            tk.Label(self.entry, font=("Segoe UI", 10, "bold"), text=(
+                f"{result['pet']} came {self.app_ordinal(result['place'])}"
+                + (f" and won {result['prize']} coins!" if result["prize"] else "."))).pack()
+            for n, row in enumerate(result["board"], 1):
+                self.tree.insert("", "end", values=(n, row["title"], row["score"]), tags=("mine",) if row["mine"] else ())
+            self.note.config(text="Come back tomorrow for the next show.")
+            return
+        for r in show["rivals"]:
+            self.tree.insert("", "end", values=("-", r["title"], "?"))
+        if not eligible:
+            tk.Label(self.entry, text="None of your fish can enter right now.").pack()
+            self.note.config(text="They need to be healthy, fed adults: feed or cure them, or let them grow.")
+            return
+        self.picks = {}
+        for p in eligible:
+            best = game.beauty(p.genome, show["theme"]) + g.SHOW_FED
+            suit = "  \u2605 fits the theme" if game.fits(show["theme"], p.genome) else ""
+            self.picks[f"{p.name}  -  {genes.title(p.genome)}  (about {best}){suit}"] = p
+        self.choice.set(max(self.picks, key=lambda k: game.beauty(self.picks[k].genome, show["theme"])))
+        tk.OptionMenu(self.entry, self.choice, *self.picks).pack(side="left", padx=6)
+        tk.Button(self.entry, text="Enter this fish", width=14, command=self.enter).pack(side="left")
+        self.note.config(text="Rivals are shown with their scores once you enter.")
+
+    @staticmethod
+    def app_ordinal(n):
+        return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+    def enter(self):
+        pet = self.picks.get(self.choice.get())
+        if pet:
+            self.app.enter_show(pet)
+            self.refresh()
 
     def tick(self):
         if self.alive():

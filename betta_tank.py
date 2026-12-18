@@ -54,6 +54,10 @@ def log(text):
         pass
 
 
+def ordinal(n):
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
 def names(pets):
     """"Coral", "Coral and Pip", "Coral, Pip and 2 more"."""
     if len(pets) > 2:
@@ -101,7 +105,8 @@ class App:
         self.sound_choice = tk.BooleanVar(value=self.game.sound)
         self.dialogs, self.my_fish_window, self.daily_window = [], None, None
         self.wallpaper_window = None
-        self.book_window = None
+        self.book_window = self.show_window = None
+        self.last_theme = None                   # the wallpaper the theme last asked for
         self.shop_window = None
         self.game.refresh_daily(time.time())
         self.sync_fish()
@@ -246,6 +251,9 @@ class App:
         """End the courtship: the baby appears."""
         court, self.court = self.court, None
         court.end(time.time())
+        if court.then:                                # a dance before laying eggs
+            court.then()
+            return
         baby = court.baby
         if baby not in self.game.fish:
             return
@@ -253,14 +261,14 @@ class App:
             self.arriving[baby] = (court.x, court.y)
         self.announce(baby)
 
-    def announce(self, baby):
+    def announce(self, baby, text="A baby is born!"):
         self.sync_fish()
         self.refresh_my_fish()
         fish = next((f for f in self.fishes if f.pet is baby), None)
         if fish:
-            self.say("A baby is born!", 4, fish)
+            self.say(text, 4, fish)
         else:
-            self.say("A baby is born! The tank is full,\nso it is waiting in My fish.\n(Shop > Bigger tank)", 5)
+            self.say(text + " The tank is full,\nso it is waiting in My fish.\n(Shop > Bigger tank)", 5)
 
     # ------------------------------------------------------------ the bubble nest
     def can_nest(self, fish):
@@ -278,7 +286,7 @@ class App:
     def blow_nest(self, fish):
         if not self.nest:
             self.nest = Nest(self.root, fish.pet, self.nest_x(fish), self.top,
-                             [self.picture(ITEMS, f"bubble_{i}.png") for i in range(3)], self.pop_nest)
+                             [self.picture(ITEMS, f"bubble_{i}.png") for i in range(3)], self.nest_click)
         self.nest.add()
         self.bubbles.puff(fish.mouth_point)
 
@@ -291,10 +299,81 @@ class App:
             self.bubbles.puff(lambda: (x + random.uniform(-40, 40), top + 40), 4, gap=1)
 
     def tend_nest(self):
-        """A nest breaks up when its builder goes hungry, falls sick or leaves the tank."""
+        """A nest breaks up when its builder goes hungry, falls sick or leaves the tank.
+        Eggs in it are lost then, but only wait while you are in the sandbox."""
+        game, now = self.game, time.time()
+        if game.sandbox:
+            if self.nest and self.nest.eggs:
+                self.pop_nest()                       # out of sight; the eggs are kept
+            return
+        if game.clutch and not self.nest:
+            self.restore_nest()
         pet = self.nest and self.nest.owner
-        if pet and (pet not in self.game.tank or pet.sick or pet.hunger >= g.HUNGRY):
+        if pet and (pet not in game.tank or pet.sick or pet.hunger >= g.HUNGRY):
+            lost = self.nest.eggs
             self.pop_nest()
+            if lost:
+                game.clutch = None
+                self.persist()
+                self.say("The nest broke up, and the eggs\nwere lost. Keep the builder fed!", 5)
+        elif self.nest and self.nest.eggs:
+            self.nest.set_eggs(game.egg_progress(now))
+
+    def nest_click(self):
+        if self.game.clutch and self.nest and self.nest.eggs:
+            self.say("Careful, there are eggs in there!", 3)
+        else:
+            self.pop_nest()
+
+    def restore_nest(self):
+        """Eggs from before you closed the game or visited the sandbox: build their nest again."""
+        egg = self.game.clutch
+        owner = next((p for p in self.game.tank if p.name == egg["owner"] and not p.sick), None)
+        if not owner:
+            self.game.clutch = None                   # nobody left to look after them
+            return
+        if time.time() >= egg["ready"]:
+            return                                    # hatching now: no nest needed
+        self.nest = Nest(self.root, owner, min(max(egg["x"], self.left + 200), self.right - 200), self.top,
+                         [self.picture(ITEMS, f"bubble_{i}.png") for i in range(3)], self.nest_click)
+        self.nest.fill()
+        self.nest.set_eggs(self.game.egg_progress(time.time()))
+
+    def spawn(self, owner, partner):
+        """The pair dance under the nest, then lay eggs: a free baby in ten minutes."""
+        game = self.game
+        if not (self.nest and self.nest.full and self.nest.owner is owner and not game.clutch
+                and partner in game.partners(owner) and owner.shown and partner.shown):
+            return
+        if self.court:
+            self.born()                               # one courtship at a time
+        parents = [f for pet in (owner, partner) for f in self.fishes if f.pet is pet and not f.dragging]
+        if len(parents) == 2:
+            self.court = social.Courtship(self, parents, None, time.time(),
+                                          then=lambda: self.lay_eggs(owner, partner))
+        else:
+            self.lay_eggs(owner, partner)
+
+    def lay_eggs(self, owner, partner):
+        if not (self.nest and self.nest.full and self.nest.owner is owner):
+            return                                    # the nest broke up during the dance
+        if not self.game.lay(owner, partner, time.time(), self.nest.x):
+            return
+        self.nest.set_eggs(0.0)
+        self.persist()
+        for pet in (owner, partner):
+            fish = next((f for f in self.fishes if f.pet is pet), None)
+            if fish:
+                self.bubbles.puff(fish.mouth_point, 3, gap=2, limit=14)
+        self.say(f"Eggs in the nest! They hatch in {g.EGG_TIME // 60} minutes.\nKeep {owner.name} fed.", 6)
+
+    def hatched(self, baby):
+        x = self.nest.x if self.nest else None
+        self.pop_nest()
+        self.art_for(baby)
+        self.arriving[baby] = (x, self.top + 60) if x else None
+        self.persist()
+        self.announce(baby, "The eggs hatched!")
 
     def bubble_click(self, event, sprite):
         if self.overlay:
@@ -679,6 +758,11 @@ class App:
         m.add_command(label=f"My fish...  ({len(self.fishes)}/{game.capacity} swimming, {len(game.fish)} owned)",
                       command=self.show_my_fish)
         m.add_command(label="Add a fish from a code...", command=lambda: mytank.ask_code(self))
+        self.game.refresh_show(time.time())
+        won = game.show["result"]
+        m.add_command(label="Fish show...  (" + ("sandbox: closed" if game.sandbox else
+                      f"entered: {ordinal(won['place'])}" if won else game.theme_name(game.show["theme"])) + ")",
+                      state="disabled" if game.sandbox else "normal", command=self.show_fish_show)
         m.add_command(label=f"Collection book...  ({len(game.book['combos'])}/{game.book_size()})",
                       command=self.show_book)
 
@@ -740,6 +824,14 @@ class App:
                     papers.add_radiobutton(label=g.BACKGROUNDS[key][0], value=key, variable=self.wallpaper_choice,
                                            command=lambda k=key: self.use_wallpaper(k))
             m.add_cascade(label="Wallpaper", menu=papers)
+        if len(game.backgrounds) >= 2:
+            themes = tk.Menu(m, tearoff=0)
+            self.theme_choice = tk.StringVar(value=game.theme_mode)
+            for mode, label in g.THEME_MODES.items():
+                themes.add_radiobutton(label=label, value=mode, variable=self.theme_choice,
+                                       command=lambda md=mode: self.set_theme(md))
+            m.add_cascade(label="Tank theme", menu=themes)
+        m.add_command(label="Take a photo", command=self.take_photo)
         self.sound_choice.set(game.sound)
         m.add_checkbutton(label="Coin sounds", variable=self.sound_choice, command=self.set_sound)
         m.add_separator()
@@ -815,6 +907,29 @@ class App:
                             command=lambda o=other: self.breed(pet, o),
                             state="normal" if game.coins >= game.breed_cost else "disabled")
         menu.add_cascade(label=f"Breed with...  ({price})", menu=sub)
+        self.nest_menu(menu, pet)
+
+    def nest_menu(self, menu, pet):
+        """Free breeding in a full nest, for the builder and a partner."""
+        game, nest = self.game, self.nest
+        if not nest or game.sandbox:
+            return
+        if game.clutch:
+            menu.add_command(label="Spawn in the nest  (there are eggs already)", state="disabled")
+        elif not nest.full:
+            menu.add_command(label="Spawn in the nest  (the nest is not full yet)", state="disabled")
+        else:
+            owner = nest.owner
+            mates = ([p for p in game.partners(pet) if p.shown] if pet is owner
+                     else [owner] if owner in game.partners(pet) and owner.shown else [])
+            if not mates:
+                menu.add_command(label="Spawn in the nest  (needs the builder and a partner)", state="disabled")
+                return
+            sub = tk.Menu(menu, tearoff=0)
+            for other in mates:
+                sub.add_command(label=f"{other.name} {other.sign}  -  {other.type_name}",
+                                command=lambda o=other: self.spawn(owner, pet if pet is not owner else o))
+            menu.add_cascade(label="Spawn in the nest...  (free, hatches later)", menu=sub)
 
     def breed(self, mum, dad):
         if self.court:
@@ -980,6 +1095,7 @@ class App:
 
     def use_wallpaper(self, key):
         if self.game.use_wallpaper(key):
+            self.game.pick_for_period(key, time.time())
             self.apply_wallpaper()
             self.persist()
 
@@ -1000,6 +1116,99 @@ class App:
         except (OSError, KeyError):
             log("wallpaper: " + traceback.format_exc())
             self.say("I couldn't change your wallpaper.", 4)
+
+    def check_theme(self, now):
+        """Day and night, or a new wallpaper each day: change it when the theme's choice changes,
+        so a wallpaper you pick yourself stays until then."""
+        key = self.game.scheduled_wallpaper(now)
+        if key and key != self.last_theme:
+            self.last_theme = key
+            if key != self.game.wallpaper and self.game.use_wallpaper(key):
+                self.apply_wallpaper()
+                self.persist()
+
+    def set_theme(self, mode):
+        self.game.set_theme_mode(mode)
+        self.last_theme = None
+        if mode == "daynight":                        # what is on now becomes this time of day's
+            self.game.pick_for_period(self.game.wallpaper, time.time())
+        self.check_theme(time.time())
+        self.persist()
+        if mode != "off":
+            self.say(f"Tank theme: {g.THEME_MODES[mode].lower()}.", 4)
+
+    # ------------------------------------------------------------ photo mode
+    def photo_background(self, Image, width, height):
+        """The wallpaper behind the tank, scaled to fill the picture; plain water if there is none."""
+        game = self.game
+        path = (paths.background_file(g.BACKGROUNDS[game.wallpaper][2]) if game.wallpaper
+                else game.original_wallpaper or win.get_wallpaper())
+        try:
+            image = Image.open(path).convert("RGB")
+            scale = max(width / image.width, height / image.height)
+            image = image.resize((max(width, round(image.width * scale)), max(height, round(image.height * scale))))
+            left, top = (image.width - width) // 2, (image.height - height) // 2
+            return image.crop((left, top, left + width, top + height))
+        except (OSError, ValueError, TypeError):
+            water = Image.new("RGB", (1, 2))
+            water.putpixel((0, 0), (36, 128, 178))
+            water.putpixel((0, 1), (10, 40, 86))
+            return water.resize((width, height), Image.BILINEAR)
+
+    def take_photo(self):
+        """Save the tank as a picture: the wallpaper, the fish and everything else you see."""
+        try:
+            from PIL import Image, ImageDraw
+        except ImportError:
+            self.say("Photos need the Pillow package.", 4)
+            return
+        width, height = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
+        photo = self.photo_background(Image, width, height).convert("RGBA")
+        temp, cache = os.path.join(paths.DATA, "photo_temp.png"), {}
+
+        def pil(image):
+            if id(image) not in cache:
+                image.write(temp, format="png")
+                cache[id(image)] = Image.open(temp).convert("RGBA")
+            return cache[id(image)]
+
+        def put(image, x, y):
+            photo.paste(image, (round(x), round(y)), image)
+
+        def sprite(s):
+            if s.place and s.win.winfo_viewable():
+                w, h, x, y = s.place
+                put(pil(s.image), x + (w - s.image.width()) // 2, y + s.head)
+
+        try:
+            for s in list(self.decor.values()) + list(self.helpers.values()):
+                sprite(s)
+            if self.nest:
+                import nest as nest_module
+                x0, y0 = self.nest.x - nest_module.WIDTH / 2, self.top
+                for x, y, picture in self.nest.placed:
+                    put(pil(picture), x0 + x - picture.width() / 2, y0 + y - picture.height() / 2)
+                if self.nest.eggs:
+                    draw = ImageDraw.Draw(photo)
+                    for x, y in self.nest.egg_spots():
+                        draw.ellipse((x0 + x - 3, y0 + y - 4, x0 + x + 3, y0 + y + 4), fill="#f6ecd2", outline="#b9a878")
+            for s in self.bubbles.sprites + self.pellets + self.coins + self.effects + [f.sprite for f in self.fishes]:
+                sprite(s)
+            folder = os.path.join(os.path.expanduser("~"), "Pictures", "Betta Tank")
+            os.makedirs(folder, exist_ok=True)
+            file = os.path.join(folder, time.strftime("Betta Tank %Y-%m-%d %H-%M-%S.png"))
+            photo.convert("RGB").save(file)
+        except (OSError, tk.TclError):
+            log("photo: " + traceback.format_exc())
+            self.say("I couldn't save the photo.", 4)
+            return
+        finally:
+            try:
+                os.remove(temp)
+            except OSError:
+                pass
+        self.say("Photo saved in\nPictures\\Betta Tank", 4)
+        self.last_photo = file
 
     def show_wallpapers(self):
         if self.wallpaper_window and self.wallpaper_window.alive():
@@ -1024,6 +1233,23 @@ class App:
         else:
             self.stop_feeding()
             self.my_fish_window = mytank.MyFish(self)
+
+    def show_fish_show(self):
+        if self.show_window and self.show_window.alive():
+            self.show_window.win.lift()
+            self.show_window.win.focus_force()
+        else:
+            self.stop_feeding()
+            self.show_window = mytank.Show(self)
+
+    def enter_show(self, pet):
+        result = self.game.enter_show(pet)
+        if result:
+            self.persist()
+            self.refresh_my_fish()
+            self.say(f"{pet.name} came {ordinal(result['place'])}!" +
+                     (f"\n+{result['prize']} coins" if result["prize"] else "\nBetter luck tomorrow."), 5)
+        return result
 
     def show_book(self):
         if self.book_window and self.book_window.alive():
@@ -1137,6 +1363,10 @@ class App:
                 self.drop_coin(swimming[pet], event)
             else:
                 (hungry if event == "hungry" else sick).append(pet)
+        baby = self.game.hatch(now)
+        if baby:
+            self.hatched(baby)
+        self.check_theme(now)
         if not self.game.sandbox:
             new = self.game.discover()
             if new:

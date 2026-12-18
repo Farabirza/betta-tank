@@ -359,6 +359,211 @@ class RandomFish(unittest.TestCase):
             self.assertEqual(genes.type_of(genome), kind)
 
 
+class TankThemes(unittest.TestCase):
+    NOON, MIDNIGHT = 1_800_000_000, 1_800_000_000
+
+    def moments(self):
+        import time as t
+        day = t.mktime((2027, 1, 15, 12, 0, 0, 0, 0, -1))
+        return day, t.mktime((2027, 1, 15, 23, 0, 0, 0, 0, -1)), day + 86400
+
+    def test_off_changes_nothing(self):
+        game = g.Game(0)
+        game.backgrounds = {"sunlit", "moonlit"}
+        self.assertIsNone(game.scheduled_wallpaper(self.moments()[0]))
+
+    def test_day_and_night_use_your_picks_or_the_default_pair(self):
+        game = g.Game(0)
+        noon, midnight, _ = self.moments()
+        game.set_theme_mode("daynight")
+        self.assertIsNone(game.scheduled_wallpaper(noon))            # you own neither
+        game.backgrounds = {"sunlit", "moonlit", "reef"}
+        self.assertEqual((game.scheduled_wallpaper(noon), game.scheduled_wallpaper(midnight)), ("sunlit", "moonlit"))
+        game.pick_for_period("reef", noon)                           # choosing one sets this time of day
+        self.assertEqual((game.scheduled_wallpaper(noon), game.scheduled_wallpaper(midnight)), ("reef", "moonlit"))
+        game.pick_for_period("ruins", noon)                          # not owned: ignored
+        self.assertEqual(game.scheduled_wallpaper(noon), "reef")
+
+    def test_daily_rotation_changes_each_day_and_only_uses_owned_ones(self):
+        game = g.Game(0)
+        game.backgrounds = {"sunlit", "reef", "ruins"}
+        game.set_theme_mode("daily")
+        noon, _, tomorrow = self.moments()
+        a, b = game.scheduled_wallpaper(noon), game.scheduled_wallpaper(tomorrow)
+        self.assertIn(a, game.backgrounds)
+        self.assertNotEqual(a, b)
+        self.assertEqual(game.scheduled_wallpaper(noon + 600), a)
+        game.set_theme_mode("nonsense")
+        self.assertEqual(game.theme_mode, "daily")
+
+    def test_the_theme_is_saved(self):
+        game = g.Game(0)
+        game.backgrounds = {"sunlit", "moonlit", "reef"}
+        game.set_theme_mode("daynight")
+        game.theme_picks = {"day": "reef"}
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game.save(path)
+            back = g.Game.load(path, 0)
+            data = json.load(open(path))
+            data["theme"] = {"mode": "bogus", "day": "nope"}
+            json.dump(data, open(path, "w"))
+            ruined = g.Game.load(path, 0)
+        self.assertEqual((back.theme_mode, back.theme_picks), ("daynight", {"day": "reef"}))
+        self.assertEqual((ruined.theme_mode, ruined.theme_picks), ("off", {}))
+
+
+class NestEggs(unittest.TestCase):
+    def pair(self, game):
+        game.own.clear()
+        for sex in ("male", "female"):
+            pet = game.new_fish(g.BRED, genes.plain("halfmoon"))
+            pet.xp, pet.hunger, pet.sex = g.STAGES[-1][1], 0.0, sex
+        return game.own
+
+    def test_a_pair_lays_free_eggs_that_hatch_into_a_baby_later(self):
+        game = g.Game(0)
+        male, female = self.pair(game)
+        coins = game.coins
+        self.assertTrue(game.lay(male, female, 1000, 300))
+        self.assertEqual(game.coins, coins)                          # free
+        self.assertIsNone(game.lay(male, female, 1000, 300))         # one clutch at a time
+        self.assertIsNone(game.hatch(1000 + g.EGG_TIME - 1))
+        self.assertEqual(game.egg_progress(1000 + g.EGG_TIME / 2), .5)
+        count = len(game.own)
+        baby = game.hatch(1000 + g.EGG_TIME)
+        self.assertEqual((len(game.own), baby.stage, game.clutch), (count + 1, "baby", None))
+        self.assertEqual(baby.kind, g.BRED)
+
+    def test_same_sex_sick_or_put_away_fish_cannot_spawn(self):
+        game = g.Game(0)
+        male, female = self.pair(game)
+        female.sick = True
+        self.assertIsNone(game.lay(male, female, 0, 0))
+        female.sick, female.shown = False, False
+        self.assertIsNone(game.lay(male, female, 0, 0))
+        female.shown, female.sex = True, "male"
+        self.assertIsNone(game.lay(male, female, 0, 0))
+
+    def test_eggs_wait_in_the_sandbox_and_cannot_be_laid_there(self):
+        game = g.Game(0)
+        male, female = self.pair(game)
+        game.lay(male, female, 0, 0)
+        game.set_sandbox(True)
+        self.assertIsNone(game.hatch(10 * g.EGG_TIME))
+        self.assertEqual(len(game.fish), len(game.play))
+        game.set_sandbox(False)
+        self.assertTrue(game.hatch(10 * g.EGG_TIME))
+        game.set_sandbox(True)
+        male, female = game.play[0], game.play[0]
+        self.assertIsNone(game.lay(male, female, 0, 0))
+
+    def test_eggs_are_saved_and_damaged_eggs_are_forgotten(self):
+        game = g.Game(0)
+        male, female = self.pair(game)
+        game.lay(male, female, 5000, 321)
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game.save(path)
+            back = g.Game.load(path, 0)
+            self.assertEqual(back.clutch, game.clutch)
+            data = json.load(open(path))
+            data["clutch"]["genes"] = {"body": 1}
+            json.dump(data, open(path, "w"))
+            ruined = g.Game.load(path, 0)
+        self.assertIsNone(ruined.clutch)
+        self.assertEqual(len(ruined.own), len(game.own))
+
+
+class FishShows(unittest.TestCase):
+    def adult(self, game, genome):
+        pet = game.new_fish(g.BRED, genome)
+        pet.xp, pet.hunger = g.STAGES[-1][1], 0.0
+        return pet
+
+    def test_a_show_has_a_theme_and_the_same_rivals_all_day(self):
+        a, b = g.Game(0), g.Game(0)
+        a.refresh_show(1_800_000_000)
+        b.refresh_show(1_800_000_000 + 600)
+        self.assertEqual(a.show, b.show)
+        self.assertEqual(len(a.show["rivals"]), g.SHOW_RIVALS)
+        self.assertFalse(a.refresh_show(1_800_000_000 + 60))
+        self.assertTrue(a.refresh_show(1_800_000_000 + 86400 * 2))
+
+    def test_rare_fish_that_fit_the_theme_beat_plain_ones(self):
+        theme = ("pattern", "koi")
+        plain = genes.plain("veiltail")
+        koi = genes.plain("halfmoon")
+        koi["pattern"] = ["koi", "koi"]
+        self.assertGreater(g.Game.beauty(koi, theme), g.Game.beauty(plain, theme) + g.SHOW_THEME)
+        self.assertTrue(g.Game.fits(theme, koi) and not g.Game.fits(theme, plain))
+        self.assertEqual(g.Game.beauty(koi) , g.Game.beauty(koi, ("pattern", "ombre")))
+
+    def test_entering_pays_by_place_gives_a_ribbon_and_happens_once(self):
+        game = g.Game(0)
+        game.refresh_show(1_800_000_000)
+        game.show["rivals"] = [{"title": "weak", "score": 1}] * g.SHOW_RIVALS
+        pet = self.adult(game, genes.plain("rosetail"))
+        before = game.coins
+        result = game.enter_show(pet)
+        self.assertEqual((result["place"], result["prize"], pet.ribbons), (1, g.SHOW_PRIZES[1], 1))
+        self.assertEqual(game.coins, before + g.SHOW_PRIZES[1])
+        self.assertEqual(sum(b["mine"] for b in result["board"]), 1)
+        self.assertIsNone(game.enter_show(pet))                      # one entry a day
+        self.assertIsNone(game.enter_show(self.adult(game, genes.plain("halfmoon"))))
+
+    def test_losing_pays_nothing(self):
+        game = g.Game(0)
+        game.refresh_show(1_800_000_000)
+        game.show["rivals"] = [{"title": "strong", "score": 10_000}] * g.SHOW_RIVALS
+        result = game.enter_show(self.adult(game, genes.plain("veiltail")))
+        self.assertEqual((result["place"], result["prize"]), (g.SHOW_RIVALS + 1, 0))
+
+    def test_only_fed_healthy_grown_fish_in_the_real_tank_can_enter(self):
+        game = g.Game(0)
+        game.refresh_show(1_800_000_000)
+        pet = self.adult(game, genes.plain("plakat"))
+        self.assertTrue(game.can_enter(pet))
+        pet.sick = True
+        self.assertFalse(game.can_enter(pet))
+        pet.sick, pet.hunger = False, g.PECKISH
+        self.assertFalse(game.can_enter(pet))
+        pet.hunger, pet.xp = 0.0, 0
+        self.assertFalse(game.can_enter(pet))
+        pet.xp = g.STAGES[-1][1]
+        game.set_sandbox(True)
+        self.assertFalse(game.can_enter(pet))
+
+    def test_ribbons_raise_the_sell_value_up_to_a_limit(self):
+        game = g.Game(0)
+        pet = self.adult(game, genes.plain("halfmoon"))
+        base = game.sell_value(pet)
+        pet.ribbons = 2
+        self.assertEqual(game.sell_value(pet), round(base * 1.2))
+        pet.ribbons = 50
+        self.assertEqual(game.sell_value(pet), round(base * (1 + g.SELL_RIBBON * g.SELL_RIBBONS)))
+
+    def test_show_and_ribbons_are_saved_and_a_damaged_show_is_forgotten(self):
+        game = g.Game(0)
+        game.refresh_show(1_800_000_000)
+        pet = self.adult(game, genes.plain("rosetail"))
+        game.show["rivals"] = [{"title": "weak", "score": 1}] * g.SHOW_RIVALS
+        game.enter_show(pet)
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game.save(path)
+            back = g.Game.load(path, 0)
+            self.assertEqual(back.show, game.show)
+            self.assertEqual([p.ribbons for p in back.own], [p.ribbons for p in game.own])
+            data = json.load(open(path))
+            data["show"]["rivals"] = [{"nonsense": 1}]
+            json.dump(data, open(path, "w"))
+            ruined = g.Game.load(path, 0)
+            self.assertEqual(ruined.show["theme"], None)
+            self.assertEqual(len(ruined.own), len(game.own))        # the save itself was not thrown away
+            self.assertFalse(os.path.exists(path + ".bak"))
+
+
 class FishCodes(unittest.TestCase):
     def test_every_fish_survives_a_round_trip(self):
         rng = random.Random(5)
