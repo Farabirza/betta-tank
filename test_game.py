@@ -359,6 +359,46 @@ class RandomFish(unittest.TestCase):
             self.assertEqual(genes.type_of(genome), kind)
 
 
+class FishCodes(unittest.TestCase):
+    def test_every_fish_survives_a_round_trip(self):
+        rng = random.Random(5)
+        for kind in genes.TYPES:
+            for _ in range(20):
+                fish = genes.random_fish(kind, rng)
+                fish["giant"] = [rng.random() < .5, rng.random() < .5]
+                code = genes.to_code(fish)
+                self.assertTrue(code.startswith("BETTA-"))
+                self.assertEqual(genes.from_code(code), fish)
+
+    def test_codes_forgive_spaces_and_case_but_not_typos(self):
+        fish = genes.random_fish("halfmoon", random.Random(1))
+        code = genes.to_code(fish)
+        self.assertEqual(genes.from_code("  " + code.lower().replace("-", " ") + "\n"), fish)
+        self.assertEqual(genes.from_code(code.replace("-", "")), fish)
+        bad = code[:12] + ("A" if code[12] != "A" else "B") + code[13:]
+        self.assertIsNone(genes.from_code(bad))
+        for junk in ("", "hello", "BETTA-", code[:-5], None, 42):
+            self.assertIsNone(genes.from_code(junk))
+
+    def test_the_code_lists_cover_every_pattern_and_tail(self):
+        self.assertEqual(set(genes.CODE_PATTERNS), set(genes.PATTERNS))
+        self.assertEqual(set(genes.CODE_TAILS), set(genes.TAILS))
+        self.assertEqual(len(set(genes.CODE_PATTERNS)), len(genes.CODE_PATTERNS))
+
+    def test_adopting_costs_coins_and_gives_a_baby(self):
+        game = g.Game(0)
+        fish = genes.random_fish("comb", random.Random(2))
+        self.assertIsNone(game.adopt(fish))                         # no coins
+        game.coins = 100
+        pet = game.adopt(fish)
+        self.assertEqual((pet.stage, pet.genome, game.coins), ("baby", fish, 100 - g.BREED_COST))
+        game.set_sandbox(True)
+        before = game.coins
+        self.assertTrue(game.adopt(fish))
+        self.assertEqual(game.coins, before)                        # free in the sandbox
+        self.assertIsNone(game.adopt(None))
+
+
 class CollectionBook(unittest.TestCase):
     def test_owned_fish_go_in_the_book_and_stay_after_selling(self):
         game = g.Game(0)

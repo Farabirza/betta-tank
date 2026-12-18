@@ -120,6 +120,62 @@ def ask_look(app, pet):
     return d
 
 
+def ask_code(app):
+    """Paste a friend's fish code to get that fish as a baby."""
+    d = box(app, "Add a fish from a code")
+    price = app.game.breed_cost
+    tk.Label(d, padx=20, pady=8, justify="left", text="Paste a fish code (it starts with BETTA-).\n"
+             "The fish arrives as a baby, " + (f"for {price} coins." if price else "free in the sandbox.")).pack()
+    entry = tk.Entry(d, width=76)
+    entry.pack(padx=20)
+    shown = tk.Label(d, pady=6, justify="left")
+    shown.pack()
+    swatches = tk.Frame(d)
+    swatches.pack()
+    add = tk.Button(d, text="Add fish", width=12, state="disabled")
+    add.pack(pady=8)
+    found = {}
+
+    def check(event=None):
+        genome = genes.from_code(entry.get())
+        found["genome"] = genome
+        for child in swatches.winfo_children():
+            child.destroy()
+        if genome:
+            look = genes.phenotype(genome)
+            shown.config(text=genes.title(genome), font=("Segoe UI", 10, "bold"), fg="black")
+            for part in ("body", "fin", "accent"):
+                tk.Label(swatches, width=2, bg="#%02x%02x%02x" % tuple(look[part]), relief="solid", bd=1).pack(
+                    side="left", padx=2)
+        else:
+            shown.config(text="" if not entry.get().strip() else "That is not a whole fish code.",
+                         font=("Segoe UI", 9), fg="#a00")
+        add.config(state="normal" if genome and app.game.coins >= price else "disabled")
+
+    def paste():
+        try:
+            text = d.clipboard_get()
+        except tk.TclError:
+            return
+        entry.delete(0, "end")
+        entry.insert(0, text.strip())
+        check()
+
+    def done(event=None):
+        if found.get("genome") and app.game.coins >= price:
+            d.destroy()
+            app.adopt(found["genome"])
+
+    entry.bind("<KeyRelease>", check)
+    d.bind("<Return>", done)
+    add.config(command=done)
+    tk.Button(d, text="Paste", width=8, command=paste).pack(before=shown)
+    centre(app, d)
+    entry.focus_force()
+    d.entry, d.check, d.done, d.paste = entry, check, done, paste
+    return d
+
+
 class Daily:
     """Today's fish for sale, one card each."""
 

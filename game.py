@@ -439,6 +439,13 @@ class Game:
         self.coins -= self.breed_cost
         return self.new_fish(BRED, genes.breed(mum.genome, dad.genome, self.rng))
 
+    def adopt(self, genome):
+        """A fish from a shared code, as a baby.  None if you can't afford it (free in the sandbox)."""
+        if not genome or self.coins < self.breed_cost:
+            return None
+        self.coins -= self.breed_cost
+        return self.new_fish(BRED, genome)
+
     # ------------------------------------------------------------ sandbox
     def set_sandbox(self, on):
         """Your own fish are paused while you play.  The first visit starts with copies of

@@ -657,6 +657,8 @@ class App:
         if fish and fish.pet.stage == "adult":
             self.breed_menu(m, fish.pet)
         if fish:
+            m.add_command(label="Copy fish code", state="disabled" if fish.pet.hidden else "normal",
+                          command=lambda: self.copy_code(fish.pet))
             m.add_command(label="Rename...", command=lambda: mytank.ask_name(self, fish.pet))
             alone = "normal" if len(self.fishes) > 1 else "disabled"
             m.add_command(label="Put this fish away", state=alone,
@@ -676,6 +678,7 @@ class App:
                           state="normal" if len(self.fishes) < game.capacity else "disabled")
         m.add_command(label=f"My fish...  ({len(self.fishes)}/{game.capacity} swimming, {len(game.fish)} owned)",
                       command=self.show_my_fish)
+        m.add_command(label="Add a fish from a code...", command=lambda: mytank.ask_code(self))
         m.add_command(label=f"Collection book...  ({len(game.book['combos'])}/{game.book_size()})",
                       command=self.show_book)
 
@@ -879,6 +882,21 @@ class App:
         else:
             self.say("The tank is full, so your new fish\nis waiting in My fish.\n(Shop > Bigger tank)", 5)
         mytank.ask_name(self, pet, "Name your new fish")
+
+    def copy_code(self, pet):
+        """Put a fish's code on the clipboard, to send to a friend."""
+        if pet.hidden:
+            return
+        self.root.clipboard_clear()
+        self.root.clipboard_append(genes.to_code(pet.genome))
+        self.root.update()                            # keeps it on the clipboard after we close
+        self.say(f"{pet.name}'s code is copied.\nPaste it to a friend!", 4)
+
+    def adopt(self, genome):
+        pet = self.game.adopt(genome)
+        if pet:
+            self.welcome(pet)
+        return pet
 
     def add_free(self, kind):
         pet = self.game.add_free(kind)

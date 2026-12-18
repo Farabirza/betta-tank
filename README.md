@@ -73,6 +73,17 @@ with each other to see hidden traits come out.
 A new fish's pictures are painted on your PC, which takes a few seconds; until then it shows as a
 plain red fish of its type.
 
+## Fish codes
+
+Share a fish as a line of text, like `BETTA-AEPB4-KA6DY-...`:
+
+- **Copy fish code** (right-click a fish) puts its code on the clipboard. A mystery baby has none yet.
+- **Add a fish from a code...** (right-click menu) takes a pasted code, shows the fish, and adds it
+  as a **baby** for 50 coins (free in the sandbox). It still has to grow up, and its gender is new.
+- The code holds the fish's colours, pattern, tail and hidden traits, so its babies come out the same
+  as the original's. A mistyped or cut-off code is refused. Codes keep working in later versions:
+  new patterns and tails are only ever added to the end of the lists in `genes.py`.
+
 ## Collection book
 
 Right-click a fish or the tray icon > **Collection book**. It records every look you have ever owned,

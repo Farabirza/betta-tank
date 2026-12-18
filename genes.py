@@ -2,10 +2,13 @@
 
 A genome is a plain dict that goes into save.json.  Colours blend, shapes follow dominance.
 """
+import base64
 import colorsys
 import hashlib
 import json
 import random
+import struct
+import zlib
 
 PATTERNS = ["solid", "ombre", "butterfly", "cambodian", "mustard gas", "marble", "samurai",
             "dragon scale", "koi", "galaxy", "alien"]                  # dominant first: rare ones hide
@@ -183,6 +186,49 @@ def clean(genome):
                 "giant": pair("giant", flag) if "giant" in genome else [False, False],   # older saves
                 "seed": pair("seed", lambda v: type(v) is int and 0 <= v < 1 << 30)}
     except (KeyError, TypeError, ValueError):
+        return None
+
+
+# A fish as a short text to share.  These two lists are part of the format: never reorder them,
+# only add new patterns and tails at the end, so every code ever shared keeps working.
+CODE_PATTERNS = ["solid", "ombre", "butterfly", "marble", "koi", "cambodian", "mustard gas", "samurai",
+                 "dragon scale", "galaxy", "alien"]
+CODE_TAILS = ["veil", "delta", "plakat", "halfmoon", "spade", "crown", "double", "rosetail", "halfsun",
+              "overhalfmoon", "round", "comb", "feathertail", "wild"]
+CODE_PREFIX = "BETTA"
+
+
+def to_code(genome):
+    """BETTA-XXXXX-XXXXX-...: the whole genome, with a check so a typo is noticed."""
+    flags = 0
+    for bit, trait in enumerate(("ears", "shimmer", "giant")):
+        flags |= (genome[trait][0] << (2 * bit)) | (genome[trait][1] << (2 * bit + 1))
+    data = struct.pack(">B18B2B2BB2I", 1, *[x for c in COLOURS for v in genome[c] for x in v],
+                       *[CODE_PATTERNS.index(v) for v in genome["pattern"]],
+                       *[CODE_TAILS.index(v) for v in genome["tail"]], flags, *genome["seed"])
+    data += struct.pack(">H", zlib.crc32(data) & 0xFFFF)
+    text = base64.b32encode(data).decode().rstrip("=")
+    return "-".join([CODE_PREFIX] + [text[i:i + 5] for i in range(0, len(text), 5)])
+
+
+def from_code(text):
+    """The genome in a code, or None if it is not a whole, correct code.  Never raises."""
+    try:
+        text = "".join(c for c in str(text).upper() if c.isalnum())
+        if text.startswith(CODE_PREFIX):
+            text = text[len(CODE_PREFIX):]
+        data = base64.b32decode(text + "=" * (-len(text) % 8))
+        if len(data) != 34 or data[0] != 1 or zlib.crc32(data[:-2]) & 0xFFFF != struct.unpack(">H", data[-2:])[0]:
+            return None
+        v = struct.unpack(">B18B2B2BB2I", data[:-2])
+        colours = [[list(v[1 + 6 * k + 3 * j:4 + 6 * k + 3 * j]) for j in range(2)] for k in range(3)]
+        flags = v[23]
+        bit = lambda n: bool(flags >> n & 1)
+        return clean({**dict(zip(COLOURS, colours)),
+                      "pattern": [CODE_PATTERNS[i] for i in v[19:21]], "tail": [CODE_TAILS[i] for i in v[21:23]],
+                      "ears": [bit(0), bit(1)], "shimmer": [bit(2), bit(3)], "giant": [bit(4), bit(5)],
+                      "seed": list(v[24:26])})
+    except (ValueError, TypeError, IndexError, struct.error):
         return None
 
 
