@@ -208,6 +208,7 @@ class Game:
         self.original_wallpaper = ""     # where to find your own, to put it back
         self.food = {}                   # treat -> pieces in stock
         self.feed = PELLET               # what the feeder drops
+        self.book = {"types": set(), "patterns": set(), "extras": set(), "combos": set()}
         self.last = now
 
     @property
@@ -225,6 +226,30 @@ class Game:
         while f"Betta {n}" in taken:
             n += 1
         return f"Betta {n}"
+
+    # ------------------------------------------------------------ collection book
+    def discover(self):
+        """Write every look your fish have into the book (sandbox fish never count).
+        Returns what is new: names of types, patterns and special traits, not combinations."""
+        found = []
+        for pet in self.own:
+            if pet.hidden:                       # a mystery fish keeps its secret
+                continue
+            look, kind = genes.phenotype(pet.genome), genes.type_of(pet.genome)
+            for part, key, name in (("types", kind, genes.TYPE_NAMES[kind]),
+                                    ("patterns", look["pattern"], look["pattern"].title() + " pattern"),
+                                    ("extras", "shimmer" if look["shimmer"] else None, "Shimmer"),
+                                    ("extras", "giant" if look["giant"] else None, "Giant")):
+                if key and key not in self.book[part]:
+                    self.book[part].add(key)
+                    found.append(name)
+            self.book["combos"].add(f"{kind}|{look['pattern']}")
+        return found
+
+    @staticmethod
+    def book_size():
+        """How many combinations of type and pattern there are to find."""
+        return len(genes.TYPES) * len(genes.PATTERNS)
 
     # ------------------------------------------------------------ time
     def tick(self, now, away=False):
@@ -573,7 +598,7 @@ class Game:
                 "backgrounds": sorted(self.backgrounds), "wallpaper": self.wallpaper,
                 "original_wallpaper": self.original_wallpaper,
                 "food": self.food, "feed": self.feed, "rooms": self.rooms,
-                "bought": self.bought,
+                "bought": self.bought, "book": {k: sorted(v) for k, v in self.book.items()},
                 "last": self.last, "fish": entries(self.own), "sandbox": entries(self.play)}
         with open(path + ".tmp", "w", encoding="utf-8") as f:
             json.dump(data, f, indent=1)
@@ -635,6 +660,11 @@ class Game:
             game.helpers_hidden = {k for k in hidden if k in HELPERS}
             game.food = {k: int(v) for k, v in data.get("food", {}).items() if k in TREATS and int(v) > 0}
             game.feed = data.get("feed") if data.get("feed") in game.food else PELLET
+            book = data.get("book", {})
+            valid = {"types": set(genes.TYPES), "patterns": set(genes.PATTERNS), "extras": {"shimmer", "giant"},
+                     "combos": {f"{t}|{p}" for t in genes.TYPES for p in genes.PATTERNS}}
+            game.book = {k: {i for i in book.get(k, []) if i in valid[k]} for k in valid}
+            game.discover()                               # an older save: your fish are the start of it
             daily = data.get("daily", {})
             game.daily_day = str(daily.get("day", ""))
             game.daily = [{"genes": genome, "stage": o["stage"], "price": max(1, int(o["price"])),

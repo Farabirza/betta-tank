@@ -359,6 +359,60 @@ class RandomFish(unittest.TestCase):
             self.assertEqual(genes.type_of(genome), kind)
 
 
+class CollectionBook(unittest.TestCase):
+    def test_owned_fish_go_in_the_book_and_stay_after_selling(self):
+        game = g.Game(0)
+        game.own.clear()                                           # not the random starter
+        koi = genes.plain("halfmoon")
+        koi["pattern"] = ["koi", "koi"]
+        koi["giant"] = [True, True]
+        game.new_fish(g.BRED, koi)
+        self.assertEqual(set(game.discover()), {"Halfmoon", "Koi pattern", "Giant"})
+        self.assertEqual(game.discover(), [])                      # nothing new the second time
+        self.assertIn("halfmoon|koi", game.book["combos"])
+        game.own.clear()
+        self.assertIn("koi", game.book["patterns"])
+
+    def test_mystery_fish_and_sandbox_fish_do_not_count(self):
+        game = g.Game(0)
+        game.discover()
+        before = {k: set(v) for k, v in game.book.items()}
+        spade = genes.plain("spade")
+        game.new_fish(g.MYSTERY, spade)
+        game.set_sandbox(True)
+        game.add_free("rosetail")
+        game.set_sandbox(False)
+        game.discover()
+        self.assertEqual(game.book, before)
+
+    def test_the_book_is_saved_and_bad_entries_are_ignored(self):
+        game = g.Game(0)
+        game.new_fish(g.BRED, genes.plain("comb"))
+        game.discover()
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game.save(path)
+            data = json.load(open(path))
+            data["book"]["types"] += ["nonsense"]
+            data["book"]["combos"] += ["comb|nonsense", "x"]
+            json.dump(data, open(path, "w"))
+            back = g.Game.load(path, 0)
+        self.assertEqual(back.book, game.book)
+
+    def test_an_older_save_starts_the_book_from_its_fish(self):
+        game = g.Game(0)
+        game.new_fish(g.BRED, genes.plain("round"))
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game.save(path)
+            data = json.load(open(path))
+            del data["book"]
+            json.dump(data, open(path, "w"))
+            back = g.Game.load(path, 0)
+        self.assertIn("round", back.book["types"])
+        self.assertEqual(back.book_size(), 15 * 11)
+
+
 class Giants(unittest.TestCase):
     def test_older_saves_have_no_giants_and_keep_their_painted_pictures(self):
         fish = genes.plain("plakat")

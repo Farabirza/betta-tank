@@ -1,4 +1,4 @@
-"""Small windows: the "My fish" list, today's fish and wallpaper for sale, and the name and confirm boxes."""
+"""Small windows: the "My fish" list, the collection book, today's fish and wallpaper for sale, and the name and confirm boxes."""
 import os
 import time
 import tkinter as tk
@@ -427,6 +427,131 @@ class MyFish:
         pet = self.picked()
         if pet and self.app.game.can_toggle(pet):
             self.app.set_shown(pet, not pet.shown)
+
+    def tick(self):
+        if self.alive():
+            self.refresh()
+            self.win.after(1000, self.tick)
+
+
+class Book:
+    """Everything you have ever owned: types, patterns, special traits and every combination."""
+    CELL = (30, 22)
+    NEED = {"types": len(genes.TYPES), "patterns": len(genes.PATTERNS)}
+
+    def __init__(self, app):
+        self.app = app
+        self.win = box(app, "Collection book")
+        self.head = tk.Label(self.win, pady=6)
+        self.head.pack()
+        self.tabs = ttk.Notebook(self.win)
+        self.tabs.pack(padx=8, pady=(0, 10))
+        self.pages = {}
+        for key, title in (("types", "Types"), ("patterns", "Patterns"), ("combos", "Combinations")):
+            self.pages[key] = tk.Frame(self.tabs, padx=6, pady=6)
+            self.tabs.add(self.pages[key], text=title)
+        self.pictures, self.shown = {}, None
+        self.refresh()
+        centre(app, self.win)
+        self.tick()
+
+    def alive(self):
+        return bool(self.win.winfo_exists())
+
+    def thumb(self, kind):
+        if kind not in self.pictures:
+            folder = paths.art_dir(f"types/{kind}")
+            self.pictures[kind] = tk.PhotoImage(file=os.path.join(folder, "adult", "swim_0.png")).subsample(2, 2)
+        return self.pictures[kind]
+
+    def refresh(self):
+        book = self.app.game.book
+        state = tuple((k, tuple(sorted(v))) for k, v in sorted(book.items()))
+        if state == self.shown:
+            return
+        self.shown = state
+        self.head.config(text=f"Types {len(book['types'])}/{len(genes.TYPES)}   \u2022   "
+                              f"Patterns {len(book['patterns'])}/{len(genes.PATTERNS)}   \u2022   "
+                              f"Combinations {len(book['combos'])}/{self.app.game.book_size()}")
+        for page in self.pages.values():
+            for child in page.winfo_children():
+                child.destroy()
+        self.types_page(book)
+        self.patterns_page(book)
+        self.combos_page(book)
+
+    def types_page(self, book):
+        for n, kind in enumerate(genes.TYPE_NAMES):
+            card = tk.Frame(self.pages["types"], bd=1, relief="solid", padx=6, pady=4)
+            card.grid(row=n // 5, column=n % 5, padx=3, pady=3, sticky="nsew")
+            holder = tk.Frame(card, width=100, height=70)
+            holder.pack()
+            holder.pack_propagate(False)
+            found = kind in book["types"]
+            if found:
+                picture = tk.Label(holder, image=self.thumb(kind))
+                picture.pack(expand=True)
+            else:
+                tk.Label(holder, text="?", font=("Segoe UI", 24, "bold"), fg="#999").pack(expand=True)
+            tk.Label(card, text=genes.TYPE_NAMES[kind] if found else "Not found yet",
+                     font=("Segoe UI", 9, "bold"), fg="black" if found else "#888").pack()
+
+    def patterns_page(self, book):
+        page = self.pages["patterns"]
+        for row, pattern in enumerate(genes.PATTERNS):
+            found = pattern in book["patterns"]
+            chance = genes.RARITY[pattern]
+            rare = "common" if chance >= 15 else "uncommon" if chance >= 6 else "rare" if chance >= 3 else "very rare"
+            swatches = tk.Frame(page)
+            swatches.grid(row=row, column=0, padx=6, pady=2)
+            for colour in (genes.SCHEMES[pattern][0] if found else ((200, 200, 200),) * 3):
+                tk.Label(swatches, width=2, bg="#%02x%02x%02x" % tuple(colour), relief="solid", bd=1).pack(side="left")
+            tk.Label(page, text=pattern.title() if found else "???", width=14, anchor="w",
+                     font=("Segoe UI", 10, "bold")).grid(row=row, column=1, sticky="w")
+            bonus = g.SELL_BONUS.get(pattern)
+            note = f"{rare}" + (f", sells for {round((bonus - 1) * 100)}% more" if found and bonus else "")
+            tk.Label(page, text=note if found else f"Not found yet ({rare})", anchor="w", fg="#444").grid(
+                row=row, column=2, sticky="w", padx=8)
+        row = len(genes.PATTERNS)
+        for extra, label, line in (("shimmer", "Shimmer", "a sparkling body, sells for 30% more"),
+                                   ("giant", "Giant", "half as big again, sells for 30% more")):
+            found = extra in book["extras"]
+            tk.Label(page, text="\u2605", fg="#c8a000" if found else "#bbb").grid(row=row, column=0, pady=(8, 0))
+            tk.Label(page, text=label if found else "???", anchor="w", font=("Segoe UI", 10, "bold")).grid(
+                row=row, column=1, sticky="w", pady=(8, 0))
+            tk.Label(page, text=line if found else "Not found yet (special trait)", anchor="w", fg="#444").grid(
+                row=row, column=2, sticky="w", padx=8, pady=(8, 0))
+            row += 1
+
+    def combos_page(self, book):
+        page = self.pages["combos"]
+        w, h = self.CELL
+        left, top = 110, 112
+        kinds, patterns = list(genes.TYPE_NAMES), genes.PATTERNS
+        canvas = tk.Canvas(page, width=left + w * len(kinds) + 4, height=top + h * len(patterns) + 4,
+                           highlightthickness=0)
+        canvas.pack()
+        for c, kind in enumerate(kinds):
+            canvas.create_text(left + c * w + w / 2, top - 4, text=genes.TYPE_NAMES[kind], angle=90, anchor="w",
+                               font=("Segoe UI", 8))
+        for r, pattern in enumerate(patterns):
+            canvas.create_text(left - 6, top + r * h + h / 2, text=pattern.title(), anchor="e", font=("Segoe UI", 8))
+            for c, kind in enumerate(kinds):
+                has = f"{kind}|{pattern}" in book["combos"]
+                canvas.create_rectangle(left + c * w + 1, top + r * h + 1, left + (c + 1) * w - 1,
+                                        top + (r + 1) * h - 1, fill="#e0b030" if has else "#e4e4e4",
+                                        outline="#a07800" if has else "#c8c8c8")
+        info = tk.Label(page, text="Point at a square to see which fish it is.", pady=4)
+        info.pack()
+
+        def point(event):
+            c, r = (event.x - left) // w, (event.y - top) // h
+            if 0 <= c < len(kinds) and 0 <= r < len(patterns):
+                has = f"{kinds[c]}|{patterns[r]}" in book["combos"]
+                info.config(text=f"{patterns[r].title()} {genes.TYPE_NAMES[kinds[c]]}:  "
+                                 + ("found" if has else "not found yet"))
+
+        canvas.bind("<Motion>", point)
 
     def tick(self):
         if self.alive():

@@ -101,6 +101,7 @@ class App:
         self.sound_choice = tk.BooleanVar(value=self.game.sound)
         self.dialogs, self.my_fish_window, self.daily_window = [], None, None
         self.wallpaper_window = None
+        self.book_window = None
         self.shop_window = None
         self.game.refresh_daily(time.time())
         self.sync_fish()
@@ -675,6 +676,8 @@ class App:
                           state="normal" if len(self.fishes) < game.capacity else "disabled")
         m.add_command(label=f"My fish...  ({len(self.fishes)}/{game.capacity} swimming, {len(game.fish)} owned)",
                       command=self.show_my_fish)
+        m.add_command(label=f"Collection book...  ({len(game.book['combos'])}/{game.book_size()})",
+                      command=self.show_book)
 
         if not game.sandbox:
             shop = tk.Menu(m, tearoff=0)
@@ -1004,6 +1007,14 @@ class App:
             self.stop_feeding()
             self.my_fish_window = mytank.MyFish(self)
 
+    def show_book(self):
+        if self.book_window and self.book_window.alive():
+            self.book_window.win.lift()
+            self.book_window.win.focus_force()
+        else:
+            self.stop_feeding()
+            self.book_window = mytank.Book(self)
+
     def refresh_my_fish(self):
         if self.my_fish_window and self.my_fish_window.alive():
             self.my_fish_window.refresh()
@@ -1108,6 +1119,10 @@ class App:
                 self.drop_coin(swimming[pet], event)
             else:
                 (hungry if event == "hungry" else sick).append(pet)
+        if not self.game.sandbox:
+            new = self.game.discover()
+            if new:
+                self.say("New in your Collection book:\n" + ", ".join(new), 5)
         if self.game.sandbox:                         # just for fun: no reminders
             return
         if hungry:                                    # one notification, however many fish

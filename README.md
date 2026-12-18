@@ -73,6 +73,18 @@ with each other to see hidden traits come out.
 A new fish's pictures are painted on your PC, which takes a few seconds; until then it shows as a
 plain red fish of its type.
 
+## Collection book
+
+Right-click a fish or the tray icon > **Collection book**. It records every look you have ever owned,
+even after you sell the fish:
+
+- **Types:** the 15 tails, as a picture once found and a `?` until then.
+- **Patterns:** the 11 patterns plus the shimmer and giant traits, with how rare each is.
+- **Combinations:** a grid of every type with every pattern (165 squares). Point at one to see which it is.
+
+A speech bubble tells you when something new goes in. A mystery fish counts once it has grown up,
+and sandbox fish never count. A save from before the book fills it from the fish you own.
+
 ## Sandbox mode
 
 Right-click a fish or the tray icon and tick **Sandbox mode** to play without coins.
@@ -249,7 +261,7 @@ moves a little either way. Once you buy it, nothing else is on sale until tomorr
 |---|---|
 | `game.py` | Rules: timers, prices, gold and diamond chances |
 | `betta_tank.py` | The app: feeder, coins, decorations, menus |
-| `mytank.py` | The My fish, fish shop, Today's fish and wallpaper windows, and the rename box |
+| `mytank.py` | The My fish, collection book, fish shop, Today's fish and wallpaper windows, and the rename box |
 | `fish.py` | How one fish looks, swims and eats |
 | `sprite.py` | The small transparent window everything is drawn in |
 | `bubbles.py` | Bubble effects |
