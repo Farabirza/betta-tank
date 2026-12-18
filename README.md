@@ -52,16 +52,19 @@ The feeder shortcut can be changed from the menu.
 
 - You start with one juvenile Veiltail. Every fish you buy is a **new fish of its own**, with its own
   colours, name, hunger, growth and health.
-- Up to **5 fish** swim at once. You can own more: the extras wait in **My fish**.
+- A new tank holds **5 fish**. **Shop > Bigger tank** adds one place at a time, with no limit: the
+  first costs 300 coins and each one after that 200 more. Extra fish wait in **My fish**.
+- Every fish is male (♂) or female (♀), shown beside its name.
 - **My fish** (right-click a fish or the tray icon) lists them all. Show or put away each one,
   rename it (up to 16 characters), sell it or release it.
 - A fish that is put away is **paused**: it doesn't get hungry or sick, and drops no coins.
-- **Show names** writes each name above its fish.
+- **Show names** writes each name and gender sign above its fish. Food boost countdowns show even
+  with names off.
 - **Fish size** sets how big they all are: 50%, 75%, 100%, 125% or 150%.
 
 ## Breeding
 
-Right-click an **adult** fish and choose **Breed with...** another healthy adult. It costs 50 coins
+Right-click an **adult** fish and choose **Breed with...** a healthy adult of the other gender. It costs 50 coins
 (free in sandbox mode). The baby takes one of each parent's two genes for every trait: body, fin and
 accent colours blend; tail shape and pattern follow dominance; dumbo fins and shimmer only show when
 both genes carry them; now and then a gene mutates. Brothers and sisters can look alike - breed them
@@ -74,8 +77,8 @@ plain red fish of its type.
 
 Right-click a fish or the tray icon and tick **Sandbox mode** to play without coins.
 
-- Add any type of fish for free, fully grown, and remove them whenever you like. Up to 5 swim
-  at once and at least one stays.
+- Add any type of fish for free, fully grown, and remove them whenever you like. As many swim as your tank has places for,
+  and at least one stays.
 - Right-click a fish to switch its **Stage** (baby, juvenile, adult) or choose its **Colours** and
   pattern.
 - Fish are never hungry or sick. No coins drop and there are no reminders. The shop is hidden.
@@ -192,12 +195,15 @@ The feeder drops free pellets. **Shop > Food** sells special food in packs, as o
 | Daphnia | 10 | 40 | swims half as fast again and doesn't sleep |
 | Mealworm | 5 | 60 | counts as three meals toward growing (babies and juveniles) |
 
+- A boosted fish shows a countdown above it for each boost.
 - A pack you buy is what the feeder drops next. Switch with **Food** in the menu.
 - Each piece dropped uses one. A piece nobody eats goes back in stock.
 - A hungry fish eats any of them. A full one still takes a treat that would help it, but not a second
   of the same kind until its last minute.
 - Different treats work together. Boosts pause while a fish is put away or the game is closed.
 - Sandbox mode has pellets only.
+
+A **Bigger tank** (one more place) costs 300 coins, then 500, 700 and so on.
 
 ## Coin collectors
 
@@ -220,7 +226,8 @@ the fish's picture, type, stage, pattern, colours and special traits. Its looks 
 
 - The tank uses the main monitor only, and hides during fullscreen apps and presentations.
 - With five fish it uses about 35-70 MB of RAM (more at larger sizes), about a quarter of one CPU
-  core while they swim and up to about 40% while they chase food.
+  core while they swim and up to about 40% while they chase food. A bigger tank costs more: in one
+  test, 20 fish used about a third of a core and 40 about half.
 - Progress is saved in `%APPDATA%\BettaTank\save.json`, with your painted fish beside it. Problems are
   written to `error.log` there. An older save next to the program is copied over the first time.
 

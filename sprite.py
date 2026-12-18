@@ -43,7 +43,7 @@ class Sprite:
         if text:
             font = ("Segoe UI", 9, "bold")
             for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1), (1, 1), (0, 0)):   # outline, then letters
-                c.create_text(dx, dy, text=text, font=font, anchor="n", tags="name",
+                c.create_text(dx, dy, text=text, font=font, anchor="n", tags="name", justify="center",
                               fill="#161226" if dx or dy else "#fff3d0")
             x0, y0, x1, y1 = c.bbox("name")
             self.head, self.text_width = y1 - y0, x1 - x0

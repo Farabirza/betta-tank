@@ -378,6 +378,7 @@ class Breeding(unittest.TestCase):
         game.coins = 200
         mum, dad = game.fish[0], game.new_fish("crowntail")
         mum.xp = dad.xp = 50
+        mum.sex, dad.sex = "female", "male"
         return game, mum, dad
 
     def test_two_healthy_adults_and_the_price(self):
@@ -607,6 +608,46 @@ class Treats(unittest.TestCase):
             back = g.Game.load(path, 0)
             self.assertEqual((back.food, back.feed, back.fish[0].buffs),
                              ({"daphnia": 10}, "daphnia", {"daphnia": 90.0}))
+
+
+class GenderAndRoom(unittest.TestCase):
+    def test_only_a_male_and_a_female_breed(self):
+        game = g.Game(0)
+        a, b = game.fish[0], game.new_fish("plakat")
+        a.xp = b.xp = 50
+        a.sex = b.sex = "male"
+        self.assertEqual(game.partners(a), [])
+        b.sex = "female"
+        self.assertEqual(game.partners(a), [b])
+
+    def test_room_is_bought_and_dearer_each_time(self):
+        game = g.Game(0)
+        game.coins = 800
+        for _ in range(4):
+            game.new_fish("plakat")
+        self.assertFalse(game.new_fish("plakat").shown)        # five places to start
+        self.assertTrue(game.buy_room())
+        self.assertEqual((game.capacity, game.room_price, game.coins), (6, 500, 500))
+        self.assertTrue(game.buy_room())
+        self.assertFalse(game.buy_room())
+        for _ in range(2):
+            game.new_fish("plakat")
+        game.set_shown(game.fish[5], True)
+        self.assertEqual(len(game.tank), 7)
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game.save(path)
+            back = g.Game.load(path, 0)
+            self.assertEqual((back.capacity, len(back.tank)), (7, 7))
+            self.assertEqual([p.sex for p in back.fish], [p.sex for p in game.fish])
+            with open(path) as f:                               # a save from before gender
+                data = json.load(f)
+            for entry in data["fish"]:
+                del entry["sex"]
+            with open(path, "w") as f:
+                json.dump(data, f)
+            sexes = [p.sex for p in g.Game.load(path, 0).fish]
+            self.assertLessEqual(abs(sexes.count("male") - sexes.count("female")), 1)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 """Game rules only: no windows, no clock of its own (every call takes `now` in seconds)."""
 import json
+import math
 import os
 import random
 import time
@@ -34,7 +35,11 @@ DAILY_COUNT = (2, 5)       # fish in today's section of the shop
 DAILY_STAGES = {"baby": 1.0, "juvenile": 1.4, "adult": 2.0}     # price, as a share of the type's first
 DAILY_HAGGLE = 0.15        # and then up to this much cheaper or dearer
 START = "veiltail"         # your first fish, already a juvenile
-MAX_FISH = 5               # swimming at once; any number can be owned
+MAX_FISH = 5               # places in a new tank; more can be bought, without limit
+ROOM_PRICE = 300           # one more place in the tank
+ROOM_RISE = 200            # added to the price for every place bought before
+SEXES = ("male", "female")
+SIGNS = {"male": "\u2642", "female": "\u2640"}
 NAME_LIMIT = 16
 NATURES = ("Feisty", "Shy", "Zippy", "Lazy", "Curious", "Greedy")    # personalities; looks only
 SIZES = (0.5, 0.75, 1.0, 1.25, 1.5)
@@ -75,7 +80,7 @@ class Pet:
     """One fish you own.  Only fish that are `shown` swim, get hungry and drop coins."""
 
     def __init__(self, kind, name, xp=0, hunger=PECKISH, sick=False, shown=True, earned=0,
-                 genome=None, nature=None):
+                 genome=None, nature=None, sex=None):
         self.kind = kind                 # the type it was bought as, or BRED
         self.genome = genome or genes.random_fish(kind)     # its looks and what it passes on
         self.name = name
@@ -88,6 +93,11 @@ class Pet:
         self.told_hungry = False
         self.nature = nature if nature in NATURES else random.choice(NATURES)
         self.buffs = {}                  # treat -> seconds it still works
+        self.sex = sex if sex in SEXES else random.choice(SEXES)
+
+    @property
+    def sign(self):
+        return SIGNS[self.sex]
 
     @property
     def hidden(self):
@@ -146,10 +156,11 @@ class Pet:
             return self.wants_food()
         return not self.sick and self.gains(food) and self.buffs.get(food, 0) <= BUFF_AGAIN
 
-    def boosts(self):
-        """"Bloodworm 8 min, Daphnia 2 min", or ""."""
-        return ", ".join(f"{TREATS[k][0]} {int(left // 60) + 1} min" for k, left in self.buffs.items()
-                         if k != "mealworm")             # its good was done at once
+    def boosts(self, between=", "):
+        """"Bloodworm 8:42, Daphnia 1:05": the time each boost has left, or ""."""
+        return between.join("%s %d:%02d" % (TREATS[k][0], *divmod(math.ceil(left), 60))
+                            for k, left in self.buffs.items()
+                            if k != "mealworm")          # its good was done at once
 
 
 def read_fish(entry, number):
@@ -168,6 +179,7 @@ class Game:
         self.coins = 0
         self.own, self.play = [], []     # your fish, and the free ones in sandbox mode
         self.sandbox = False
+        self.rooms = 0                   # places bought on top of MAX_FISH
         self.rng = random.Random()
         self.starter()                   # you start with one
         self.bought = {}                 # type -> how many you ever bought, for its price
@@ -300,7 +312,7 @@ class Game:
     def new_fish(self, kind, genome=None):
         """A fish with its own stats; it waits in storage if the tank is full."""
         genome = genome or genes.random_fish(kind, self.rng)
-        pet = Pet(kind, self.default_name(), shown=len(self.tank) < MAX_FISH, genome=genome,
+        pet = Pet(kind, self.default_name(), shown=len(self.tank) < self.capacity, genome=genome,
                   nature=self.pick_nature(self.fish))
         self.fish.append(pet)
         return pet
@@ -350,6 +362,22 @@ class Game:
         self.coins += value
         return value
 
+    # ------------------------------------------------------------ room in the tank
+    @property
+    def capacity(self):
+        return MAX_FISH + self.rooms
+
+    @property
+    def room_price(self):
+        return ROOM_PRICE + ROOM_RISE * self.rooms
+
+    def buy_room(self):
+        if self.sandbox or self.coins < self.room_price:
+            return False
+        self.coins -= self.room_price
+        self.rooms += 1
+        return True
+
     # ------------------------------------------------------------ breeding
     @property
     def breed_cost(self):
@@ -362,7 +390,7 @@ class Game:
         """Who this fish can have a baby with."""
         if not self.can_parent(pet):
             return []
-        return [p for p in self.fish if p is not pet and self.can_parent(p)]
+        return [p for p in self.fish if p.sex != pet.sex and self.can_parent(p)]
 
     def breed(self, mum, dad):
         """Returns the baby, or None if they can't or you can't afford it."""
@@ -377,7 +405,7 @@ class Game:
         the fish in your tank; later visits find the sandbox as you left it."""
         if on and not self.play:
             # a copy of a mystery fish gets other genes, or it would give the secret away
-            self.play = [Pet(p.kind, p.name, p.xp, nature=p.nature, genome=genes.random_fish(
+            self.play = [Pet(p.kind, p.name, p.xp, nature=p.nature, sex=p.sex, genome=genes.random_fish(
                              self.rng.choice(list(FISH)), self.rng) if p.hidden else p.genome)
                          for p in self.tank]
         self.sandbox = bool(on)
@@ -387,7 +415,7 @@ class Game:
 
     def add_free(self, kind):
         """A grown fish for the sandbox; None outside it or when its tank is full."""
-        if not self.sandbox or len(self.tank) >= MAX_FISH:
+        if not self.sandbox or len(self.tank) >= self.capacity:
             return None
         pet = self.new_fish(kind)
         pet.xp, pet.hunger = STAGES[-1][1], 0.0
@@ -418,8 +446,8 @@ class Game:
         return bool(genome)
 
     def can_toggle(self, pet):
-        """At least one fish stays in the tank, and no more than MAX_FISH."""
-        return len(self.tank) > 1 if pet.shown else len(self.tank) < MAX_FISH
+        """At least one fish stays in the tank, and no more than it has places for."""
+        return len(self.tank) > 1 if pet.shown else len(self.tank) < self.capacity
 
     def set_shown(self, pet, shown):
         if pet.shown != shown and self.can_toggle(pet):
@@ -473,7 +501,8 @@ class Game:
         price = FISH[genes.type_of(genome)][1] * DAILY_STAGES[stage]
         price *= SELL_BONUS.get(look["pattern"], 1) * (SELL_SHIMMER if look["shimmer"] else 1)
         price *= (SELL_GIANT if look["giant"] else 1) * self.rng.uniform(1 - DAILY_HAGGLE, 1 + DAILY_HAGGLE)
-        return {"genes": genome, "stage": stage, "price": 5 * round(price / 5)}
+        return {"genes": genome, "stage": stage, "price": 5 * round(price / 5),
+                "sex": self.rng.choice(SEXES)}
 
     def buy_daily(self, offer):
         """Returns the new fish, or None if it has gone or you can't afford it."""
@@ -482,7 +511,7 @@ class Game:
         self.coins -= offer["price"]
         self.daily.remove(offer)
         pet = self.new_fish(genes.type_of(offer["genes"]), offer["genes"])
-        pet.xp = dict(STAGES)[offer["stage"]]
+        pet.xp, pet.sex = dict(STAGES)[offer["stage"]], offer["sex"]
         return pet
 
     # ------------------------------------------------------------ saving
@@ -490,13 +519,14 @@ class Game:
         def entries(pets):
             return [{"kind": p.kind, "name": p.name, "xp": p.xp, "hunger": p.hunger,
                      "sick": p.sick, "shown": p.shown, "earned": p.earned,
-                     "genes": p.genome, "nature": p.nature, "buffs": p.buffs} for p in pets]
+                     "genes": p.genome, "nature": p.nature, "buffs": p.buffs,
+                     "sex": p.sex} for p in pets]
 
         data = {"version": 3, "coins": self.coins, "owned": sorted(self.owned), "decor": self.decor,
                 "hotkey": self.hotkey, "size": self.size, "show_names": self.show_names, "sound": self.sound,
                 "helpers_hidden": sorted(self.helpers_hidden),
                 "daily": {"day": self.daily_day, "offers": self.daily},
-                "food": self.food, "feed": self.feed,
+                "food": self.food, "feed": self.feed, "rooms": self.rooms,
                 "bought": self.bought,
                 "last": self.last, "fish": entries(self.own), "sandbox": entries(self.play)}
         with open(path + ".tmp", "w", encoding="utf-8") as f:
@@ -517,6 +547,13 @@ class Game:
                 entries = data["tank"]
             else:                                     # version 1: one fish at the top level
                 entries = [{**data, "kind": data["fish"]}]
+            game.rooms = max(0, int(data.get("rooms", 0)))     # before the fish: they need places
+
+            def balance(sexes):
+                """An older save: hand out the rarer sex, so there are pairs to breed."""
+                males, females = sexes.count("male"), sexes.count("female")
+                return "male" if males < females else "female" if females < males else game.rng.choice(SEXES)
+
             def read(entries, pets):
                 for p in entries:
                     swimming = sum(q.shown for q in pets)
@@ -527,8 +564,10 @@ class Game:
                     pets.append(Pet(kind,
                                     clean_name(p.get("name", "")) or f"Betta {len(pets) + 1}",
                                     max(0, int(p["xp"])), max(0.0, float(p["hunger"])), bool(p["sick"]),
-                                    bool(p.get("shown", True)) and swimming < MAX_FISH,
+                                    bool(p.get("shown", True)) and swimming < game.capacity,
                                     max(0, int(p.get("earned", 0))), genome, nature))
+                    pets[-1].sex = (p["sex"] if p.get("sex") in SEXES
+                                    else balance([q.sex for q in pets[:-1]]))
                     pets[-1].buffs = {k: min(float(v), BUFF_TIME) for k, v in p.get("buffs", {}).items()
                                       if k in TREATS and float(v) > 0}
                 if pets and not any(q.shown for q in pets):
@@ -552,7 +591,8 @@ class Game:
             game.feed = data.get("feed") if data.get("feed") in game.food else PELLET
             daily = data.get("daily", {})
             game.daily_day = str(daily.get("day", ""))
-            game.daily = [{"genes": genome, "stage": o["stage"], "price": max(1, int(o["price"]))}
+            game.daily = [{"genes": genome, "stage": o["stage"], "price": max(1, int(o["price"])),
+                           "sex": o["sex"] if o.get("sex") in SEXES else game.rng.choice(SEXES)}
                           for o in daily.get("offers", [])[:DAILY_COUNT[1]]
                           for genome in [genes.clean(o.get("genes"))]
                           if genome and o.get("stage") in DAILY_STAGES]

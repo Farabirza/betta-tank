@@ -38,7 +38,7 @@ SAVE = os.path.join(paths.DATA, "save_demo.json" if DEMO else "save.json")
 LOG = os.path.join(paths.DATA, "error.log")
 TICK_MS = 40
 HELPER_PACE = {"snail": 3.0, "hermit": 4.0}      # how far each coin collector steps
-MAX_PELLETS, MAX_COINS = 10, 20
+MAX_PELLETS, MAX_COINS = 10, 20       # a fuller tank raises both
 MAX_PAINTING = 2           # fish painted at once; the rest wait their turn
 MAX_EFFECTS = 8            # pickup bursts on screen at once
 FEEDER_TIMEOUT = 30
@@ -258,7 +258,7 @@ class App:
         if fish:
             self.say("A baby is born!", 4, fish)
         else:
-            self.say("A baby is born! The tank is full,\nso it is waiting in My fish.", 5)
+            self.say("A baby is born! The tank is full,\nso it is waiting in My fish.\n(Shop > Bigger tank)", 5)
 
     # ------------------------------------------------------------ the bubble nest
     def can_nest(self, fish):
@@ -305,8 +305,8 @@ class App:
         purse = "Sandbox mode" if self.game.sandbox else f"{self.game.coins} coins"
         if pet.earned:
             purse = f"{purse}"
-        boosts = f"\n{pet.boosts()}" if pet.buffs else ""
-        self.say(f"{pet.name}: {pet.mood}\n{pet.progress()}, {pet.nature.lower()}{boosts}\n{purse}", 4, fish)
+        boosts = f"\n{pet.boosts()}" if pet.boosts() else ""
+        self.say(f"{pet.name} {pet.sign}: {pet.mood}\n{pet.progress()}, {pet.nature.lower()}{boosts}\n{purse}", 4, fish)
 
     # ------------------------------------------------------------ speech bubble
     def say(self, text, seconds=3, fish=None):
@@ -378,7 +378,7 @@ class App:
 
     def drop(self, x, y):
         self.feeder_clock = time.time()
-        if len(self.pellets) >= MAX_PELLETS:
+        if len(self.pellets) >= max(MAX_PELLETS, len(self.fishes)):
             return
         food = self.game.take_food()
         name = food if food != g.PELLET else "pellet_premium" if "premium" in self.game.owned else "pellet"
@@ -414,7 +414,7 @@ class App:
 
     def drop_coin(self, fish, kind):
         rare = kind in ("gold", "diamond")
-        if len(self.coins) >= MAX_COINS and not rare:  # never lose a rare one to the limit
+        if len(self.coins) >= max(MAX_COINS, 4 * len(self.fishes)) and not rare:  # never lose a rare one to the limit
             return
         c = Sprite(self.root, self.picture(ITEMS, f"coin_{kind}_0.png"))
         c.kind, c.value, c.rare = kind, g.COIN_VALUE[kind], rare
@@ -618,16 +618,18 @@ class App:
             m.add_command(label=text, state="disabled")
 
         if fish:
-            note(f"{fish.pet.name}  -  {fish.pet.mood}")
+            note(f"{fish.pet.name} {fish.pet.sign}  -  {fish.pet.sex.title()}, {fish.pet.mood.lower()}")
             note(f"{fish.pet.type_name}  -  {fish.pet.progress()}")
             note(f"Personality: {fish.pet.nature}")
-            if fish.pet.buffs:
+            if fish.pet.boosts():
                 note(f"Boosted: {fish.pet.boosts()}")
             if fish.pet.earned:
                 note(f"Has produced {fish.pet.earned} coins")
         else:
-            for f in self.fishes:
-                note(f"{f.pet.name}  -  {f.pet.mood}, {f.pet.stage}")
+            for f in self.fishes[:8]:                 # a big tank would fill the screen
+                note(f"{f.pet.name} {f.pet.sign}  -  {f.pet.mood}, {f.pet.stage}")
+            if len(self.fishes) > 8:
+                note(f"and {len(self.fishes) - 8} more (see My fish)")
         note("SANDBOX - free fish, no coins" if game.sandbox else f"{game.coins} coins")
         m.add_separator()
         m.add_command(label=f"Feeder  ({self.hotkey_label()})", command=self.toggle_feeder)
@@ -668,9 +670,9 @@ class App:
             add = tk.Menu(m, tearoff=0)
             for key, (label, _) in g.FISH.items():
                 add.add_command(label=label, command=lambda k=key: self.add_free(k))
-            m.add_cascade(label=f"Add a fish  ({len(self.fishes)}/{g.MAX_FISH})", menu=add,
-                          state="normal" if len(self.fishes) < g.MAX_FISH else "disabled")
-        m.add_command(label=f"My fish...  ({len(self.fishes)}/{g.MAX_FISH} swimming, {len(game.fish)} owned)",
+            m.add_cascade(label=f"Add a fish  ({len(self.fishes)}/{game.capacity})", menu=add,
+                          state="normal" if len(self.fishes) < game.capacity else "disabled")
+        m.add_command(label=f"My fish...  ({len(self.fishes)}/{game.capacity} swimming, {len(game.fish)} owned)",
                       command=self.show_my_fish)
 
         if not game.sandbox:
@@ -685,6 +687,9 @@ class App:
                                    command=lambda k=kind: self.buy_food(k),
                                    state="normal" if game.coins >= price else "disabled")
             shop.add_cascade(label="Food", menu=larder)
+            shop.add_command(label=f"Bigger tank, {game.capacity} to {game.capacity + 1} fish  -  "
+                                   f"{game.room_price} coins", command=self.buy_room,
+                             state="normal" if game.coins >= game.room_price else "disabled")
             for title, goods in (("Upgrades", g.UPGRADES), ("Decorations", g.DECOR)):
                 aisle = tk.Menu(shop, tearoff=0)
                 for key, (label, price) in goods.items():
@@ -778,12 +783,13 @@ class App:
         partners = game.partners(pet)
         price = f"{game.breed_cost} coins" if game.breed_cost else "free"
         if not partners:
-            why = "needs medicine first" if pet.sick else "needs another healthy adult"
+            mate = "female" if pet.sex == "male" else "male"
+            why = "needs medicine first" if pet.sick else f"needs a healthy adult {mate}"
             menu.add_command(label=f"Breed  ({why})", state="disabled")
             return
         sub = tk.Menu(menu, tearoff=0)
         for other in partners:
-            sub.add_command(label=f"{other.name}  -  {other.type_name}",
+            sub.add_command(label=f"{other.name} {other.sign}  -  {other.type_name}",
                             command=lambda o=other: self.breed(pet, o),
                             state="normal" if game.coins >= game.breed_cost else "disabled")
         menu.add_cascade(label=f"Breed with...  ({price})", menu=sub)
@@ -811,6 +817,12 @@ class App:
         if cured:
             self.say("Much better. Now I'm hungry!", 4, cured[0])
             self.persist()
+
+    def buy_room(self):
+        if self.game.buy_room():
+            self.persist()
+            self.refresh_my_fish()
+            self.say(f"More room! The tank now holds {self.game.capacity} fish.", 4)
 
     def set_feed(self, kind):
         self.game.feed = kind
@@ -846,7 +858,7 @@ class App:
         if pet.shown:
             self.say("Hi, I'm new here!", 3, self.fishes[-1])
         else:
-            self.say("The tank is full, so your new fish\nis waiting in My fish.", 5)
+            self.say("The tank is full, so your new fish\nis waiting in My fish.\n(Shop > Bigger tank)", 5)
         mytank.ask_name(self, pet, "Name your new fish")
 
     def add_free(self, kind):
@@ -1079,6 +1091,8 @@ class App:
                 self.update_visibility()
                 self.check_painting()
                 self.tend_nest()
+                for fish in self.fishes:          # count the boosts down
+                    fish.label()
                 if self.game.refresh_daily(now):
                     self.persist()
             self.rules(now)

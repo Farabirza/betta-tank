@@ -85,8 +85,10 @@ class Fish:
         self.label()
 
     def label(self):
-        """Show or hide the name, as the settings say."""
-        self.sprite.set_label(self.pet.name if self.app.game.show_names else None)
+        """The name, if the settings say, and how long each food boost has left."""
+        lines = [f"{self.pet.name} {self.pet.sign}" if self.app.game.show_names else "",
+                 self.pet.boosts("\n")]
+        self.sprite.set_label("\n".join(filter(None, lines)) or None)
 
     @property
     def x(self):
@@ -380,6 +382,7 @@ class Fish:
             self.refresh()
             self.app.say(f"Surprise! I'm a {self.pet.type_name}!" if secret
                          else f"I grew into a {self.pet.stage}!", 5, self)
+        self.label()                                  # a new boost starts counting down
         self.vx += 3 * self.facing                    # the lunge
         self.app.bubbles.puff(self.mouth_point, random.randint(2, 3), gap=6)
 

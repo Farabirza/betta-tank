@@ -153,6 +153,7 @@ class Daily:
         extras = [name for name, has in (("Shimmer", look["shimmer"]), ("Giant", look["giant"]),
                                          ("Dumbo fins", look["ears"])) if has]
         for line in (f"Type: {genes.TYPE_NAMES[pet.kind]}", f"Stage: {offer['stage'].title()}",
+                     f"Gender: {offer['sex'].title()} {g.SIGNS[offer['sex']]}",
                      f"Pattern: {look['pattern'].title()}", f"Special: {', '.join(extras) or 'none'}"):
             tk.Label(frame, text=line).pack(anchor="w")
         for part, label in (("body", "Body"), ("fin", "Fins"), ("accent", "Accent")):
@@ -231,7 +232,7 @@ class FishShop:
 
     def refresh(self):
         game = self.app.game
-        self.head.config(text=f"You have {game.coins} coins   •   colours and pattern are a surprise")
+        self.head.config(text=f"You have {game.coins} coins   •   colours, pattern and gender are a surprise")
         for kind, (buy, owned) in self.buttons.items():
             price, have = game.price(kind), sum(p.kind == kind for p in game.fish)
             buy.config(text=f"Buy  -  {price} coins", state="normal" if game.coins >= price else "disabled")
@@ -245,7 +246,7 @@ class FishShop:
 
 class MyFish:
     """Every fish you own, swimming or put away."""
-    COLUMNS = (("name", "Name", 130), ("type", "Type", 190), ("stage", "Stage", 75),
+    COLUMNS = (("name", "Name", 130), ("sex", "Gender", 70), ("type", "Type", 190), ("stage", "Stage", 75),
                ("mood", "Mood", 70), ("where", "Where", 80))
 
     def __init__(self, app):
@@ -319,7 +320,7 @@ class MyFish:
             if row not in self.pets:
                 self.tree.delete(row)
         for index, (row, p) in enumerate(self.pets.items()):
-            values = (p.name, p.type_name, p.stage.title(), p.mood,
+            values = (p.name, f"{p.sign} {p.sex.title()}", p.type_name, p.stage.title(), p.mood,
                       "In tank" if p.shown else "Put away")
             if not self.tree.exists(row):
                 self.tree.insert("", index, iid=row, values=values)
@@ -327,7 +328,7 @@ class MyFish:
                 self.tree.item(row, values=values)
         rest = (f"Sandbox: {len(game.fish)} fish   •   free, no coins" if game.sandbox
                 else f"{len(game.fish)} fish owned   •   {game.coins} coins")
-        self.top.config(text=f"{len(game.tank)} of {g.MAX_FISH} places in the tank used   •   {rest}")
+        self.top.config(text=f"{len(game.tank)} of {game.capacity} places in the tank used   •   {rest}")
         self.buttons()
 
     def buttons(self):
@@ -337,7 +338,7 @@ class MyFish:
                                   state=state(pet and game.can_toggle(pet)))
         self.rename_button.config(state=state(pet))
         if self.add_button:
-            self.add_button.config(state=state(len(game.tank) < g.MAX_FISH))
+            self.add_button.config(state=state(len(game.tank) < game.capacity))
         can_go = state(pet and (not pet.shown or len(game.tank) > 1))
         self.release_button.config(state=can_go)
         if self.sell_button:
