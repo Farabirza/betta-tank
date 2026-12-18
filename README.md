@@ -39,7 +39,7 @@ To quit, right-click the fish or its tray icon and choose **Quit**.
 |---|---|
 | `Ctrl+Alt+F` | Feeder on: click to drop pellets. `Esc`, right-click or the shortcut again to stop. It also stops after 30 s without a click. |
 | Right-click a fish | Its status and medicine, rename it, put it away, release it, plus the full menu |
-| Right-click the tray icon | Menu: My fish, shop, fish size, show names, change shortcut, hide tank, quit |
+| Right-click the tray icon | Menu: My fish, shop, fish size, show names, wallpaper, change shortcut, hide tank, quit |
 | Click a coin | Collect it: it bursts into sparks with a chime (switch **Coin sounds** off in the menu) |
 | Click a bubble | Pop it |
 | Hold the cursor near a juvenile or adult | It turns and flares at it |
@@ -222,6 +222,18 @@ the fish's picture, type, stage, pattern, colours and special traits. Its looks 
   much), rises for rare patterns, shimmer and giants, and varies a little from day to day.
 - A fish you buy leaves the list. It does not make its type dearer in the ordinary shop.
 
+## Wallpapers
+
+**Shop > Today's wallpaper** sells one desktop picture a day, chosen from the ones you don't own yet.
+The nine pictures in `background/` each have their own price (100 to 700 coins), and the day's price
+moves a little either way. Once you buy it, nothing else is on sale until tomorrow.
+
+- Buying a wallpaper sets it as your desktop picture straight away. The game remembers what you had
+  before, so **Wallpaper > Your own** (in the menu once you own one) puts it back.
+- Switch between the wallpapers you own from **Wallpaper** in the menu, or from the shop window.
+- It changes Windows' wallpaper only, not its fit setting (use *Fill* so the picture covers the screen).
+- Sandbox mode has no shop, so no wallpapers.
+
 ## Notes
 
 - The tank uses the main monitor only, and hides during fullscreen apps and presentations.
@@ -237,7 +249,7 @@ the fish's picture, type, stage, pattern, colours and special traits. Its looks 
 |---|---|
 | `game.py` | Rules: timers, prices, gold and diamond chances |
 | `betta_tank.py` | The app: feeder, coins, decorations, menus |
-| `mytank.py` | The My fish, fish shop and Today's fish windows, and the rename box |
+| `mytank.py` | The My fish, fish shop, Today's fish and wallpaper windows, and the rename box |
 | `fish.py` | How one fish looks, swims and eats |
 | `sprite.py` | The small transparent window everything is drawn in |
 | `bubbles.py` | Bubble effects |

@@ -19,6 +19,23 @@ def art_dir(art):
     return os.path.join(BUNDLE, "sprites", art)
 
 
+def background_file(filename):
+    """A wallpaper picture that ships with the game."""
+    return os.path.join(BUNDLE, "background", filename)
+
+
+def wallpaper_copy(key, filename):
+    """The copy Windows reads the wallpaper from: it must outlive the game's own folder."""
+    folder = os.path.join(DATA, "wallpaper")
+    os.makedirs(folder, exist_ok=True)
+    target = os.path.join(folder, f"{key}.png")
+    source = background_file(filename)
+    if not os.path.exists(target) or os.path.getsize(target) != os.path.getsize(source):
+        shutil.copy2(source, target + ".tmp")
+        os.replace(target + ".tmp", target)
+    return target
+
+
 def prepare(old=None):
     """Make DATA, and the first time copy in what an earlier version saved.  The old files stay."""
     old = old or OLD

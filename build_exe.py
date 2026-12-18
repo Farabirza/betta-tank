@@ -5,7 +5,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # only what the game reads while running; never the save or painted fish
-FILES = ("sprites/types", "sprites/items", "sprites/helpers", "tools/templates", "source/baby.webp")
+FILES = ("sprites/types", "sprites/items", "sprites/helpers", "tools/templates", "source/baby.webp",
+         "background")
 
 args = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--windowed", "--onedir",
         "--name", "BettaTank", "--icon", os.path.join(HERE, "betta.ico"),

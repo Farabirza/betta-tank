@@ -34,6 +34,17 @@ SELL_SHIMMER = 1.3
 DAILY_COUNT = (2, 5)       # fish in today's section of the shop
 DAILY_STAGES = {"baby": 1.0, "juvenile": 1.4, "adult": 2.0}     # price, as a share of the type's first
 DAILY_HAGGLE = 0.15        # and then up to this much cheaper or dearer
+# desktop wallpapers: (name, price, picture in background/).  One is for sale each day.
+BACKGROUNDS = {
+    "sunlit": ("Sunlit Seascape", 100, "Sunlit Pixel Art Underwater Seascape.png"),
+    "reef": ("Tranquil Reef", 150, "Tranquil Pixel-Art Underwater Reef.png"),
+    "ruins": ("Sunken Ruins", 200, "Sunken Ruins Beneath Caustic Light.png"),
+    "treasure": ("Treasure Chest Ruins", 250, "Sunken Ruins and Treasure Chest.png"),
+    "sunset": ("Sunset Seabed", 300, "Dreamy Pixel-Art Sunset Seabed.png"),
+    "blossom": ("Cherry Blossom Garden", 400, "Serene Cherry Blossom Underwater Garden.png"),
+    "moonlit": ("Moonlit Depths", 500, "Moonlit Pixel Ocean Depths.png"),
+    "frozen": ("Frozen Pond", 600, "Frozen Underwater Pixel Landscape.png"),
+    "crystal": ("Crystal Cavern", 700, "Mystical Crystal Cavern Underwater.png")}
 START = "veiltail"         # your first fish, already a juvenile
 MAX_FISH = 5               # places in a new tank; more can be bought, without limit
 ROOM_PRICE = 300           # one more place in the tank
@@ -191,6 +202,10 @@ class Game:
         self.sound = True                # chimes when you pick up coins
         self.helpers_hidden = set()      # coin collectors you own but put away
         self.daily_day, self.daily = "", []      # today's fish for sale
+        self.daily_background = None     # today's wallpaper for sale: {"key", "price"}, or None
+        self.backgrounds = set()         # wallpapers you own
+        self.wallpaper = ""              # the one on your desktop; "" is your own, from before
+        self.original_wallpaper = ""     # where to find your own, to put it back
         self.food = {}                   # treat -> pieces in stock
         self.feed = PELLET               # what the feeder drops
         self.last = now
@@ -492,6 +507,7 @@ class Game:
         if day == self.daily_day:
             return False
         self.daily_day, self.daily = day, [self.offer() for _ in range(self.rng.randint(*DAILY_COUNT))]
+        self.daily_background = self.offer_background()
         return True
 
     def offer(self):
@@ -514,6 +530,34 @@ class Game:
         pet.xp, pet.sex = dict(STAGES)[offer["stage"]], offer["sex"]
         return pet
 
+    # ------------------------------------------------------------ wallpapers
+    def offer_background(self):
+        """Today's wallpaper: one you don't own yet, at a price that moves a little from day to day."""
+        left = [k for k in BACKGROUNDS if k not in self.backgrounds]
+        if not left:
+            return None
+        key = self.rng.choice(left)
+        price = BACKGROUNDS[key][1] * self.rng.uniform(1 - DAILY_HAGGLE, 1 + DAILY_HAGGLE)
+        return {"key": key, "price": 5 * round(price / 5)}
+
+    def buy_background(self):
+        """Buys today's wallpaper and puts it on.  Returns its key, or None.  Only one is sold a day."""
+        offer = self.daily_background
+        if self.sandbox or not offer or self.coins < offer["price"]:
+            return None
+        self.coins -= offer["price"]
+        self.backgrounds.add(offer["key"])
+        self.daily_background = None
+        self.wallpaper = offer["key"]
+        return offer["key"]
+
+    def use_wallpaper(self, key):
+        """Choose one you own, or "" for your own.  False if you don't have it."""
+        if key and key not in self.backgrounds:
+            return False
+        self.wallpaper = key
+        return True
+
     # ------------------------------------------------------------ saving
     def save(self, path):
         def entries(pets):
@@ -525,7 +569,9 @@ class Game:
         data = {"version": 3, "coins": self.coins, "owned": sorted(self.owned), "decor": self.decor,
                 "hotkey": self.hotkey, "size": self.size, "show_names": self.show_names, "sound": self.sound,
                 "helpers_hidden": sorted(self.helpers_hidden),
-                "daily": {"day": self.daily_day, "offers": self.daily},
+                "daily": {"day": self.daily_day, "offers": self.daily, "background": self.daily_background},
+                "backgrounds": sorted(self.backgrounds), "wallpaper": self.wallpaper,
+                "original_wallpaper": self.original_wallpaper,
                 "food": self.food, "feed": self.feed, "rooms": self.rooms,
                 "bought": self.bought,
                 "last": self.last, "fish": entries(self.own), "sandbox": entries(self.play)}
@@ -596,6 +642,14 @@ class Game:
                           for o in daily.get("offers", [])[:DAILY_COUNT[1]]
                           for genome in [genes.clean(o.get("genes"))]
                           if genome and o.get("stage") in DAILY_STAGES]
+            game.backgrounds = {k for k in data.get("backgrounds", []) if k in BACKGROUNDS}
+            game.wallpaper = data.get("wallpaper") if data.get("wallpaper") in game.backgrounds else ""
+            game.original_wallpaper = str(data.get("original_wallpaper") or "")
+            sale = daily.get("background")
+            if "background" not in daily:             # a save from before wallpapers
+                game.daily_background = game.offer_background()
+            elif isinstance(sale, dict) and sale.get("key") in BACKGROUNDS and sale["key"] not in game.backgrounds:
+                game.daily_background = {"key": sale["key"], "price": max(1, int(sale["price"]))}
             game.last = float(data["last"])
         except FileNotFoundError:
             return cls(now)

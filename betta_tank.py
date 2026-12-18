@@ -100,6 +100,7 @@ class App:
         self.sandbox_choice = tk.BooleanVar(value=False)
         self.sound_choice = tk.BooleanVar(value=self.game.sound)
         self.dialogs, self.my_fish_window, self.daily_window = [], None, None
+        self.wallpaper_window = None
         self.shop_window = None
         self.game.refresh_daily(time.time())
         self.sync_fish()
@@ -679,6 +680,10 @@ class App:
             shop = tk.Menu(m, tearoff=0)
             self.game.refresh_daily(time.time())
             shop.add_command(label=f"Today's fish...  ({len(game.daily)} for sale)", command=self.show_daily)
+            sale = game.daily_background
+            shop.add_command(label="Today's wallpaper...  (" + (f"{g.BACKGROUNDS[sale['key']][0]}, {sale['price']} coins"
+                                                              if sale else "none for sale") + ")",
+                             command=self.show_wallpapers)
             shop.add_command(label="Fish...", command=self.show_fish_shop)
             larder = tk.Menu(shop, tearoff=0)
             for kind, (label, price, pieces, effect) in g.TREATS.items():
@@ -718,6 +723,17 @@ class App:
                     helper.add_checkbutton(label=f"Show {label.lower()}", variable=on,
                                            command=lambda k=kind, v=on: self.show_helper(k, v.get()))
             m.add_cascade(label="Coin collectors", menu=helper)
+        if game.backgrounds:
+            papers = tk.Menu(m, tearoff=0)
+            self.wallpaper_choice = tk.StringVar(value=game.wallpaper)
+            if game.original_wallpaper or not game.wallpaper:
+                papers.add_radiobutton(label="Your own", value="", variable=self.wallpaper_choice,
+                                       command=lambda: self.use_wallpaper(""))
+            for key in g.BACKGROUNDS:
+                if key in game.backgrounds:
+                    papers.add_radiobutton(label=g.BACKGROUNDS[key][0], value=key, variable=self.wallpaper_choice,
+                                           command=lambda k=key: self.use_wallpaper(k))
+            m.add_cascade(label="Wallpaper", menu=papers)
         self.sound_choice.set(game.sound)
         m.add_checkbutton(label="Coin sounds", variable=self.sound_choice, command=self.set_sound)
         m.add_separator()
@@ -933,6 +949,44 @@ class App:
         else:
             self.stop_feeding()
             self.shop_window = mytank.FishShop(self)
+
+    def buy_wallpaper(self):
+        key = self.game.buy_background()
+        if key:
+            self.apply_wallpaper()
+            self.persist()
+            self.say(f"New wallpaper: {g.BACKGROUNDS[key][0]}!", 4)
+
+    def use_wallpaper(self, key):
+        if self.game.use_wallpaper(key):
+            self.apply_wallpaper()
+            self.persist()
+
+    def apply_wallpaper(self):
+        """Put the chosen wallpaper on the desktop, keeping the player's own to put back."""
+        game = self.game
+        try:
+            if not game.original_wallpaper:               # remember it before the first change
+                now = win.get_wallpaper()
+                if now and not now.startswith(os.path.join(paths.DATA, "wallpaper")):
+                    game.original_wallpaper = now
+            if game.wallpaper:
+                path = paths.wallpaper_copy(game.wallpaper, g.BACKGROUNDS[game.wallpaper][2])
+            else:
+                path = game.original_wallpaper
+            if not path or not win.set_wallpaper(path):
+                raise OSError(f"could not set the wallpaper {path!r}")
+        except (OSError, KeyError):
+            log("wallpaper: " + traceback.format_exc())
+            self.say("I couldn't change your wallpaper.", 4)
+
+    def show_wallpapers(self):
+        if self.wallpaper_window and self.wallpaper_window.alive():
+            self.wallpaper_window.win.lift()
+            self.wallpaper_window.win.focus_force()
+        else:
+            self.stop_feeding()
+            self.wallpaper_window = mytank.Wallpapers(self)
 
     def show_daily(self):
         if self.daily_window and self.daily_window.alive():

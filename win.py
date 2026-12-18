@@ -81,6 +81,18 @@ def key_down(vk):
     return bool(user32.GetAsyncKeyState(vk) & 0x8000)
 
 
+def get_wallpaper():
+    """The picture on the desktop now, or "" if it is a plain colour."""
+    path = ctypes.create_unicode_buffer(520)
+    user32.SystemParametersInfoW(0x73, len(path), path, 0)         # SPI_GETDESKWALLPAPER
+    return path.value
+
+
+def set_wallpaper(path):
+    """Put a picture on the desktop for good (kept after a restart).  True if Windows took it."""
+    return bool(user32.SystemParametersInfoW(0x14, 0, path, 3))    # SPI_SETDESKWALLPAPER, save and tell
+
+
 def dpi_aware():
     try:
         ctypes.windll.shcore.SetProcessDpiAwareness(1)

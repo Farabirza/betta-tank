@@ -650,5 +650,92 @@ class GenderAndRoom(unittest.TestCase):
             self.assertLessEqual(abs(sexes.count("male") - sexes.count("female")), 1)
 
 
+class Wallpapers(unittest.TestCase):
+    DAY = 86400
+
+    def test_every_wallpaper_has_its_picture_and_prices_differ(self):
+        root = os.path.dirname(os.path.abspath(__file__))
+        for _, _, file in g.BACKGROUNDS.values():
+            self.assertTrue(os.path.exists(os.path.join(root, "background", file)), file)
+        self.assertGreater(len({price for _, price, _ in g.BACKGROUNDS.values()}), 5)
+
+    def test_one_a_day_priced_near_its_own_price(self):
+        game = g.Game(0)
+        seen = set()
+        for day in range(40):
+            game.refresh_daily(1_000_000 + day * self.DAY)
+            offer = game.daily_background
+            base = g.BACKGROUNDS[offer["key"]][1]
+            self.assertTrue(base * (1 - g.DAILY_HAGGLE) - 3 <= offer["price"] <= base * (1 + g.DAILY_HAGGLE) + 3)
+            seen.add(offer["key"])
+            self.assertFalse(game.refresh_daily(1_000_000 + day * self.DAY + 5))    # same day: same offer
+        self.assertGreater(len(seen), 4)
+
+    def test_buying_it_puts_it_on_and_ends_the_day_s_sale(self):
+        game = g.Game(0)
+        game.refresh_daily(1_000_000)
+        offer = dict(game.daily_background)
+        self.assertIsNone(game.buy_background())                  # no coins
+        game.coins = offer["price"] + 7
+        self.assertEqual(game.buy_background(), offer["key"])
+        self.assertEqual((game.coins, game.wallpaper, game.backgrounds), (7, offer["key"], {offer["key"]}))
+        self.assertIsNone(game.daily_background)
+        game.coins = 10 ** 6
+        self.assertIsNone(game.buy_background())                  # only one a day
+        game.refresh_daily(1_000_000 + self.DAY)
+        self.assertNotEqual(game.daily_background["key"], offer["key"])      # never one you own
+
+    def test_choosing_and_selling_out(self):
+        game = g.Game(0)
+        game.coins = 10 ** 6
+        self.assertFalse(game.use_wallpaper("moonlit"))           # not owned
+        for day in range(len(g.BACKGROUNDS)):
+            game.refresh_daily(1_000_000 + day * self.DAY)
+            self.assertTrue(game.buy_background())
+        self.assertEqual(game.backgrounds, set(g.BACKGROUNDS))
+        game.refresh_daily(1_000_000 + 99 * self.DAY)
+        self.assertIsNone(game.daily_background)
+        self.assertTrue(game.use_wallpaper("moonlit"))
+        self.assertEqual(game.wallpaper, "moonlit")
+        self.assertTrue(game.use_wallpaper(""))
+        self.assertEqual(game.wallpaper, "")
+
+    def test_not_in_sandbox_mode(self):
+        game = g.Game(0)
+        game.refresh_daily(1_000_000)
+        game.coins = 10 ** 6
+        game.set_sandbox(True)
+        self.assertIsNone(game.buy_background())
+
+    def test_saved_and_old_saves_still_load(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game = g.Game(0)
+            game.refresh_daily(1_000_000)
+            game.coins = 10 ** 6
+            game.buy_background()
+            game.original_wallpaper = "C:\\Pictures\\mine.jpg"
+            game.save(path)
+            back = g.Game.load(path, 0)
+            self.assertEqual((back.backgrounds, back.wallpaper, back.original_wallpaper, back.daily_background),
+                             (game.backgrounds, game.wallpaper, game.original_wallpaper, None))
+            self.assertFalse(back.refresh_daily(1_000_000))       # sold today: stays sold
+            with open(path) as f:                                 # a save from before wallpapers
+                data = json.load(f)
+            for key in ("backgrounds", "wallpaper", "original_wallpaper"):
+                del data[key]
+            del data["daily"]["background"]
+            data["wallpaper"] = "nonsense"
+            with open(path, "w") as f:
+                json.dump(data, f)
+            old = g.Game.load(path, 0)
+            self.assertEqual((old.backgrounds, old.wallpaper), (set(), ""))
+            self.assertIn(old.daily_background["key"], g.BACKGROUNDS)
+            data["daily"]["background"] = {"key": "nowhere", "price": 5}
+            with open(path, "w") as f:
+                json.dump(data, f)
+            self.assertIsNone(g.Game.load(path, 0).daily_background)
+
+
 if __name__ == "__main__":
     unittest.main()
