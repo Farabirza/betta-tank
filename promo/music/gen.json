@@ -1,0 +1,41 @@
+{
+  "success": true,
+  "task_type": "text2music",
+  "model": "acestep-v15-turbo",
+  "lm_model": null,
+  "quality": "standard",
+  "outputs": [
+    {
+      "path": "C:\\Users\\Admin\\Music\\claude-music-output\\lo-fi-chillhop-dreamy-underwater-ambience_20261219-1744_01_s2242793216.wav",
+      "seed": 2242793216,
+      "duration_sec": 32.0,
+      "size_mb": 11.72,
+      "index": 1
+    },
+    {
+      "path": "C:\\Users\\Admin\\Music\\claude-music-output\\lo-fi-chillhop-dreamy-underwater-ambience_20261219-1744_02_s1668238505.wav",
+      "seed": 1668238505,
+      "duration_sec": 32.0,
+      "size_mb": 11.72,
+      "index": 2
+    }
+  ],
+  "params": {
+    "caption": "lo-fi chillhop, dreamy, underwater ambience, soft electric piano, gentle plucks, warm bass, light drums, bubbly, cozy, playful",
+    "lyrics": "",
+    "bpm": 90,
+    "key": null,
+    "duration": 32.0,
+    "instrumental": true,
+    "language": "en",
+    "inference_steps": 8,
+    "guidance_scale": 0.0,
+    "shift": 1.0,
+    "thinking": false
+  },
+  "timing": {
+    "generation_sec": 18.6
+  },
+  "count": 2,
+  "playback_hint": "ffplay -nodisp -autoexit \"C:\\Users\\Admin\\Music\\claude-music-output\\lo-fi-chillhop-dreamy-underwater-ambience_20261219-1744_01_s2242793216.wav\""
+}

@@ -104,6 +104,8 @@ class Fish:
         size = self.app.game.size
         if self.pet.stage == "adult" and not self.pet.hidden and genes.phenotype(self.pet.genome)["giant"]:
             size = GIANT[size]
+        if self.pet.fry > 0:
+            size *= 0.5                              # a tiny fry
         look = (self.app.art_for(self.pet, worn), self.pet.stage, size)
         if look == self.look:
             return

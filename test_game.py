@@ -175,7 +175,7 @@ class Sandbox(unittest.TestCase):
         mine = game.fish[0]
         self.assertIsNone(game.add_free("dumbo"))           # only inside the sandbox
         game.set_sandbox(True)
-        self.assertEqual([(p.kind, p.name) for p in game.fish], [("veiltail", "Betta 1")])
+        self.assertEqual([(p.kind, p.name) for p in game.fish], [("veiltail", mine.name)])
         added = [game.add_free("halfmoon") for _ in range(5)]
         self.assertEqual((added[0].stage, len(game.tank), added[-1]), ("adult", g.MAX_FISH, None))
         self.assertTrue(game.release(game.fish[0]))         # the copy, not your fish
@@ -746,7 +746,7 @@ class Saving(unittest.TestCase):
         back = g.Game.load(self.path, 100 + 86400)
         self.assertEqual((back.coins, back.decor, back.size, back.show_names), (42, {"rock": 300}, 0.75, False))
         self.assertEqual([(p.kind, p.name, p.shown, p.stage) for p in back.fish],
-                         [("veiltail", "Betta 1", True, "juvenile"), ("halfmoon", "Ghost", False, "baby")])
+                         [("veiltail", game.fish[0].name, True, "juvenile"), ("halfmoon", "Ghost", False, "baby")])
         self.assertEqual([p.hunger for p in back.fish], [g.HUNGRY, g.PECKISH])
         self.assertEqual([p.earned for p in back.fish], [1234, 0])
         self.assertFalse(back.sound)
@@ -882,7 +882,7 @@ class Treats(unittest.TestCase):
         pet.xp = 0
         self.assertFalse(pet.wants("brineshrimp"))
         game.eat(pet, "mealworm")
-        self.assertEqual(pet.xp, 3)
+        self.assertEqual(pet.xp, 5)
 
     def test_a_hungry_fish_eats_any_treat(self):
         game = g.Game(0)
@@ -1034,6 +1034,70 @@ class Wallpapers(unittest.TestCase):
             with open(path, "w") as f:
                 json.dump(data, f)
             self.assertIsNone(g.Game.load(path, 0).daily_background)
+
+
+class Names(unittest.TestCase):
+    def test_names_come_from_the_library_and_are_not_repeated(self):
+        game = g.Game(0)
+        self.assertIn(game.fish[0].name, g.NAMES)
+        self.assertTrue(all(len(n) <= g.NAME_LIMIT for n in g.NAMES) and len(set(g.NAMES)) == len(g.NAMES))
+        game.coins = 10 ** 6
+        for _ in range(len(g.NAMES) + 5):                    # past the end of the library
+            game.new_fish("halfmoon")
+        names = [p.name for p in game.fish]
+        self.assertEqual(len(set(names)), len(names))
+        self.assertTrue(all(len(n) <= g.NAME_LIMIT for n in names))
+
+    def test_random_colours_are_sandbox_only_and_keep_the_shape(self):
+        game = g.Game(0)
+        pet = game.fish[0]
+        self.assertFalse(game.randomize_look(pet))
+        game.set_sandbox(True)
+        fish = game.add_free("crowntail")
+        shape = genes.type_of(fish.genome)
+        seen = set()
+        for _ in range(12):
+            self.assertTrue(game.randomize_look(fish))
+            seen.add(str(genes.phenotype(fish.genome)["body"]) + genes.phenotype(fish.genome)["pattern"])
+        self.assertGreater(len(seen), 1)
+        self.assertEqual(genes.type_of(fish.genome), shape)
+
+
+class Stages(unittest.TestCase):
+    def pair(self):
+        game = g.Game(0)
+        male, female = game.fish[0], game.new_fish("plakat")
+        male.xp = female.xp = 50
+        male.sex, female.sex = "male", "female"
+        male.hunger = female.hunger = 0.0
+        return game, male, female
+
+    def test_breeding_on_request_costs_when_the_eggs_are_laid_and_ends_as_a_fry(self):
+        game, male, female = self.pair()
+        game.coins = 60
+        self.assertIsNone(game.lay(male, female, 1000, 300, cost=70))        # can't pay
+        self.assertTrue(game.lay(male, female, 1000, 300, cost=g.BREED_COST))
+        self.assertEqual(game.coins, 10)
+        baby = game.hatch(1000 + g.EGG_TIME)
+        self.assertEqual((baby.stage, baby.progress(), baby.fry), ("baby", "Fry", g.FRY_TIME))
+        game.tick(1000 + g.EGG_TIME)                  # the clock is running
+        events = game.tick(1000 + g.EGG_TIME + 30)
+        self.assertNotIn(("grown", baby), events)
+        self.assertEqual(round(baby.fry), g.FRY_TIME - 30)
+        events = []
+        for t in range(60, g.FRY_TIME + 31, 30):
+            events += game.tick(1000 + g.EGG_TIME + t)
+        self.assertEqual(events.count(("grown", baby)), 1)
+        self.assertEqual((baby.fry, baby.progress()), (0, "Baby"))
+
+    def test_fry_is_saved(self):
+        game, male, female = self.pair()
+        game.lay(male, female, 0, 0)
+        game.hatch(g.EGG_TIME).fry = 100.0
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game.save(path)
+            self.assertEqual(g.Game.load(path, 0).fish[-1].fry, 100.0)
 
 
 if __name__ == "__main__":

@@ -64,8 +64,16 @@ The feeder shortcut can be changed from the menu.
 
 ## Breeding
 
-Right-click an **adult** fish and choose **Breed with...** a healthy adult of the other gender. It costs 50 coins
-(free in sandbox mode). The baby takes one of each parent's two genes for every trait: body, fin and
+Right-click an **adult** fish and choose **Breed with...** a healthy adult of the other gender. It costs
+50 coins and happens in stages (in sandbox mode it is free and instant):
+
+1. **Courtship:** the pair circle each other under a fresh bubble nest.
+2. **Eggs:** the eggs are laid in the nest (the 50 coins are taken now). Click the nest to see the time left.
+   After 10 minutes they hatch; dark eyes show shortly before.
+3. **Fry:** the hatchling is a tiny fry for 3 minutes (shown when you click it), then it grows into a baby.
+
+The male guards the nest, so he must be fed (see *Eggs in the bubble nest* below for what goes wrong
+if he is not). One clutch at a time. The baby takes one of each parent's two genes for every trait: body, fin and
 accent colours blend; tail shape and pattern follow dominance; dumbo fins and shimmer only show when
 both genes carry them; now and then a gene mutates. Brothers and sisters can look alike - breed them
 with each other to see hidden traits come out.
@@ -113,10 +121,10 @@ and sandbox fish never count. A save from before the book fills it from the fish
 
 When a nest is **full**, right-click its builder, or a healthy adult of the other gender, and choose
 **Spawn in the nest**. The pair dance under the nest, then lay eggs. It is free, unlike **Breed with...**,
-but slower:
+which builds the nest for you:
 
 - Pearly eggs appear under the bubbles. After 10 minutes they hatch into a baby (dark eyes show shortly
-  before), which is named `Betta N` and waits in **My fish** if the tank is full.
+  before), which gets a name from the name library and waits in **My fish** if the tank is full. It starts as a fry.
 - One clutch at a time. Clicking a nest with eggs in it does not pop it.
 - The builder must stay healthy and fed. If it goes hungry, falls sick, or is put away or removed, the
   nest breaks up and **the eggs are lost**.
@@ -141,7 +149,9 @@ Right-click a fish or the tray icon and tick **Sandbox mode** to play without co
 - Add any type of fish for free, fully grown, and remove them whenever you like. As many swim as your tank has places for,
   and at least one stays.
 - Right-click a fish to switch its **Stage** (baby, juvenile, adult) or choose its **Colours** and
-  pattern.
+  pattern, or pick **Random colours and pattern** (the Colours window has a **Randomize** button too).
+- Every new fish gets a name from a library (Ember, Pearl, Mochi...). The rename box has a **Random name**
+  button.
 - Fish are never hungry or sick. No coins drop and there are no reminders. The shop is hidden.
 - Your own fish are **paused** and untouched. Untick it to get them back.
 - The first visit starts with copies of the fish in your tank. After that the sandbox stays as you
@@ -162,6 +172,7 @@ Right-click a fish or the tray icon and tick **Sandbox mode** to play without co
   | Gold coin, sparkling | 10 | adults now and then (6 in 100), juveniles less often (2 in 100) |
   | Diamond, sparkling | 100 | very rarely, an adult that has already produced over 1000 coins |
 
+- **Hunger bar:** click a fish and its speech bubble shows how full it is.
 - **Growth:** every new fish you buy or breed (except one from Today's fish) starts as a baby, turns juvenile after 15 pellets and adult after 50.
   Adults drop silver instead of bronze.
 - **New fish:** a fish you buy, add or bring out of **My fish** drops in from the top of the screen
@@ -170,8 +181,8 @@ Right-click a fish or the tray icon and tick **Sandbox mode** to play without co
   Sometimes one wins: it chases the other, which hides by a decoration or at the edge.
 - **Nest guarding:** a nest owner rushes at any fish that comes close, and sends it off.
 - **Pellet snatching:** a juvenile or adult that just misses a pellet glares at the one that got it.
-- **Courtship:** when you breed two swimming fish, they circle each other near the top, and the baby
-  appears when they are done. Opening the feeder or moving a parent cuts the dance short.
+- **Courtship:** when you breed two swimming fish, they circle each other near the top, then lay eggs.
+  Opening the feeder or moving a parent cuts the dance short, but the eggs are still laid.
 - **Babies** sometimes tag along behind an adult.
 - **Sleepers:** now and then a fish nudges a sleeping one, which wakes with a grumpy puff and leaves.
 - None of this changes hunger, health or coins.
@@ -191,6 +202,8 @@ Right-click a fish or the tray icon and tick **Sandbox mode** to play without co
 - **Bubbles:** after eating, when it dashes or flicks its tail, and while it rests or sleeps.
 
 ## Shop
+
+**Shop > Decorations...** shows each decoration as it looks in the water, with a Buy button. Drag one to move it afterwards.
 
 **Shop > Fish...** shows the shape of every type. You choose the **type**; the colours and pattern are a surprise, so two of the same type rarely match.
 
@@ -254,7 +267,7 @@ The feeder drops free pellets. **Shop > Food** sells special food in packs, as o
 | Bloodworm | 10 | 80 | coins come twice as fast |
 | Brine shrimp | 10 | 100 | gold coins are five times as likely |
 | Daphnia | 10 | 40 | swims half as fast again and doesn't sleep |
-| Mealworm | 5 | 60 | counts as three meals toward growing (babies and juveniles) |
+| Mealworm | 5 | 60 | counts as five meals toward growing (babies and juveniles) |
 
 - A boosted fish shows a countdown above it for each boost.
 - A pack you buy is what the feeder drops next. Switch with **Food** in the menu.
@@ -291,6 +304,8 @@ moves a little either way. Once you buy it, nothing else is on sale until tomorr
 
 - Buying a wallpaper sets it as your desktop picture straight away. The game remembers what you had
   before, so **Wallpaper > Your own** (in the menu once you own one) puts it back.
+- The wallpaper window previews today's wallpaper large. Your own wallpapers show as thumbnails; the ones you
+  haven't met yet are "?" cards, so they stay a surprise until they are on sale.
 - Switch between the wallpapers you own from **Wallpaper** in the menu, or from the shop window.
 - It changes Windows' wallpaper only, not its fit setting (use *Fill* so the picture covers the screen).
 - Sandbox mode has no shop, so no wallpapers.
@@ -315,7 +330,7 @@ moves a little either way. Once you buy it, nothing else is on sale until tomorr
 | `sprite.py` | The small transparent window everything is drawn in |
 | `bubbles.py` | Bubble effects |
 | `social.py` | What fish do to each other, and the drop-in |
-| `nest.py` | The bubble nest |
+| `nest.py` | The bubble nest and its eggs |
 | `genes.py` | Heredity: genes, breeding, random shop fish |
 | `tools/bred_art.py` | Paints each fish from `tools/templates/` |
 | `win.py` | Global shortcut, tray icon, fullscreen detection |

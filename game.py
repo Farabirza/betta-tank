@@ -36,6 +36,7 @@ SHOW_RIVALS = 5
 SHOW_THEME = 25                            # points for a fish that fits the day's theme
 SHOW_FED = 10                              # points for a fish that is well fed
 EGG_TIME = 10 * 60                         # seconds from laying to hatching
+FRY_TIME = 3 * 60                          # then the hatchling is a tiny fry before it is a baby
 SHOW_NOISE = 8
 THEME_MODES = {"off": "Off", "daily": "A different wallpaper every day", "daynight": "Day and night"}
 DAY_HOURS = (7, 19)                        # daytime, for "day and night"
@@ -82,13 +83,16 @@ PELLET = "pellet"          # the free, endless food
 TREATS = {"bloodworm": ("Bloodworm", 80, 10, "coins twice as fast"),
           "brineshrimp": ("Brine shrimp", 100, 10, "far more gold coins"),
           "daphnia": ("Daphnia", 40, 10, "lively: swims fast, stays awake"),
-          "mealworm": ("Mealworm", 60, 5, "a meal that counts as three")}
+          "mealworm": ("Mealworm", 60, 5, "a meal that counts as five")}
 BUFF_TIME = 10 * 60        # seconds a treat lasts; a fish takes another in the last minute
 BUFF_AGAIN = 60
 BLOODWORM_RATE = 2.0       # coin clock speed
 SHRIMP_GOLD = 5            # times the usual chance of gold
-MEALWORM_MEALS = 3
+MEALWORM_MEALS = 5
 CATALOG = {**UPGRADES, **DECOR}     # bought once; fish can be bought again and again
+
+
+NAMES = ['Ember', 'Coral', 'Pearl', 'Misty', 'Ripple', 'Azure', 'Sunny', 'Indigo', 'Saffron', 'Nimbus', 'Tango', 'Marlin', 'Juniper', 'Opal', 'Cobalt', 'Zephyr', 'Bubbles', 'Pepper', 'Mango', 'Sapphire', 'Ruby', 'Jade', 'Onyx', 'Mochi', 'Biscuit', 'Pudding', 'Noodle', 'Sushi', 'Tofu', 'Wasabi', 'Ginger', 'Maple', 'Clover', 'Sprout', 'Pebble', 'Dusty', 'Comet', 'Nova', 'Orion', 'Luna', 'Sol', 'Aurora', 'Cinder', 'Flare', 'Blaze', 'Scarlet', 'Crimson', 'Velvet', 'Satin', 'Silk', 'Lotus', 'Marigold', 'Poppy', 'Dahlia', 'Iris', 'Willow', 'Fern', 'Basil', 'Sage', 'Mint', 'Cocoa', 'Truffle', 'Waffle', 'Pancake', 'Cricket', 'Pip', 'Finn', 'Fin', 'Flick', 'Splash', 'Gill', 'Neptune', 'Triton', 'Ariel', 'Coraline', 'Sandy', 'Skipper', 'Captain', 'Admiral', 'Duke', 'Baron', 'Pixel', 'Sparky', 'Twinkle', 'Shimmer', 'Glimmer', 'Dazzle', 'Tinsel', 'Rosie', 'Daisy', 'Penny', 'Nugget', 'Peanut', 'Cashew', 'Olive', 'Pickle', 'Bean', 'Mocha', 'Latte']      # for fish that arrive without a name
 
 
 def clean_name(text):
@@ -116,6 +120,7 @@ class Pet:
         self.buffs = {}                  # treat -> seconds it still works
         self.sex = sex if sex in SEXES else random.choice(SEXES)
         self.ribbons = ribbons           # fish shows it has won
+        self.fry = 0.0                   # seconds left as a tiny fry, just hatched
 
     @property
     def sign(self):
@@ -158,6 +163,8 @@ class Pet:
         return "Peckish" if self.hunger >= PECKISH else "Full"
 
     def progress(self):
+        if self.fry > 0:
+            return "Fry"
         for name, need in STAGES:
             if self.xp < need:
                 return f"{self.stage.title()}"
@@ -235,12 +242,18 @@ class Game:
     def tank(self):
         return [p for p in self.fish if p.shown]
 
-    def default_name(self):
+    def default_name(self, rng=random):
+        """A name from the library that no fish of yours wears (a number is added once they all do)."""
         taken = {p.name for p in self.fish}
-        n = 1
-        while f"Betta {n}" in taken:
+        free = [n for n in NAMES if n not in taken]
+        if free:
+            return rng.choice(free)
+        n = 2
+        while True:
+            for base in rng.sample(NAMES, len(NAMES)):
+                if f"{base} {n}" not in taken:
+                    return f"{base} {n}"
             n += 1
-        return f"Betta {n}"
 
     # ------------------------------------------------------------ tank themes
     @staticmethod
@@ -384,6 +397,10 @@ class Game:
                         pet.coin_clock -= COIN_EVERY
                         events.append((self.drop(pet), pet))
                 pet.buffs = {k: left - dt for k, left in pet.buffs.items() if left > dt}
+                if pet.fry > 0:
+                    pet.fry = max(0.0, pet.fry - dt)
+                    if not pet.fry:
+                        events.append(("grown", pet))
             if pet.hunger >= HUNGRY and not pet.sick and not pet.told_hungry:
                 pet.told_hungry = True
                 events.append(("hungry", pet))
@@ -554,11 +571,13 @@ class Game:
         self.coins -= self.breed_cost
         return self.new_fish(BRED, genome)
 
-    def lay(self, owner, partner, now, x):
-        """A pair spawn in the owner's nest: free, but the eggs take a while.  None if they can't."""
+    def lay(self, owner, partner, now, x, cost=0):
+        """A pair spawn in the owner's nest, and the eggs take a while.  Free in a nest the
+        pair built; `cost` is for breeding on request.  None if they can't (or can't pay)."""
         if (self.sandbox or self.clutch or not owner.shown or not partner.shown
-                or partner not in self.partners(owner)):
+                or partner not in self.partners(owner) or self.coins < cost):
             return None
+        self.coins -= cost
         self.clutch = {"owner": owner.name, "genes": genes.breed(owner.genome, partner.genome, self.rng),
                        "ready": now + EGG_TIME, "x": int(x)}
         return self.clutch
@@ -568,6 +587,7 @@ class Game:
         if self.sandbox or not self.clutch or now < self.clutch["ready"]:
             return None
         baby = self.new_fish(BRED, self.clutch["genes"])
+        baby.fry = FRY_TIME
         self.clutch = None
         return baby
 
@@ -628,6 +648,13 @@ class Game:
         if pet.shown != shown and self.can_toggle(pet):
             pet.shown = shown
         return pet.shown == shown
+
+    def randomize_look(self, pet, rng=random):
+        """Sandbox only: new random colours and pattern, keeping the fish's shape."""
+        if not self.sandbox or pet not in self.play or pet.hidden:
+            return False
+        look = genes.phenotype(genes.random_fish(genes.type_of(pet.genome), rng))
+        return self.set_look(pet, look["body"], look["fin"], look["accent"], look["pattern"])
 
     def rename(self, pet, text):
         pet.name = clean_name(text) or pet.name
@@ -724,7 +751,7 @@ class Game:
             return [{"kind": p.kind, "name": p.name, "xp": p.xp, "hunger": p.hunger,
                      "sick": p.sick, "shown": p.shown, "earned": p.earned,
                      "genes": p.genome, "nature": p.nature, "buffs": p.buffs,
-                     "sex": p.sex, "ribbons": p.ribbons} for p in pets]
+                     "sex": p.sex, "ribbons": p.ribbons, "fry": p.fry} for p in pets]
 
         data = {"version": 3, "coins": self.coins, "owned": sorted(self.owned), "decor": self.decor,
                 "hotkey": self.hotkey, "size": self.size, "show_names": self.show_names, "sound": self.sound,
@@ -774,6 +801,7 @@ class Game:
                                     bool(p.get("shown", True)) and swimming < game.capacity,
                                     max(0, int(p.get("earned", 0))), genome, nature))
                     pets[-1].ribbons = max(0, min(int(p.get("ribbons", 0)), 999))
+                    pets[-1].fry = max(0.0, min(float(p.get("fry", 0)), FRY_TIME))
                     pets[-1].sex = (p["sex"] if p.get("sex") in SEXES
                                     else balance([q.sex for q in pets[:-1]]))
                     pets[-1].buffs = {k: min(float(v), BUFF_TIME) for k, v in p.get("buffs", {}).items()

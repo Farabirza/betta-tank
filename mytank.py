@@ -1,4 +1,4 @@
-"""Small windows: the "My fish" list, the collection book, today's fish and wallpaper for sale, and the name and confirm boxes."""
+"""Small windows: the "My fish" list, the collection book, the shops, and the name and confirm boxes."""
 import os
 import time
 import tkinter as tk
@@ -39,10 +39,19 @@ def ask_name(app, pet, title="Rename fish"):
         app.rename(pet, entry.get())
         d.destroy()
 
+    def dice():
+        entry.delete(0, "end")
+        entry.insert(0, app.game.default_name())
+        entry.select_range(0, "end")
+
     d.bind("<Return>", done)
-    tk.Button(d, text="OK", width=10, command=done).pack(pady=10)
+    row = tk.Frame(d)
+    row.pack(pady=10)
+    tk.Button(row, text="OK", width=10, command=done).pack(side="left", padx=4)
+    tk.Button(row, text="Random name", width=12, command=dice).pack(side="left", padx=4)
     centre(app, d)
     entry.focus_force()
+    d.dice = dice
     d.entry, d.done = entry, done
     return d
 
@@ -114,9 +123,19 @@ def ask_look(app, pet):
         app.set_look(pet, colours["body"], colours["fin"], colours["accent"], pattern.get().lower())
         d.destroy()
 
-    tk.Button(d, text="Apply", width=10, command=apply).pack(pady=(0, 12))
+    def dice():
+        new = genes.phenotype(genes.random_fish(genes.type_of(pet.genome)))
+        for part in genes.COLOURS:
+            colours[part] = tuple(new[part])
+            paint(part)
+        pattern.set(new["pattern"].title())
+
+    row = tk.Frame(d)
+    row.pack(pady=(0, 12))
+    tk.Button(row, text="Randomize", width=10, command=dice).pack(side="left", padx=4)
+    tk.Button(row, text="Apply", width=10, command=apply).pack(side="left", padx=4)
     centre(app, d)
-    d.colours, d.pattern, d.apply = colours, pattern, apply
+    d.colours, d.pattern, d.apply, d.dice = colours, pattern, apply, dice
     return d
 
 
@@ -249,8 +268,8 @@ class Daily:
 
 
 class Wallpapers:
-    """Today's wallpaper for sale, and the ones you own."""
-    THUMB = 6                                          # pictures are shown at 1/6 size
+    """Every wallpaper to look at: today's for sale, and the ones you own."""
+    BIG, SMALL, ACROSS = 4, 12, 5                      # pictures are shown at 1/4 and 1/12 size
 
     def __init__(self, app):
         self.app = app
@@ -260,8 +279,8 @@ class Wallpapers:
         self.head.pack()
         self.sale = tk.Frame(self.win, bd=1, relief="solid", padx=10, pady=8)
         self.sale.pack(padx=10)
-        self.mine = tk.Frame(self.win)
-        self.mine.pack(padx=10, pady=10, fill="x")
+        self.gallery = tk.Frame(self.win)
+        self.gallery.pack(padx=10, pady=10)
         self.pictures = {}
         self.shown = None
         self.refresh()
@@ -271,54 +290,118 @@ class Wallpapers:
     def alive(self):
         return bool(self.win.winfo_exists())
 
-    def picture(self, key, parent):
-        if key not in self.pictures:
+    def picture(self, key, parent, size):
+        if (key, size) not in self.pictures:
             file = paths.background_file(g.BACKGROUNDS[key][2])
-            self.pictures[key] = tk.PhotoImage(file=file).subsample(self.THUMB, self.THUMB)
-        label = tk.Label(parent, image=self.pictures[key])
+            self.pictures[key, size] = tk.PhotoImage(file=file).subsample(size, size)
+        label = tk.Label(parent, image=self.pictures[key, size])
         label.pack()
         return label
 
+    def thumb_size(self):
+        any_key = next(iter(g.BACKGROUNDS))
+        self.picture(any_key, tk.Frame(self.win), self.SMALL)       # sizes it like the real ones
+        image = self.pictures[any_key, self.SMALL]
+        return image.width(), image.height()
+
     def refresh(self):
         game = self.app.game
-        state = (id(game.daily_background), game.coins >= (game.daily_background or {}).get("price", 0),
-                 tuple(sorted(game.backgrounds)), game.wallpaper)
+        sale = game.daily_background
+        state = (id(sale), game.coins >= (sale or {}).get("price", 0), tuple(sorted(game.backgrounds)),
+                 game.wallpaper, bool(game.original_wallpaper))
         self.head.config(text=f"You have {game.coins} coins   \u2022   one new wallpaper each day")
         if state == self.shown:
             return
         self.shown = state
-        for frame in (self.sale, self.mine):
+        for frame in (self.sale, self.gallery):
             for child in frame.winfo_children():
                 child.destroy()
-        offer = game.daily_background
-        if offer:
-            title, _, _ = g.BACKGROUNDS[offer["key"]]
-            self.picture(offer["key"], self.sale)
-            tk.Label(self.sale, text=title, font=("Segoe UI", 10, "bold")).pack(pady=(6, 0))
-            tk.Button(self.sale, width=26, text=f"Buy and use  -  {offer['price']} coins",
-                      state="normal" if game.coins >= offer["price"] else "disabled",
+        if sale:
+            tk.Label(self.sale, text="On sale today", font=("Segoe UI", 10, "bold")).pack(pady=(0, 4))
+            self.picture(sale["key"], self.sale, self.BIG)
+            tk.Label(self.sale, text=g.BACKGROUNDS[sale["key"]][0], font=("Segoe UI", 10, "bold")).pack(pady=(6, 0))
+            tk.Button(self.sale, width=26, text=f"Buy and use  -  {sale['price']} coins",
+                      state="normal" if game.coins >= sale["price"] else "disabled",
                       command=self.buy).pack(pady=(4, 0))
         else:
             left = any(k not in game.backgrounds for k in g.BACKGROUNDS)
             tk.Label(self.sale, padx=70, pady=30,
                      text="Sold for today. Come back tomorrow." if left else "You have every wallpaper.").pack()
-        tk.Label(self.mine, text="Your wallpapers", font=("Segoe UI", 10, "bold")).pack(anchor="w")
-        own = game.backgrounds and (game.original_wallpaper or not game.wallpaper)
-        choices = [("", "Your own wallpaper")] if own else []
-        choices += [(k, g.BACKGROUNDS[k][0]) for k in g.BACKGROUNDS if k in game.backgrounds]
-        if not game.backgrounds:
-            tk.Label(self.mine, text="None yet: buy today's to start.").pack(anchor="w")
-        for key, title in choices:
-            row = tk.Frame(self.mine)
-            row.pack(fill="x", pady=1)
-            tk.Label(row, text=title, width=26, anchor="w").pack(side="left")
-            on = game.wallpaper == key
+        tk.Label(self.gallery, text="Your collection", font=("Segoe UI", 10, "bold")).grid(
+            row=0, column=0, columnspan=self.ACROSS, sticky="w")
+        # what you own is shown; today's is above; the rest stay a surprise
+        keys = [k for k in g.BACKGROUNDS if k in game.backgrounds or not (sale and sale["key"] == k)]
+        for n, key in enumerate(keys):
+            card = tk.Frame(self.gallery, bd=1, relief="solid", padx=4, pady=4)
+            card.grid(row=1 + n // self.ACROSS, column=n % self.ACROSS, padx=3, pady=3, sticky="n")
+            if key in game.backgrounds:
+                self.picture(key, card, self.SMALL)
+                tk.Label(card, text=g.BACKGROUNDS[key][0]).pack()
+                on = game.wallpaper == key
+                tk.Button(card, width=14, text="In use" if on else "Use", state="disabled" if on else "normal",
+                          command=lambda k=key: self.app.use_wallpaper(k)).pack()
+            else:
+                w, h = self.thumb_size()
+                mystery = tk.Canvas(card, width=w, height=h, bg="#1c2a44", highlightthickness=0)
+                mystery.create_text(w // 2, h // 2, text="?", fill="#8fb4e8", font=("Segoe UI", 28, "bold"))
+                mystery.pack()
+                tk.Label(card, text="Mystery wallpaper", fg="#555555").pack()
+        if game.backgrounds and (game.original_wallpaper or not game.wallpaper):
+            on = not game.wallpaper
+            row = tk.Frame(self.gallery)
+            row.grid(row=9, column=0, columnspan=self.ACROSS, pady=(6, 0), sticky="w")
+            tk.Label(row, text="Your own wallpaper", width=22, anchor="w").pack(side="left")
             tk.Button(row, width=10, text="In use" if on else "Use", state="disabled" if on else "normal",
-                      command=lambda k=key: self.app.use_wallpaper(k)).pack(side="left")
+                      command=lambda: self.app.use_wallpaper("")).pack(side="left")
 
     def buy(self):
         self.app.buy_wallpaper()
         self.refresh()
+
+    def tick(self):
+        if self.alive():
+            self.refresh()
+            self.win.after(1000, self.tick)
+
+
+class Decorations:
+    """The decorations for sale, each as it looks in the water."""
+
+    def __init__(self, app):
+        self.app = app
+        self.win = box(app, "Decorations")
+        self.head = tk.Label(self.win, pady=6)
+        self.head.pack()
+        row = tk.Frame(self.win)
+        row.pack(padx=8, pady=(0, 10))
+        self.buttons = {}
+        for kind, (label, price) in g.DECOR.items():
+            card = tk.Frame(row, bd=1, relief="solid", padx=6, pady=6)
+            card.pack(side="left", padx=4, fill="y")
+            water = tk.Canvas(card, width=170, height=150, bg="#9fd8ee", highlightthickness=0)
+            water.pack()
+            water.create_rectangle(0, 128, 170, 150, fill="#e8cc8c", outline="")          # sand
+            water.image = tk.PhotoImage(file=os.path.join(paths.BUNDLE, "sprites", "items", kind + ".png"))
+            water.create_image(85, 132, image=water.image, anchor="s")
+            tk.Label(card, text=label, font=("Segoe UI", 10, "bold")).pack(pady=(6, 0))
+            buy = tk.Button(card, width=18, command=lambda k=kind: (self.app.buy(k), self.refresh()))
+            buy.pack(pady=(4, 0))
+            self.buttons[kind] = (buy, price)
+        self.refresh()
+        centre(app, self.win)
+        self.tick()
+
+    def alive(self):
+        return bool(self.win.winfo_exists())
+
+    def refresh(self):
+        game = self.app.game
+        self.head.config(text=f"You have {game.coins} coins   \u2022   drag a decoration to move it")
+        for kind, (buy, price) in self.buttons.items():
+            if kind in game.owned:
+                buy.config(text="Owned", state="disabled")
+            else:
+                buy.config(text=f"Buy  -  {price} coins", state="normal" if game.coins >= price else "disabled")
 
     def tick(self):
         if self.alive():

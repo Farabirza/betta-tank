@@ -104,7 +104,8 @@ class App:
         self.sandbox_choice = tk.BooleanVar(value=False)
         self.sound_choice = tk.BooleanVar(value=self.game.sound)
         self.dialogs, self.my_fish_window, self.daily_window = [], None, None
-        self.wallpaper_window = None
+        self.wallpaper_window = self.decor_window = None
+        self.eyed_told = None                    # the clutch whose "eyes" we have said so about
         self.book_window = self.show_window = None
         self.last_theme = None                   # the wallpaper the theme last asked for
         self.shop_window = None
@@ -204,6 +205,8 @@ class App:
         folder = paths.art_dir("painted")
         used = {os.path.basename(p.painted) for p in self.game.own + self.game.play}
         used |= {genes.art_id(o["genes"]) for o in self.game.daily}
+        if self.game.clutch:
+            used.add(genes.art_id(self.game.clutch["genes"]))
         for name in os.listdir(folder) if os.path.isdir(folder) else []:
             if name not in used:
                 shutil.rmtree(os.path.join(folder, name), ignore_errors=True)
@@ -317,11 +320,20 @@ class App:
                 self.persist()
                 self.say("The nest broke up, and the eggs\nwere lost. Keep the builder fed!", 5)
         elif self.nest and self.nest.eggs:
-            self.nest.set_eggs(game.egg_progress(now))
+            progress = game.egg_progress(now)
+            self.nest.set_eggs(progress)
+            if progress > .75 and self.eyed_told != game.clutch["ready"]:
+                self.eyed_told = game.clutch["ready"]
+                self.say("The eggs have little eyes now:\nthey will hatch soon!", 5)
 
     def nest_click(self):
-        if self.game.clutch and self.nest and self.nest.eggs:
-            self.say("Careful, there are eggs in there!", 3)
+        game = self.game
+        if game.clutch and self.nest and self.nest.eggs:
+            left = max(0, game.clutch["ready"] - time.time())
+            stage = "Eyed eggs" if game.egg_progress(time.time()) > .75 else "Eggs"
+            owner = next((f for f in self.fishes if f.pet is self.nest.owner), None)
+            self.say(f"{stage}: hatching in {int(left // 60)}:{int(left % 60):02d}\n"
+                     f"{self.nest.owner.name} is guarding them.", 4, owner)
         else:
             self.pop_nest()
 
@@ -338,6 +350,7 @@ class App:
                          [self.picture(ITEMS, f"bubble_{i}.png") for i in range(3)], self.nest_click)
         self.nest.fill()
         self.nest.set_eggs(self.game.egg_progress(time.time()))
+        self.art_for(g.Pet(g.BRED, "", genome=egg["genes"]))       # painted by the time they hatch
 
     def spawn(self, owner, partner):
         """The pair dance under the nest, then lay eggs: a free baby in ten minutes."""
@@ -345,20 +358,26 @@ class App:
         if not (self.nest and self.nest.full and self.nest.owner is owner and not game.clutch
                 and partner in game.partners(owner) and owner.shown and partner.shown):
             return
+        self.court_then_lay(owner, partner)
+
+    def court_then_lay(self, owner, partner, cost=0):
+        """The pair dance under the nest, and then the eggs are laid."""
         if self.court:
             self.born()                               # one courtship at a time
         parents = [f for pet in (owner, partner) for f in self.fishes if f.pet is pet and not f.dragging]
         if len(parents) == 2:
             self.court = social.Courtship(self, parents, None, time.time(),
-                                          then=lambda: self.lay_eggs(owner, partner))
+                                          then=lambda: self.lay_eggs(owner, partner, cost))
+            self.say(f"{owner.name} and {partner.name} are courting...", 4, parents[0])
         else:
-            self.lay_eggs(owner, partner)
+            self.lay_eggs(owner, partner, cost)
 
-    def lay_eggs(self, owner, partner):
+    def lay_eggs(self, owner, partner, cost=0):
         if not (self.nest and self.nest.full and self.nest.owner is owner):
             return                                    # the nest broke up during the dance
-        if not self.game.lay(owner, partner, time.time(), self.nest.x):
+        if not self.game.lay(owner, partner, time.time(), self.nest.x, cost):
             return
+        self.art_for(g.Pet(g.BRED, "", genome=self.game.clutch["genes"]))   # painted by the time they hatch
         self.nest.set_eggs(0.0)
         self.persist()
         for pet in (owner, partner):
@@ -373,7 +392,7 @@ class App:
         self.art_for(baby)
         self.arriving[baby] = (x, self.top + 60) if x else None
         self.persist()
-        self.announce(baby, "The eggs hatched!")
+        self.announce(baby, "The eggs hatched into tiny fry!\nRight-click one to name it.")
 
     def bubble_click(self, event, sprite):
         if self.overlay:
@@ -387,20 +406,38 @@ class App:
         if pet.earned:
             purse = f"{purse}"
         boosts = f"\n{pet.boosts()}" if pet.boosts() else ""
-        self.say(f"{pet.name} {pet.sign}: {pet.mood}\n{pet.progress()}, {pet.nature.lower()}{boosts}\n{purse}", 4, fish)
+        full = 1.0 if self.game.sandbox else 0.0 if pet.sick else max(0.0, 1 - pet.hunger / g.HUNGRY)
+        fry = f" ({int(pet.fry // 60) + 1} min)" if pet.fry > 0 else ""
+        self.say(f"{pet.name} {pet.sign}: {pet.mood}\n{pet.progress()}{fry}, {pet.nature.lower()}{boosts}\n{purse}",
+                 5, fish, bar=full)
 
     # ------------------------------------------------------------ speech bubble
-    def say(self, text, seconds=3, fish=None):
+    def say(self, text, seconds=3, fish=None, bar=None):
+        """The speech bubble.  `bar` (0 to 1) adds a bar of how full the fish is."""
         if not self.bubble:
             self.bubble = tk.Toplevel(self.root)
             self.bubble.withdraw()
             self.bubble.overrideredirect(True)
             self.bubble.attributes("-topmost", True)
-            self.bubble_label = tk.Label(self.bubble, bg="#fff8e6", fg="#2a1a36", padx=10, pady=5,
-                                         font=("Segoe UI", 10, "bold"), bd=2, relief="solid")
+            self.bubble.config(bg="#2a1a36")                   # the outline
+            inner = tk.Frame(self.bubble, bg="#fff8e6")
+            inner.pack(padx=2, pady=2)
+            self.bubble_label = tk.Label(inner, bg="#fff8e6", fg="#2a1a36", padx=10, pady=5,
+                                         font=("Segoe UI", 10, "bold"))
             self.bubble_label.pack()
+            self.bubble_bar = tk.Canvas(inner, width=150, height=16, bg="#fff8e6", highlightthickness=0)
         self.speaker = fish or self.fishes[0]
         self.bubble_label.config(text=text)
+        if bar is None:
+            self.bubble_bar.pack_forget()
+        else:
+            self.bubble_bar.pack(pady=(0, 8))
+            c, fill = self.bubble_bar, "#5cc46a" if bar > .5 else "#e8c040" if bar > .2 else "#d8504a"
+            c.delete("all")
+            c.create_rectangle(1, 1, 149, 15, outline="#2a1a36", fill="#e8dcc4")
+            if bar > 0:
+                c.create_rectangle(2, 2, 2 + 147 * bar, 14, outline="", fill=fill)
+            c.create_text(75, 8, text=f"{round(bar * 100)}% full", font=("Segoe UI", 8, "bold"), fill="#2a1a36")
         self.bubble_until = time.time() + seconds
         self.bubble.update_idletasks()
         self.place_bubble()
@@ -785,15 +822,15 @@ class App:
             shop.add_command(label=f"Bigger tank, {game.capacity} to {game.capacity + 1} fish  -  "
                                    f"{game.room_price} coins", command=self.buy_room,
                              state="normal" if game.coins >= game.room_price else "disabled")
-            for title, goods in (("Upgrades", g.UPGRADES), ("Decorations", g.DECOR)):
-                aisle = tk.Menu(shop, tearoff=0)
-                for key, (label, price) in goods.items():
-                    if key in game.owned:
-                        aisle.add_command(label=f"{label}  -  owned", state="disabled")
-                    else:
-                        aisle.add_command(label=f"{label}  -  {price} coins", command=lambda k=key: self.buy(k),
-                                          state="normal" if game.coins >= price else "disabled")
-                shop.add_cascade(label=title, menu=aisle)
+            shop.add_command(label="Decorations...", command=self.show_decor)
+            aisle = tk.Menu(shop, tearoff=0)
+            for key, (label, price) in g.UPGRADES.items():
+                if key in game.owned:
+                    aisle.add_command(label=f"{label}  -  owned", state="disabled")
+                else:
+                    aisle.add_command(label=f"{label}  -  {price} coins", command=lambda k=key: self.buy(k),
+                                      state="normal" if game.coins >= price else "disabled")
+            shop.add_cascade(label="Upgrades", menu=aisle)
             m.add_cascade(label="Shop", menu=shop)
 
         sizes = tk.Menu(m, tearoff=0)
@@ -858,6 +895,8 @@ class App:
                              state="disabled" if pet.hidden else "normal")
         menu.add_command(label="Colours...", command=lambda: self.ask_look(pet),
                          state="disabled" if pet.hidden else "normal")
+        menu.add_command(label="Random colours and pattern", command=lambda: self.randomize_look(pet),
+                         state="disabled" if pet.hidden else "normal")
 
     def set_stage(self, pet, stage):
         if self.game.set_stage(pet, stage):
@@ -873,6 +912,14 @@ class App:
 
     def set_look(self, pet, body, fin, accent, pattern):
         if self.game.set_look(pet, body, fin, accent, pattern):
+            self.art_for(pet)
+            self.sync_fish()
+            self.persist()
+            self.refresh_my_fish()
+            self.say("Painting my new colours...", 4)
+
+    def randomize_look(self, pet):
+        if self.game.randomize_look(pet):
             self.art_for(pet)
             self.sync_fish()
             self.persist()
@@ -901,12 +948,19 @@ class App:
             why = "needs medicine first" if pet.sick else f"needs a healthy adult {mate}"
             menu.add_command(label=f"Breed  ({why})", state="disabled")
             return
+        if not game.sandbox:
+            partners = [p for p in partners if p.shown]
+            if game.clutch or not partners:
+                why = "there are eggs already" if game.clutch else "needs a partner in the tank"
+                menu.add_command(label=f"Breed  ({why})", state="disabled")
+                self.nest_menu(menu, pet)
+                return
         sub = tk.Menu(menu, tearoff=0)
         for other in partners:
             sub.add_command(label=f"{other.name} {other.sign}  -  {other.type_name}",
                             command=lambda o=other: self.breed(pet, o),
                             state="normal" if game.coins >= game.breed_cost else "disabled")
-        menu.add_cascade(label=f"Breed with...  ({price})", menu=sub)
+        menu.add_cascade(label=f"Breed with...  ({price}{'' if game.sandbox else ', eggs hatch later'})", menu=sub)
         self.nest_menu(menu, pet)
 
     def nest_menu(self, menu, pet):
@@ -932,6 +986,25 @@ class App:
             menu.add_cascade(label="Spawn in the nest...  (free, hatches later)", menu=sub)
 
     def breed(self, mum, dad):
+        game = self.game
+        if not game.sandbox:                          # courtship, eggs, fry, baby: it takes a while
+            owner, partner = (mum, dad) if mum.sex == "male" else (dad, mum)
+            if (game.clutch or not (owner.shown and partner.shown) or partner not in game.partners(owner)
+                    or game.coins < game.breed_cost):
+                return
+            if owner.hunger >= g.PECKISH:             # the nest would break up round the eggs
+                self.say(f"{owner.name} needs to eat first:\nhe keeps the eggs.", 4)
+                return
+            fish = [f for f in self.fishes if f.pet in (owner, partner)]
+            x = min(max(sum(f.x for f in fish) / len(fish), self.left + 200), self.right - 200)
+            if self.nest:
+                self.pop_nest()
+            self.nest_at[owner] = x
+            self.nest = Nest(self.root, owner, x, self.top,
+                             [self.picture(ITEMS, f"bubble_{i}.png") for i in range(3)], self.nest_click)
+            self.nest.fill()
+            self.court_then_lay(owner, partner, game.breed_cost)
+            return
         if self.court:
             self.born()                               # one courtship at a time
         baby = self.game.breed(mum, dad)
@@ -1210,6 +1283,14 @@ class App:
         self.say("Photo saved in\nPictures\\Betta Tank", 4)
         self.last_photo = file
 
+    def show_decor(self):
+        if self.decor_window and self.decor_window.alive():
+            self.decor_window.win.lift()
+            self.decor_window.win.focus_force()
+        else:
+            self.stop_feeding()
+            self.decor_window = mytank.Decorations(self)
+
     def show_wallpapers(self):
         if self.wallpaper_window and self.wallpaper_window.alive():
             self.wallpaper_window.win.lift()
@@ -1361,6 +1442,11 @@ class App:
         for event, pet in self.game.tick(now, away=self.hidden and not self.user_hidden):
             if event in g.COIN_VALUE:
                 self.drop_coin(swimming[pet], event)
+            elif event == "grown":
+                fish = swimming.get(pet)
+                if fish:
+                    fish.refresh()
+                    self.say(f"{pet.name} has grown out of the fry stage!", 4, fish)
             else:
                 (hungry if event == "hungry" else sick).append(pet)
         baby = self.game.hatch(now)
