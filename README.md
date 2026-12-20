@@ -42,6 +42,7 @@ To quit, right-click the fish or its tray icon and choose **Quit**.
 | Right-click the tray icon | Menu: My fish, shop, fish size, show names, wallpaper, change shortcut, hide tank, quit |
 | Click a coin | Collect it: it bursts into sparks with a chime (switch **Coin sounds** off in the menu) |
 | Click a bubble | Pop it |
+| Click the crab or a patch of algae | Shoo the crab (5 coin bounty), wipe the algae off |
 | Hold the cursor near a juvenile or adult | It turns and flares at it |
 | Drag the fish or a decoration | Move it |
 | Drag the snail or hermit crab | Pick it up; let go up high and it sinks back down in bubbles |
@@ -70,7 +71,7 @@ Right-click an **adult** fish and choose **Breed with...** a healthy adult of th
 1. **Courtship:** the pair circle each other under a fresh bubble nest.
 2. **Eggs:** the eggs are laid in the nest (the 50 coins are taken now). Click the nest to see the time left.
    After 10 minutes they hatch; dark eyes show shortly before.
-3. **Fry:** the hatchling is a tiny fry for 3 minutes (shown when you click it), then it grows into a baby.
+3. **Fry:** the hatchling is a tiny, slim fry (it has its own picture, drawn from `source/fry.webp`) for 3 minutes, shown when you click it, then it grows into a baby.
 
 The male guards the nest, so he must be fed (see *Eggs in the bubble nest* below for what goes wrong
 if he is not). One clutch at a time. The baby takes one of each parent's two genes for every trait: body, fin and
@@ -173,7 +174,7 @@ Right-click a fish or the tray icon and tick **Sandbox mode** to play without co
   | Diamond, sparkling | 100 | very rarely, an adult that has already produced over 1000 coins |
 
 - **Hunger bar:** click a fish and its speech bubble shows how full it is.
-- **Growth:** every new fish you buy or breed (except one from Today's fish) starts as a baby, turns juvenile after 15 pellets and adult after 50.
+- **Growth:** a fish you buy in **Shop > Fish...** arrives as a juvenile (a Mystery Fish and a bred fish start younger; a fish from Today's fish arrives at the stage shown). Babies turn juvenile after 15 pellets and adult after 50. A bred hatchling is a **fry** first (3 minutes).
   Adults drop silver instead of bronze.
 - **New fish:** a fish you buy, add or bring out of **My fish** drops in from the top of the screen
   in a splash of bubbles, and the others swim over to look.
@@ -279,6 +280,20 @@ The feeder drops free pellets. **Shop > Food** sells special food in packs, as o
 
 A **Bigger tank** (one more place) costs 300 coins, then 500, 700 and so on.
 
+## Trouble in the tank
+
+Two things go wrong now and then. Neither can hurt a fish for good, they only run while you can see the
+tank, and **Crab raids and algae** in the menu switches both off (the sandbox never has them).
+
+- **Crab raider.** Every 15 to 35 minutes a red crab scuttles in along the floor and takes the coins
+  lying there (up to three, then it heads home). **Click it** to shoo it away: it drops what it stole,
+  you get that back and a 5 coin bounty. A healthy juvenile or adult that isn't shy may also charge at it
+  on its own (Feisty fish most often), and a good scare also gets your coins back, but no bounty. If it
+  escapes you lose only the coins it took, which were on the floor and not yet banked.
+- **Algae.** Every 6 to 12 minutes a patch of algae grows on the floor, up to five. Each patch makes your
+  fish hungry 20% sooner, so a murky tank needs feeding more. **Click a patch** to wipe it off. A snail
+  with nothing better to do walks over and eats it.
+
 ## Coin collectors
 
 The **snail** and the **hermit crab** crawl along the bottom, collecting the coins that land. They are
@@ -331,6 +346,7 @@ moves a little either way. Once you buy it, nothing else is on sale until tomorr
 | `bubbles.py` | Bubble effects |
 | `social.py` | What fish do to each other, and the drop-in |
 | `nest.py` | The bubble nest and its eggs |
+| `hostile.py` | The crab raider and the algae |
 | `genes.py` | Heredity: genes, breeding, random shop fish |
 | `tools/bred_art.py` | Paints each fish from `tools/templates/` |
 | `win.py` | Global shortcut, tray icon, fullscreen detection |
@@ -349,9 +365,12 @@ If you change how `bred_art.py` paints, raise `ART_VERSION` in `genes.py` so eve
 
 The snail and hermit crab are cut from `source/snail.webp` and `source/hermit.webp` by
 `tools/slice_sheets.py`. All fish share `source/baby.webp` for their baby stage, tinted with their
-colours.
+colours, and `source/fry.webp` for the fry stage before it (`tools/add_fry.py` adds it to the
+ready-made types; `tools/bred_art.py` paints it for bred fish).
 The coins and diamond are cut from `source/coins.png`; `tools/make_items.py` also draws the pickup
-burst and writes the chimes.
+burst and writes the chimes. The crab, algae, foods and decorations are drawn pictures in `source/crab.webp`,
+`source/items_pests.webp` and `source/items_goods.webp`, cut and shrunk by `tools/slice_items.py`
+(run it after changing one; it overwrites those sprites in `sprites/items/`).
 
 To build a Windows program that needs no Python, run `pip install pyinstaller` once, then
 `python build_exe.py`. It appears in `dist/BettaTank/`.

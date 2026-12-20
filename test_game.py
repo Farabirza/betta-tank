@@ -1036,6 +1036,37 @@ class Wallpapers(unittest.TestCase):
             self.assertIsNone(g.Game.load(path, 0).daily_background)
 
 
+class Murk(unittest.TestCase):
+    def test_algae_makes_fish_hungry_sooner(self):
+        game = g.Game(0)
+        game.fish[0].hunger = 0.0
+        game.murk = 3
+        game.tick(10)
+        self.assertAlmostEqual(game.fish[0].hunger, 10 * (1 + 3 * g.MURK_RATE))
+        game.murk = 0
+        game.fish[0].hunger = 0.0
+        game.tick(20)
+        self.assertAlmostEqual(game.fish[0].hunger, 10)
+
+    def test_the_hostile_setting_is_saved(self):
+        game = g.Game(0)
+        self.assertTrue(game.hostile)
+        game.hostile = False
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game.save(path)
+            self.assertFalse(g.Game.load(path, 0).hostile)
+
+
+class ShopStages(unittest.TestCase):
+    def test_shop_fish_arrive_as_juveniles_but_a_mystery_fish_stays_a_baby(self):
+        game = g.Game(0)
+        game.coins = 10 ** 5
+        self.assertEqual(game.buy_fish("plakat").stage, "juvenile")
+        mystery = game.buy_fish(g.MYSTERY)
+        self.assertEqual((mystery.stage, mystery.hidden), ("baby", True))
+
+
 class Names(unittest.TestCase):
     def test_names_come_from_the_library_and_are_not_repeated(self):
         game = g.Game(0)

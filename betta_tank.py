@@ -28,6 +28,7 @@ import social
 import win
 from bubbles import Bubbles
 from fish import Fish, load_frames
+from hostile import Hostile
 from nest import Nest
 from sprite import Sprite
 
@@ -103,6 +104,8 @@ class App:
         self.names_choice = tk.BooleanVar(value=self.game.show_names)
         self.sandbox_choice = tk.BooleanVar(value=False)
         self.sound_choice = tk.BooleanVar(value=self.game.sound)
+        self.hostile_choice = tk.BooleanVar(value=self.game.hostile)
+        self.hostile = Hostile(self)
         self.dialogs, self.my_fish_window, self.daily_window = [], None, None
         self.wallpaper_window = self.decor_window = None
         self.eyed_told = None                    # the clutch whose "eyes" we have said so about
@@ -686,7 +689,10 @@ class App:
             self.sink_helper(s)
             return
         landed = [c for c in self.coins if c.y >= self.floor(c) - 1]
-        if landed:                                    # leave the other one its own coin
+        algae = self.hostile.nearest_algae(s.x) if s.look == "snail" else None
+        if not landed and algae is not None:
+            s.goal = algae                            # snails clean the glass
+        elif landed:                                    # leave the other one its own coin
             taken = [o.goal for o in self.helpers.values() if o is not s]
             s.goal = min([c for c in landed if c.x not in taken] or landed, key=lambda c: abs(c.x - s.x)).x
         elif abs(s.goal - s.x) < 2:
@@ -706,6 +712,8 @@ class App:
         for c in landed:
             if abs(c.x - s.x) < max(20, s.size[0] / 3):
                 self.collect(c, ring=False)       # it works quietly
+        if s.look == "snail":
+            self.hostile.graze(s)
 
     def move_items(self):
         for p in self.pellets[:]:
@@ -871,6 +879,8 @@ class App:
         m.add_command(label="Take a photo", command=self.take_photo)
         self.sound_choice.set(game.sound)
         m.add_checkbutton(label="Coin sounds", variable=self.sound_choice, command=self.set_sound)
+        self.hostile_choice.set(game.hostile)
+        m.add_checkbutton(label="Crab raids and algae", variable=self.hostile_choice, command=self.set_hostile)
         m.add_separator()
         self.sandbox_choice.set(game.sandbox)
         m.add_checkbutton(label="Sandbox mode", variable=self.sandbox_choice,
@@ -1146,6 +1156,12 @@ class App:
             self.chime("gold")
             self.say(f"Sold {pet.name} for {value} coins.", 4)
 
+    def set_hostile(self):
+        self.game.hostile = self.hostile_choice.get()
+        if not self.game.hostile:
+            self.hostile.clear()
+        self.persist()
+
     def set_show_names(self):
         self.game.show_names = self.names_choice.get()
         self.sync_fish()
@@ -1376,7 +1392,7 @@ class App:
 
     # ------------------------------------------------------------ showing and hiding
     def windows(self):
-        items = list(self.decor.values()) + list(self.helpers.values()) + self.bubbles.sprites
+        items = list(self.decor.values()) + list(self.helpers.values()) + self.bubbles.sprites + self.hostile.sprites()
         items += self.pellets + self.coins + self.effects
         nest = [self.nest] if self.nest else []
         return [s.win for s in nest + items + [f.sprite for f in self.fishes]]
@@ -1502,6 +1518,7 @@ class App:
             if self.overlay and (win.key_down(0x1B) or now - self.feeder_clock > FEEDER_TIMEOUT):
                 self.stop_feeding()
             if not self.hidden:
+                self.hostile.tick(now)
                 self.move_items()
                 self.move_effects()
                 self.move_fishes(now)
@@ -1526,6 +1543,7 @@ class App:
             log(traceback.format_exc())
 
     def quit(self):
+        self.hostile.clear()                      # a crab holding coins gives them back
         self.clear_food()
         self.persist()
         self.shell.stop()

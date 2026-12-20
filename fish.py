@@ -61,7 +61,7 @@ class Fish:
         self.vx = self.vy = 0.0
         self.mode, self.mode_until = "idle", 0.0
         self.target = (x, y)
-        self.turn_queue, self.turn_clock = [], 0
+        self.turn_queue, self.turn_clock, self.turning = [], 0, False
         self.eat_until = 0.0
         self.dragging = None
         self.dashing = False
@@ -104,15 +104,17 @@ class Fish:
         size = self.app.game.size
         if self.pet.stage == "adult" and not self.pet.hidden and genes.phenotype(self.pet.genome)["giant"]:
             size = GIANT[size]
-        if self.pet.fry > 0:
-            size *= 0.5                              # a tiny fry
-        look = (self.app.art_for(self.pet, worn), self.pet.stage, size)
+        art = self.app.art_for(self.pet, worn)
+        stage = self.pet.stage
+        if self.pet.fry > 0 and "fry" in self.app.meta.get(art, {}):
+            stage = "fry"                             # just out of the egg; older pictures have none
+        look = (art, stage, size)
         if look == self.look:
             return
         self.look = look
         self.frames, self.half, self.mouth = self.app.frames(look)
         self.scale = self.half[0] / 85           # 1.0 for a full-size adult
-        self.turn_queue = []
+        self.turn_queue, self.turning = [], False
         first = self.frames["swim"][self.facing][0]
         if self.sprite:
             self.sprite.set_image(first)
@@ -347,7 +349,7 @@ class Fish:
     def draw_flare(self):
         """Lay the open gills over the picture while flaring, and take them off after."""
         canvas, key = self.sprite.canvas, None
-        if self.mode == "flare" and not self.turn_queue and not self.dragging and "flare" in self.frames:
+        if self.mode == "flare" and not self.turning and not self.dragging and "flare" in self.frames:
             left, top = canvas.coords(self.sprite.item)
             image, x, y = self.frames["flare"][self.facing]
             key = (image, left + x, top + y)
@@ -434,6 +436,7 @@ class Fish:
         self.draw_flare()
 
     def animate(self, now, ticks):
+        self.turning = bool(self.turn_queue)          # the picture shown now is a turn frame, even on its last tick
         if self.turn_queue:
             self.sprite.set_image(self.turn_queue[0])
             self.turn_clock += ticks

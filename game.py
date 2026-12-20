@@ -87,6 +87,7 @@ TREATS = {"bloodworm": ("Bloodworm", 80, 10, "coins twice as fast"),
 BUFF_TIME = 10 * 60        # seconds a treat lasts; a fish takes another in the last minute
 BUFF_AGAIN = 60
 BLOODWORM_RATE = 2.0       # coin clock speed
+MURK_RATE = 0.2            # hunger speeds up this much for each patch of algae
 SHRIMP_GOLD = 5            # times the usual chance of gold
 MEALWORM_MEALS = 5
 CATALOG = {**UPGRADES, **DECOR}     # bought once; fish can be bought again and again
@@ -218,6 +219,8 @@ class Game:
         self.size = 1.0
         self.show_names = True
         self.sound = True                # chimes when you pick up coins
+        self.hostile = True              # a crab raids the floor now and then, and algae grows
+        self.murk = 0                    # patches of algae in the tank now: they make fish hungry sooner
         self.helpers_hidden = set()      # coin collectors you own but put away
         self.daily_day, self.daily = "", []      # today's fish for sale
         self.daily_background = None     # today's wallpaper for sale: {"key", "price"}, or None
@@ -387,7 +390,7 @@ class Game:
             if away or dt > GAP:                        # away: hunger stops at "hungry"
                 pet.hunger = max(pet.hunger, min(pet.hunger + dt, HUNGRY))
             else:
-                pet.hunger += dt
+                pet.hunger += dt * (1 + MURK_RATE * self.murk)
                 if not pet.sick and pet.hunger >= SICK:
                     pet.sick = True
                     events.append(("sick", pet))
@@ -502,10 +505,12 @@ class Game:
         if self.sandbox or self.coins < price:
             return None
         self.coins -= price
-        if kind == MYSTERY:
+        if kind == MYSTERY:                               # stays a baby: its colours are the surprise
             return self.new_fish(MYSTERY, genes.random_fish(self.rng.choice(list(FISH)), self.rng))
         self.bought[kind] = self.bought.get(kind, 0) + 1
-        return self.new_fish(kind)
+        pet = self.new_fish(kind)
+        pet.xp = dict(STAGES)["juvenile"]                 # shop fish arrive half grown
+        return pet
 
     def sell_value(self, pet):
         if pet.stage == "baby":                # also keeps a mystery fish's secret
@@ -755,6 +760,7 @@ class Game:
 
         data = {"version": 3, "coins": self.coins, "owned": sorted(self.owned), "decor": self.decor,
                 "hotkey": self.hotkey, "size": self.size, "show_names": self.show_names, "sound": self.sound,
+                "hostile": self.hostile,
                 "helpers_hidden": sorted(self.helpers_hidden),
                 "daily": {"day": self.daily_day, "offers": self.daily, "background": self.daily_background},
                 "backgrounds": sorted(self.backgrounds), "wallpaper": self.wallpaper,
@@ -820,6 +826,7 @@ class Game:
             game.size = data.get("size") if data.get("size") in SIZES else 1.0
             game.show_names = bool(data.get("show_names", True))
             game.sound = bool(data.get("sound", True))
+            game.hostile = bool(data.get("hostile", True))
             hidden = data.get("helpers_hidden",       # an older save had one collector, shown or not
                               [] if data.get("helper_shown", True) else list(HELPERS))
             game.helpers_hidden = {k for k in hidden if k in HELPERS}

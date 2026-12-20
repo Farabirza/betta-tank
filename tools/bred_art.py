@@ -3,7 +3,7 @@
     python tools/bred_art.py '<genome as JSON>'
     python tools/bred_art.py --types        # the ready-made red ones in sprites/types/
 
-Writes painted/<id>/{baby,juvenile,adult}/{swim,turn,sick}_<n>.png and meta.json in the data folder.
+Writes painted/<id>/{fry,baby,juvenile,adult}/{swim,turn,sick}_<n>.png and meta.json in the data folder.
 The game runs this as its own process.  Needs Pillow and numpy.
 """
 import colorsys
@@ -420,6 +420,8 @@ def paint(genome, out_name):
     stages["juvenile"] = [outline(shrink(f, ADULT_SCALE * JUVENILE)) for f in swim_big]
     fry = sheets.cut("baby", False, sheets.BABY_SIZE)          # the same fry as every other fish
     stages["baby"] = [sheets.tint(frame, stages["adult"][0]) for frame in fry]
+    hatchling = sheets.cut("fry", False, sheets.FRY_SIZE)     # the stage before: just out of the egg
+    stages["fry"] = [sheets.tint(frame, stages["adult"][0]) for frame in hatchling]
     meta = {stage: sheets.save_stage(out_name, stage, frames) for stage, frames in stages.items()}
     flared, area = flaring(genome, tpl)
     for stage, factor in (("adult", ADULT_SCALE), ("juvenile", ADULT_SCALE * JUVENILE)):
