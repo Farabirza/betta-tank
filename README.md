@@ -38,8 +38,9 @@ To quit, right-click the fish or its tray icon and choose **Quit**.
 | Do this | What happens |
 |---|---|
 | `Ctrl+Alt+F` | Feeder on: click to drop pellets. `Esc`, right-click or the shortcut again to stop. It also stops after 30 s without a click. |
-| Right-click a fish | Its status and medicine, rename it, put it away, release it, plus the full menu |
-| Right-click the tray icon | Menu: My fish, shop, fish size, show names, wallpaper, change shortcut, hide tank, quit |
+| Right-click a fish | A short menu: status and hunger, feeder, medicine, breed, rename, **More** (sell, release, put away), **Open menu...** |
+| Right-click the tray icon or the water | Feeder, **Open menu...**, hide tank, quit |
+| **Open menu...** | The main window: My fish, Shop (Today, Fish, Food, Decor, Upgrades), Wallpapers, Collection, Fish show, and Tank settings (names, sounds, crab raids, sandbox, fish size, collectors, theme, shortcut, photo) |
 | Click a coin | Collect it: it bursts into sparks with a chime (switch **Coin sounds** off in the menu) |
 | Click a bubble | Pop it |
 | Click the crab or a patch of algae | Shoo the crab (5 coin bounty), wipe the algae off |
@@ -347,6 +348,8 @@ moves a little either way. Once you buy it, nothing else is on sale until tomorr
 | `social.py` | What fish do to each other, and the drop-in |
 | `nest.py` | The bubble nest and its eggs |
 | `hostile.py` | The crab raider and the algae |
+| `theme.py` | The colours and widget styles every window shares (dark purple, cream, gold) |
+| `gamemenu.py` | The main menu window (built when opened, destroyed when closed; no animation) |
 | `genes.py` | Heredity: genes, breeding, random shop fish |
 | `tools/bred_art.py` | Paints each fish from `tools/templates/` |
 | `win.py` | Global shortcut, tray icon, fullscreen detection |

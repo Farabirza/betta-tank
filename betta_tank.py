@@ -21,10 +21,12 @@ import traceback
 import winsound
 
 import game as g
+import gamemenu
 import genes
 import mytank
 import paths
 import social
+import theme
 import win
 from bubbles import Bubbles
 from fish import Fish, load_frames
@@ -69,6 +71,7 @@ def names(pets):
 class App:
     def __init__(self, root):
         self.root = root
+        theme.install(root)
         self.left, self.top, self.right, self.bottom = win.work_area()
         self.game = g.Game.load(SAVE, time.time())
         self.meta = {}                           # art folder -> sizes and mouth positions
@@ -111,7 +114,7 @@ class App:
         self.eyed_told = None                    # the clutch whose "eyes" we have said so about
         self.book_window = self.show_window = None
         self.last_theme = None                   # the wallpaper the theme last asked for
-        self.shop_window = None
+        self.shop_window = self.game_menu = None
         self.game.refresh_daily(time.time())
         self.sync_fish()
         self.sync_shop()
@@ -737,6 +740,7 @@ class App:
 
     # ------------------------------------------------------------ menu and shop
     def menu(self, fish=None):
+        """The right-click menu: short.  Everything else is in the main window ("Open menu...")."""
         m = tk.Menu(self.root, tearoff=0)
         game = self.game
 
@@ -744,18 +748,12 @@ class App:
             m.add_command(label=text, state="disabled")
 
         if fish:
-            note(f"{fish.pet.name} {fish.pet.sign}  -  {fish.pet.sex.title()}, {fish.pet.mood.lower()}")
-            note(f"{fish.pet.type_name}  -  {fish.pet.progress()}")
-            note(f"Personality: {fish.pet.nature}")
-            if fish.pet.boosts():
-                note(f"Boosted: {fish.pet.boosts()}")
-            if fish.pet.earned:
-                note(f"Has produced {fish.pet.earned} coins")
-        else:
-            for f in self.fishes[:8]:                 # a big tank would fill the screen
-                note(f"{f.pet.name} {f.pet.sign}  -  {f.pet.mood}, {f.pet.stage}")
-            if len(self.fishes) > 8:
-                note(f"and {len(self.fishes) - 8} more (see My fish)")
+            pet = fish.pet
+            note(f"{pet.name} {pet.sign}  -  {pet.sex.title()}, {pet.mood.lower()}")
+            full = 100 if game.sandbox else 0 if pet.sick else max(0, round(100 * (1 - pet.hunger / g.HUNGRY)))
+            note(f"{pet.type_name}  -  {pet.progress()}  -  {full}% full")
+            if pet.boosts():
+                note(f"Boosted: {pet.boosts()}")
         note("SANDBOX - free fish, no coins" if game.sandbox else f"{game.coins} coins")
         m.add_separator()
         m.add_command(label=f"Feeder  ({self.hotkey_label()})", command=self.toggle_feeder)
@@ -775,122 +773,50 @@ class App:
         elif sick:
             m.add_command(label=f"Give medicine to all sick fish ({len(sick)})",
                           command=lambda: self.cure(sick))
-
-        if fish and game.sandbox:
-            self.sandbox_menu(m, fish.pet)
-        if fish and fish.pet.stage == "adult":
-            self.breed_menu(m, fish.pet)
         if fish:
-            m.add_command(label="Copy fish code", state="disabled" if fish.pet.hidden else "normal",
-                          command=lambda: self.copy_code(fish.pet))
+            if fish.pet.stage == "adult":
+                self.breed_menu(m, fish.pet)
             m.add_command(label="Rename...", command=lambda: mytank.ask_name(self, fish.pet))
+            more = tk.Menu(m, tearoff=0)
+            more.add_command(label="Copy fish code", state="disabled" if fish.pet.hidden else "normal",
+                             command=lambda: self.copy_code(fish.pet))
             alone = "normal" if len(self.fishes) > 1 else "disabled"
-            m.add_command(label="Put this fish away", state=alone,
-                          command=lambda: self.set_shown(fish.pet, False))
+            more.add_command(label="Put this fish away", state=alone,
+                             command=lambda: self.set_shown(fish.pet, False))
             if game.sandbox:
-                m.add_command(label="Remove this fish", state=alone, command=lambda: self.release(fish.pet))
+                more.add_command(label="Remove this fish", state=alone, command=lambda: self.release(fish.pet))
             else:
-                m.add_command(label=f"Sell this fish...  ({game.sell_value(fish.pet)} coins)", state=alone,
-                              command=lambda: mytank.confirm_sell(self, fish.pet))
-                m.add_command(label="Release this fish...", state=alone,
-                              command=lambda: mytank.confirm_release(self, fish.pet))
+                more.add_command(label=f"Sell this fish...  ({game.sell_value(fish.pet)} coins)", state=alone,
+                                 command=lambda: mytank.confirm_sell(self, fish.pet))
+                more.add_command(label="Release this fish...", state=alone,
+                                 command=lambda: mytank.confirm_release(self, fish.pet))
+            m.add_cascade(label="More", menu=more)
+            if game.sandbox:
+                box = tk.Menu(m, tearoff=0)
+                self.sandbox_menu(box, fish.pet)
+                m.add_cascade(label="Sandbox: this fish", menu=box)
         if game.sandbox:
             add = tk.Menu(m, tearoff=0)
             for key, (label, _) in g.FISH.items():
                 add.add_command(label=label, command=lambda k=key: self.add_free(k))
             m.add_cascade(label=f"Add a fish  ({len(self.fishes)}/{game.capacity})", menu=add,
                           state="normal" if len(self.fishes) < game.capacity else "disabled")
-        m.add_command(label=f"My fish...  ({len(self.fishes)}/{game.capacity} swimming, {len(game.fish)} owned)",
-                      command=self.show_my_fish)
-        m.add_command(label="Add a fish from a code...", command=lambda: mytank.ask_code(self))
-        self.game.refresh_show(time.time())
-        won = game.show["result"]
-        m.add_command(label="Fish show...  (" + ("sandbox: closed" if game.sandbox else
-                      f"entered: {ordinal(won['place'])}" if won else game.theme_name(game.show["theme"])) + ")",
-                      state="disabled" if game.sandbox else "normal", command=self.show_fish_show)
-        m.add_command(label=f"Collection book...  ({len(game.book['combos'])}/{game.book_size()})",
-                      command=self.show_book)
-
-        if not game.sandbox:
-            shop = tk.Menu(m, tearoff=0)
-            self.game.refresh_daily(time.time())
-            shop.add_command(label=f"Today's fish...  ({len(game.daily)} for sale)", command=self.show_daily)
-            sale = game.daily_background
-            shop.add_command(label="Today's wallpaper...  (" + (f"{g.BACKGROUNDS[sale['key']][0]}, {sale['price']} coins"
-                                                              if sale else "none for sale") + ")",
-                             command=self.show_wallpapers)
-            shop.add_command(label="Fish...", command=self.show_fish_shop)
-            larder = tk.Menu(shop, tearoff=0)
-            for kind, (label, price, pieces, effect) in g.TREATS.items():
-                have = f", you have {game.food[kind]}" if kind in game.food else ""
-                larder.add_command(label=f"{label} x{pieces}  -  {price} coins  ({effect}{have})",
-                                   command=lambda k=kind: self.buy_food(k),
-                                   state="normal" if game.coins >= price else "disabled")
-            shop.add_cascade(label="Food", menu=larder)
-            shop.add_command(label=f"Bigger tank, {game.capacity} to {game.capacity + 1} fish  -  "
-                                   f"{game.room_price} coins", command=self.buy_room,
-                             state="normal" if game.coins >= game.room_price else "disabled")
-            shop.add_command(label="Decorations...", command=self.show_decor)
-            aisle = tk.Menu(shop, tearoff=0)
-            for key, (label, price) in g.UPGRADES.items():
-                if key in game.owned:
-                    aisle.add_command(label=f"{label}  -  owned", state="disabled")
-                else:
-                    aisle.add_command(label=f"{label}  -  {price} coins", command=lambda k=key: self.buy(k),
-                                      state="normal" if game.coins >= price else "disabled")
-            shop.add_cascade(label="Upgrades", menu=aisle)
-            m.add_cascade(label="Shop", menu=shop)
-
-        sizes = tk.Menu(m, tearoff=0)
-        self.size_choice.set(game.size)
-        for value in g.SIZES:
-            sizes.add_radiobutton(label=f"{value:.0%}", value=value, variable=self.size_choice,
-                                  command=lambda v=value: self.set_size(v))
-        m.add_cascade(label="Fish size", menu=sizes)
-        self.names_choice.set(game.show_names)
-        m.add_checkbutton(label="Show names", variable=self.names_choice, command=self.set_show_names)
-        if any(k in game.owned for k in g.HELPERS):
-            helper = tk.Menu(m, tearoff=0)
-            self.helper_choices = {}                  # kept, or the ticks vanish
-            for kind, label in g.HELPERS.items():
-                if kind in game.owned:
-                    on = self.helper_choices[kind] = tk.BooleanVar(value=kind in game.helpers)
-                    helper.add_checkbutton(label=f"Show {label.lower()}", variable=on,
-                                           command=lambda k=kind, v=on: self.show_helper(k, v.get()))
-            m.add_cascade(label="Coin collectors", menu=helper)
-        if game.backgrounds:
-            papers = tk.Menu(m, tearoff=0)
-            self.wallpaper_choice = tk.StringVar(value=game.wallpaper)
-            if game.original_wallpaper or not game.wallpaper:
-                papers.add_radiobutton(label="Your own", value="", variable=self.wallpaper_choice,
-                                       command=lambda: self.use_wallpaper(""))
-            for key in g.BACKGROUNDS:
-                if key in game.backgrounds:
-                    papers.add_radiobutton(label=g.BACKGROUNDS[key][0], value=key, variable=self.wallpaper_choice,
-                                           command=lambda k=key: self.use_wallpaper(k))
-            m.add_cascade(label="Wallpaper", menu=papers)
-        if len(game.backgrounds) >= 2:
-            themes = tk.Menu(m, tearoff=0)
-            self.theme_choice = tk.StringVar(value=game.theme_mode)
-            for mode, label in g.THEME_MODES.items():
-                themes.add_radiobutton(label=label, value=mode, variable=self.theme_choice,
-                                       command=lambda md=mode: self.set_theme(md))
-            m.add_cascade(label="Tank theme", menu=themes)
-        m.add_command(label="Take a photo", command=self.take_photo)
-        self.sound_choice.set(game.sound)
-        m.add_checkbutton(label="Coin sounds", variable=self.sound_choice, command=self.set_sound)
-        self.hostile_choice.set(game.hostile)
-        m.add_checkbutton(label="Crab raids and algae", variable=self.hostile_choice, command=self.set_hostile)
         m.add_separator()
-        self.sandbox_choice.set(game.sandbox)
-        m.add_checkbutton(label="Sandbox mode", variable=self.sandbox_choice,
-                          command=lambda: self.set_sandbox(self.sandbox_choice.get()))
-        m.add_command(label="Change shortcut...", command=self.ask_shortcut)
+        m.add_command(label="Open menu...", command=self.show_game_menu)
         m.add_command(label="Show tank" if self.user_hidden else "Hide tank", command=self.toggle_hidden)
         m.add_command(label="Quit", command=self.quit)
         self.open_menu = m
         self.root.focus_force()                       # so clicking elsewhere closes the menu
         m.tk_popup(*self.root.winfo_pointerxy())
+
+    def show_game_menu(self, page="shop"):
+        if self.game_menu and self.game_menu.alive():
+            self.game_menu.show(page)
+            self.game_menu.win.lift()
+            self.game_menu.win.focus_force()
+        else:
+            self.stop_feeding()
+            self.game_menu = gamemenu.GameMenu(self, page)
 
     def sandbox_menu(self, menu, pet):
         stages = tk.Menu(menu, tearoff=0)
@@ -1116,6 +1042,7 @@ class App:
             self.collect(coin, show=False)
         self.clear_food()
         self.bubbles.clear()
+        had_menu = bool(self.game_menu and self.game_menu.alive())
         for d in self.dialogs:                   # they list the other mode's fish
             if d.winfo_exists():
                 d.destroy()
@@ -1123,6 +1050,8 @@ class App:
         self.sandbox_choice.set(on)
         self.sync_fish()
         self.persist()
+        if had_menu:                             # you flipped it from the menu: keep the menu
+            self.root.after(50, lambda: self.show_game_menu("tank"))
         self.say("Sandbox mode: add any fish, free.\nYour own fish are resting." if on
                  else "Back to your own fish!", 5)
 

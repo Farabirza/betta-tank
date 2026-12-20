@@ -7,6 +7,7 @@ from tkinter import ttk
 import game as g
 import genes
 import paths
+import theme
 
 
 def box(app, title):
@@ -162,13 +163,13 @@ def ask_code(app):
             child.destroy()
         if genome:
             look = genes.phenotype(genome)
-            shown.config(text=genes.title(genome), font=("Segoe UI", 10, "bold"), fg="black")
+            shown.config(text=genes.title(genome), font=("Segoe UI", 10, "bold"), fg=theme.CREAM)
             for part in ("body", "fin", "accent"):
                 tk.Label(swatches, width=2, bg="#%02x%02x%02x" % tuple(look[part]), relief="solid", bd=1).pack(
                     side="left", padx=2)
         else:
             shown.config(text="" if not entry.get().strip() else "That is not a whole fish code.",
-                         font=("Segoe UI", 9), fg="#a00")
+                         font=("Segoe UI", 9), fg="#ff8a80")
         add.config(state="normal" if genome and app.game.coins >= price else "disabled")
 
     def paste():
@@ -345,7 +346,7 @@ class Wallpapers:
                 mystery = tk.Canvas(card, width=w, height=h, bg="#1c2a44", highlightthickness=0)
                 mystery.create_text(w // 2, h // 2, text="?", fill="#8fb4e8", font=("Segoe UI", 28, "bold"))
                 mystery.pack()
-                tk.Label(card, text="Mystery wallpaper", fg="#555555").pack()
+                tk.Label(card, text="Mystery wallpaper", fg=theme.DIM).pack()
         if game.backgrounds and (game.original_wallpaper or not game.wallpaper):
             on = not game.wallpaper
             row = tk.Frame(self.gallery)
@@ -631,9 +632,9 @@ class Book:
                 picture = tk.Label(holder, image=self.thumb(kind))
                 picture.pack(expand=True)
             else:
-                tk.Label(holder, text="?", font=("Segoe UI", 24, "bold"), fg="#999").pack(expand=True)
+                tk.Label(holder, text="?", font=("Segoe UI", 24, "bold"), fg=theme.DIM).pack(expand=True)
             tk.Label(card, text=genes.TYPE_NAMES[kind] if found else "Not found yet",
-                     font=("Segoe UI", 9, "bold"), fg="black" if found else "#888").pack()
+                     font=("Segoe UI", 9, "bold"), fg=theme.CREAM if found else theme.DIM).pack()
 
     def patterns_page(self, book):
         page = self.pages["patterns"]
@@ -649,16 +650,16 @@ class Book:
                      font=("Segoe UI", 10, "bold")).grid(row=row, column=1, sticky="w")
             bonus = g.SELL_BONUS.get(pattern)
             note = f"{rare}" + (f", sells for {round((bonus - 1) * 100)}% more" if found and bonus else "")
-            tk.Label(page, text=note if found else f"Not found yet ({rare})", anchor="w", fg="#444").grid(
+            tk.Label(page, text=note if found else f"Not found yet ({rare})", anchor="w", fg=theme.DIM).grid(
                 row=row, column=2, sticky="w", padx=8)
         row = len(genes.PATTERNS)
         for extra, label, line in (("shimmer", "Shimmer", "a sparkling body, sells for 30% more"),
                                    ("giant", "Giant", "half as big again, sells for 30% more")):
             found = extra in book["extras"]
-            tk.Label(page, text="\u2605", fg="#c8a000" if found else "#bbb").grid(row=row, column=0, pady=(8, 0))
+            tk.Label(page, text="\u2605", fg=theme.GOLD if found else theme.GREY).grid(row=row, column=0, pady=(8, 0))
             tk.Label(page, text=label if found else "???", anchor="w", font=("Segoe UI", 10, "bold")).grid(
                 row=row, column=1, sticky="w", pady=(8, 0))
-            tk.Label(page, text=line if found else "Not found yet (special trait)", anchor="w", fg="#444").grid(
+            tk.Label(page, text=line if found else "Not found yet (special trait)", anchor="w", fg=theme.DIM).grid(
                 row=row, column=2, sticky="w", padx=8, pady=(8, 0))
             row += 1
 
