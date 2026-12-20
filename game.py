@@ -12,7 +12,9 @@ HUNGRY = 60 * 60
 SICK = 4 * 60 * 60
 SATED = 5 * 60             # below this the fish ignores food
 GAP = 60                   # a longer silence means the PC slept or the app was closed
-COIN_EVERY = 60            # each well-fed fish drops one coin a minute
+COIN_EVERY = {"juvenile": 70, "adult": 60}   # seconds between coins for a well-fed fish, by stage
+COIN_JITTER = 0.25         # each wait is this much shorter or longer, so fish do not drop in step
+COIN_SLOWEST = 0.6         # a fish about to turn peckish works at this share of full speed
 FOOD = {"basic": 20 * 60, "premium": 40 * 60}
 STAGES = (("baby", 0), ("juvenile", 15), ("adult", 50))    # (name, meals needed)
 COIN_VALUE = {"bronze": 1, "silver": 2, "gold": 10, "diamond": 100}
@@ -116,6 +118,7 @@ class Pet:
         self.shown = shown
         self.earned = earned             # worth of everything this fish has dropped
         self.coin_clock = 0.0
+        self.coin_need = 0.0             # seconds until its next coin (0: not chosen yet)
         self.told_hungry = False
         self.nature = nature if nature in NATURES else random.choice(NATURES)
         self.buffs = {}                  # treat -> seconds it still works
@@ -395,9 +398,15 @@ class Game:
                     pet.sick = True
                     events.append(("sick", pet))
                 if not pet.sick and pet.hunger < PECKISH and pet.stage in STAGE_COIN:
-                    pet.coin_clock += dt * (BLOODWORM_RATE if "bloodworm" in pet.buffs else 1)
-                    while pet.coin_clock >= COIN_EVERY:
-                        pet.coin_clock -= COIN_EVERY
+                    if not pet.coin_need:                   # first time: start part-way through
+                        pet.coin_need = self.coin_wait(pet)
+                        pet.coin_clock += self.rng.uniform(0, pet.coin_need * 0.6)
+                    fed = 1 - pet.hunger / PECKISH          # a fuller fish works faster
+                    pet.coin_clock += dt * (COIN_SLOWEST + (1 - COIN_SLOWEST) * fed) * (
+                        BLOODWORM_RATE if "bloodworm" in pet.buffs else 1)
+                    while pet.coin_clock >= pet.coin_need:
+                        pet.coin_clock -= pet.coin_need
+                        pet.coin_need = self.coin_wait(pet)
                         events.append((self.drop(pet), pet))
                 pet.buffs = {k: left - dt for k, left in pet.buffs.items() if left > dt}
                 if pet.fry > 0:
@@ -408,6 +417,10 @@ class Game:
                 pet.told_hungry = True
                 events.append(("hungry", pet))
         return events
+
+    def coin_wait(self, pet):
+        """How long this fish's next coin takes: its stage, give or take a little."""
+        return COIN_EVERY[pet.stage] * self.rng.uniform(1 - COIN_JITTER, 1 + COIN_JITTER)
 
     def drop(self, pet):
         """Which coin a well-fed juvenile or adult produces now."""

@@ -1,4 +1,6 @@
 """Small windows: the "My fish" list, the collection book, the shops, and the name and confirm boxes."""
+import base64
+import io
 import os
 import time
 import tkinter as tk
@@ -194,6 +196,38 @@ def ask_code(app):
     entry.focus_force()
     d.entry, d.check, d.done, d.paste = entry, check, done, paste
     return d
+
+
+class Share:
+    """A fish's card, with its code, to send to a friend."""
+
+    def __init__(self, app, pet, image, path):
+        self.app, self.pet, self.image, self.path = app, pet, image, path
+        self.win = box(app, f"Share {pet.name}")
+        from PIL import Image
+        small = io.BytesIO()                                              # a smooth, smaller copy to look at
+        image.resize((340, 510), Image.LANCZOS).save(small, "PNG")
+        self.picture = tk.PhotoImage(data=base64.b64encode(small.getvalue()))
+        shown = tk.Label(self.win, image=self.picture, bd=0)
+        shown.image = self.picture                      # the window outlives this object
+        shown.pack(padx=14, pady=(14, 8))
+        code = genes.to_code(pet.genome)
+        line = tk.Frame(self.win)
+        line.pack(fill="x", padx=14)
+        entry = tk.Entry(line, width=34)
+        entry.insert(0, code)
+        entry.config(state="readonly", readonlybackground=theme.PANEL, fg=theme.CREAM)
+        entry.pack(side="left", fill="x", expand=True, ipady=3)
+        tk.Button(line, text="Copy code", command=lambda: app.copy_code(pet)).pack(side="left", padx=(6, 0))
+        row = tk.Frame(self.win)
+        row.pack(fill="x", padx=14, pady=10)
+        tk.Button(row, text="Copy picture", command=lambda: app.copy_card(image)).pack(side="left")
+        tk.Button(row, text="Save picture", command=lambda: app.save_card(pet, path)).pack(side="left", padx=6)
+        tk.Label(row, text="Friends add the fish with the code.", fg=theme.DIM).pack(side="right")
+        centre(app, self.win)
+
+    def alive(self):
+        return bool(self.win.winfo_exists())
 
 
 class Daily:

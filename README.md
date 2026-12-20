@@ -100,7 +100,9 @@ Pick one of your fish and enter it; the judges score everyone and you see the wh
 
 Share a fish as a line of text, like `BETTA-AEPB4-KA6DY-...`:
 
-- **Copy fish code** (right-click a fish) puts its code on the clipboard. A mystery baby has none yet.
+- **Share fish (card and code)...** (right-click a fish > More) makes a card with its picture, name, type,
+  personality, stage and coins earned. Copy the code, copy the card picture to paste into a chat, or save it in
+  Pictures\Betta Tank. A mystery baby has none yet.
 - **Add a fish from a code...** (right-click menu) takes a pasted code, shows the fish, and adds it
   as a **baby** for 50 coins (free in the sandbox). It still has to grow up, and its gender is new.
 - The code holds the fish's colours, pattern, tail and hidden traits, so its babies come out the same
@@ -165,7 +167,9 @@ Right-click a fish or the tray icon and tick **Sandbox mode** to play without co
   sick after 4 hours. Medicine costs up to 20 coins, so you are never stuck.
 - **No deaths:** it can't get sick while the app is closed, the PC is asleep, or a fullscreen app
   is hiding the tank.
-- **Coins:** a well-fed fish drops one a minute. Babies drop none.
+- **Coins:** a well-fed fish drops one about every minute (an adult) or a bit over a minute (a juvenile). Each fish's
+  wait varies a little and starts at a different point, so they don't all drop together. The fuller a fish is, the
+  faster it works (down to 60% speed as it nears peckish); sick fish drop none. Babies drop none.
 
   | Drop | Worth | Who drops it |
   |---|---|---|
@@ -348,6 +352,7 @@ moves a little either way. Once you buy it, nothing else is on sale until tomorr
 | `social.py` | What fish do to each other, and the drop-in |
 | `nest.py` | The bubble nest and its eggs |
 | `hostile.py` | The crab raider and the algae |
+| `tools/card.py` | Draws the fish card on `sprites/items/card_frame.png` (Pillow, only when you open Share fish) |
 | `theme.py` | The colours and widget styles every window shares (dark purple, cream, gold) |
 | `gamemenu.py` | The main menu window (built when opened, destroyed when closed; no animation) |
 | `genes.py` | Heredity: genes, breeding, random shop fish |

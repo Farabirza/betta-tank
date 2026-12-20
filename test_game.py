@@ -45,7 +45,30 @@ class Rules(unittest.TestCase):
     def test_coins_only_while_well_fed(self):
         game, _ = solo(xp=15)
         events = names(run(game, g.PECKISH + 600))
-        self.assertEqual(sum(e in g.COIN_VALUE for e in events), (g.PECKISH - 1) // g.COIN_EVERY)
+        coins = sum(e in g.COIN_VALUE for e in events)
+        self.assertTrue(14 <= coins <= 27, coins)           # one every ~70 s, slower as it gets peckish
+
+    def test_fish_do_not_drop_in_step(self):
+        game = g.Game(0)
+        pets = [g.Pet("veiltail", f"F{i}", xp=50, hunger=0) for i in range(5)]
+        game.fish.extend(pets)
+        first = {}
+        for t in range(1, 200):
+            for event, pet in game.tick(float(t)):
+                if event in g.COIN_VALUE:
+                    first.setdefault(pet.name, t)
+        self.assertEqual(len(first), 5)
+        self.assertGreaterEqual(len(set(first.values())), 4)
+
+    def test_fuller_fish_drops_faster(self):
+        full, hungry = g.Pet("veiltail", "a", xp=50, hunger=0), g.Pet("veiltail", "b", xp=50, hunger=g.PECKISH - 60)
+        for pet in (full, hungry):
+            pet.coin_need = 60.0
+        game = g.Game(0)
+        game.fish.extend([full, hungry])
+        for t in range(30, 31):
+            game.tick(float(t))
+        self.assertGreater(full.coin_clock, hungry.coin_clock)
 
     def drops(self, xp, earned=0, times=4000):
         game, pet = solo(xp=xp)
@@ -869,7 +892,7 @@ class Treats(unittest.TestCase):
         self.assertEqual(pet.buffs, {"bloodworm": g.BUFF_TIME})
         self.assertFalse(pet.wants("bloodworm"))
         dropped = sum(len(game.tick(t)) for t in range(30, g.BUFF_TIME + 1, 30))
-        self.assertEqual(dropped, g.BUFF_TIME // g.COIN_EVERY * 2)
+        self.assertTrue(12 <= dropped <= 26, dropped)           # about twice the usual
         self.assertEqual(pet.buffs, {})
 
     def test_shrimp_brings_gold_and_mealworm_grows(self):

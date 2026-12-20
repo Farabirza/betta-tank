@@ -10,7 +10,7 @@ FILES = ("sprites/types", "sprites/items", "sprites/helpers", "tools/templates",
 
 args = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--windowed", "--onedir",
         "--name", "BettaTank", "--icon", os.path.join(HERE, "betta.ico"),
-        "--paths", os.path.join(HERE, "tools"), "--hidden-import", "bred_art"]
+        "--paths", os.path.join(HERE, "tools"), "--hidden-import", "bred_art", "--hidden-import", "card"]
 for name in FILES:
     source = os.path.join(HERE, name)
     target = name if os.path.isdir(source) else os.path.dirname(name)

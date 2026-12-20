@@ -778,8 +778,8 @@ class App:
                 self.breed_menu(m, fish.pet)
             m.add_command(label="Rename...", command=lambda: mytank.ask_name(self, fish.pet))
             more = tk.Menu(m, tearoff=0)
-            more.add_command(label="Copy fish code", state="disabled" if fish.pet.hidden else "normal",
-                             command=lambda: self.copy_code(fish.pet))
+            more.add_command(label="Share fish (card and code)...", state="disabled" if fish.pet.hidden else "normal",
+                             command=lambda: self.share_fish(fish.pet))
             alone = "normal" if len(self.fishes) > 1 else "disabled"
             more.add_command(label="Put this fish away", state=alone,
                              command=lambda: self.set_shown(fish.pet, False))
@@ -1015,6 +1015,54 @@ class App:
         self.root.clipboard_append(genes.to_code(pet.genome))
         self.root.update()                            # keeps it on the clipboard after we close
         self.say(f"{pet.name}'s code is copied.\nPaste it to a friend!", 4)
+
+    def make_card(self, pet):
+        """The fish's card as (PIL image, file), or None when Pillow is missing."""
+        try:
+            try:
+                import card
+            except ImportError:
+                sys.path.insert(0, os.path.join(paths.BUNDLE, "tools"))
+                import card
+        except ImportError:
+            self.say("Cards need the Pillow package.", 4)
+            return None
+        file = os.path.join(paths.art_dir(self.art_for(pet, None)), pet.stage, "swim_0.png")
+        if not os.path.exists(file):
+            file = os.path.join(paths.art_dir(genes.stand_in(pet.genome)), pet.stage, "swim_0.png")
+        info = {"name": pet.name, "title": genes.title(pet.genome), "sex": pet.sex, "stage": pet.stage,
+                "nature": pet.nature, "earned": pet.earned, "ribbons": pet.ribbons}
+        image = card.render(info, file, os.path.join(ITEMS, "card_frame.png"))
+        path = os.path.join(paths.DATA, "card.png")
+        image.save(path)
+        return image, path
+
+    def share_fish(self, pet):
+        if pet.hidden:
+            return
+        self.stop_feeding()
+        made = self.make_card(pet)
+        if made:
+            mytank.Share(self, pet, *made)
+
+    def copy_card(self, image):
+        import card
+        if card.copy_image(image):
+            self.say("The card is copied.\nPaste it into a chat!", 4)
+        else:
+            self.say("I couldn't copy the card.", 4)
+
+    def save_card(self, pet, path):
+        folder = os.path.join(os.path.expanduser("~"), "Pictures", "Betta Tank")
+        try:
+            os.makedirs(folder, exist_ok=True)
+            safe = "".join(c for c in pet.name if c.isalnum() or c in " -_") or "fish"
+            shutil.copyfile(path, os.path.join(folder, f"{safe} card.png"))
+        except OSError:
+            log("card: " + traceback.format_exc())
+            self.say("I couldn't save the card.", 4)
+            return
+        self.say("Card saved in\nPictures\\Betta Tank", 4)
 
     def adopt(self, genome):
         pet = self.game.adopt(genome)
