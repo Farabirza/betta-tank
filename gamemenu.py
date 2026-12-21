@@ -22,7 +22,7 @@ class GameMenu:
     def __init__(self, app, page="shop"):
         self.app = app
         self.page, self.tab = page, "today"
-        self.sig = None
+        self.sig, self.painting = None, False
         self.pics = {}                       # previews, freed when the window closes
         self.win = mytank.box(app, "Betta Tank")
         self.win.configure(bg=BG)
@@ -113,7 +113,7 @@ class GameMenu:
         if not self.alive():
             return
         if not self.app.hidden:
-            self.refresh()
+            self.refresh(force=self.painting)          # look again until the colours are painted
         self.win.after(1000, self.tick)
 
     # ------------------------------------------------------------ pieces
@@ -178,6 +178,13 @@ class GameMenu:
             self.pics[key] = img
         return self.pics[key]
 
+    def offer_art(self, offer, pet):
+        """A daily fish in its own colours; until they are painted, its type's plain ones."""
+        art = self.app.art_for(pet, None)
+        self.painting = self.painting or not art.startswith("painted")
+        file = os.path.join(paths.art_dir(art), offer["stage"], "swim_0.png")
+        return self.fit(("daily", id(offer), art), file)
+
     def type_art(self, kind):
         folder = paths.art_dir(f"types/{kind}")
         stage = "adult" if os.path.isdir(os.path.join(folder, "adult")) else "baby"
@@ -203,14 +210,14 @@ class GameMenu:
                       command=lambda k=key: self.pick_tab(k)).pack(side="left", padx=(0, 4))
         coins = game.coins
         items = []
+        self.painting = False                    # a fish still shows its plain stand-in colours
         if self.tab == "today":
             for offer in game.daily:
                 pet = g.Pet(genes.type_of(offer["genes"]), "", genome=offer["genes"])
                 items.append((pet.type_name, f"{offer['stage'].title()}  -  {offer['sex'].title()} "
                               f"{g.SIGNS[offer['sex']]}", f"Buy  -  {offer['price']} coins",
                               lambda o=offer: app.buy_daily(o), coins >= offer["price"],
-                              self.fit(("daily", id(offer)), os.path.join(
-                                  paths.art_dir(app.art_for(pet, None)), offer["stage"], "swim_0.png"))))
+                              self.offer_art(offer, pet)))
             sale = game.daily_background
             if sale:
                 items.append(("Wallpaper of the day", f"{g.BACKGROUNDS[sale['key']][0]}  -  {sale['price']} coins",
