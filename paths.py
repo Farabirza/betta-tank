@@ -8,6 +8,9 @@ BUNDLE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 # BETTA_DATA points a test run somewhere else, so it can't touch the real save
 DATA = os.environ.get("BETTA_DATA") or os.path.join(
     os.environ.get("APPDATA") or os.path.expanduser("~"), "BettaTank")
+if "--demo" in sys.argv:                             # the try-out must not touch your fish or their pictures
+    DATA = os.path.join(DATA, "demo")
+    os.environ["BETTA_DATA"] = DATA                  # the painter it starts writes there too
 # where earlier versions kept the save: next to the program
 OLD = os.path.dirname(sys.executable) if FROZEN else BUNDLE
 

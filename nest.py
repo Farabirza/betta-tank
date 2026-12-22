@@ -34,6 +34,10 @@ class Nest:
         self.canvas.pack()
         self.canvas.bind("<Button-1>", lambda e: on_click())
 
+    def place(self, x, top):
+        self.x = x
+        self.win.geometry("+%d+%d" % (int(x - WIDTH / 2), top))
+
     @property
     def full(self):
         return self.count >= FULL

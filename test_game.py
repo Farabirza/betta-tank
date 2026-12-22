@@ -497,6 +497,17 @@ class NestEggs(unittest.TestCase):
         self.assertIsNone(ruined.clutch)
         self.assertEqual(len(ruined.own), len(game.own))
 
+    def test_the_guard_is_found_by_more_than_its_name(self):
+        game = g.Game(0)
+        male, female = self.pair(game)
+        female.name = male.name
+        game.lay(female, male, 5000, 321)
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game.save(path)
+            back = g.Game.load(path, 0)
+        self.assertEqual(back.own.index(back.keeper), game.own.index(female))
+
 
 class FishShows(unittest.TestCase):
     def adult(self, game, genome):
@@ -506,12 +517,12 @@ class FishShows(unittest.TestCase):
 
     def test_a_show_has_a_theme_and_the_same_rivals_all_day(self):
         a, b = g.Game(0), g.Game(0)
-        a.refresh_show(1_800_000_000)
-        b.refresh_show(1_800_000_000 + 600)
-        self.assertEqual(a.show, b.show)
-        self.assertEqual(len(a.show["rivals"]), g.SHOW_RIVALS)
-        self.assertFalse(a.refresh_show(1_800_000_000 + 60))
-        self.assertTrue(a.refresh_show(1_800_000_000 + 86400 * 2))
+        a.refresh_shows(1_800_000_000)
+        b.refresh_shows(1_800_000_000 + 600)
+        self.assertEqual(a.shows, b.shows)
+        self.assertEqual(len(a.shows[0]["rivals"]), g.SHOW_RIVALS)
+        self.assertFalse(a.refresh_shows(1_800_000_000 + 60))
+        self.assertTrue(a.refresh_shows(1_800_000_000 + 86400 * 2))
 
     def test_rare_fish_that_fit_the_theme_beat_plain_ones(self):
         theme = ("pattern", "koi")
@@ -524,27 +535,61 @@ class FishShows(unittest.TestCase):
 
     def test_entering_pays_by_place_gives_a_ribbon_and_happens_once(self):
         game = g.Game(0)
-        game.refresh_show(1_800_000_000)
-        game.show["rivals"] = [{"title": "weak", "score": 1}] * g.SHOW_RIVALS
+        game.refresh_shows(1_800_000_000)
+        game.shows[0]["rivals"] = [{"title": "weak", "score": 1}] * g.SHOW_RIVALS
         pet = self.adult(game, genes.plain("rosetail"))
         before = game.coins
         result = game.enter_show(pet)
         self.assertEqual((result["place"], result["prize"], pet.ribbons), (1, g.SHOW_PRIZES[1], 1))
         self.assertEqual(game.coins, before + g.SHOW_PRIZES[1])
         self.assertEqual(sum(b["mine"] for b in result["board"]), 1)
-        self.assertIsNone(game.enter_show(pet))                      # one entry a day
+        self.assertIsNone(game.enter_show(pet))                      # one entry a show
         self.assertIsNone(game.enter_show(self.adult(game, genes.plain("halfmoon"))))
+
+    def test_renaming_does_not_change_the_score(self):
+        game = g.Game(0)
+        game.refresh_shows(1_800_000_000)
+        pet = self.adult(game, genes.plain("rosetail"))
+        self.assertEqual(len({(game.rename(pet, f"N{i}"), game.entry_score(pet)) for i in range(30)}), 1)
+
+    def test_three_shows_a_day_each_judged_apart(self):
+        for day in range(40):
+            game = g.Game(0)
+            game.refresh_shows(1_800_000_000 + 86400 * day)
+            self.assertEqual(len({tuple(s["theme"]) for s in game.shows}), g.SHOWS)
+        pet = self.adult(game, genes.plain("rosetail"))
+        self.assertTrue(all(game.enter_show(pet, n) for n in range(g.SHOWS)))
+        self.assertFalse(any(game.can_enter(pet, n) for n in range(g.SHOWS + 1)))
+
+    def test_a_result_from_when_there_was_one_show_is_kept(self):
+        game = g.Game(0)
+        now = 1_800_000_000
+        game.refresh_shows(now)
+        first = game.shows[0]
+        game.enter_show(self.adult(game, genes.plain("rosetail")))
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game.save(path)
+            with open(path) as f:
+                data = json.load(f)
+            data["show"] = data.pop("shows")[0]
+            with open(path, "w") as f:
+                json.dump(data, f)
+            back = g.Game.load(path, 0)
+        self.assertTrue(back.refresh_shows(now))
+        self.assertEqual((back.shows[0], len(back.shows)), (first, g.SHOWS))
+        self.assertTrue(back.shows[0]["result"] and not back.shows[1]["result"])
 
     def test_losing_pays_nothing(self):
         game = g.Game(0)
-        game.refresh_show(1_800_000_000)
-        game.show["rivals"] = [{"title": "strong", "score": 10_000}] * g.SHOW_RIVALS
+        game.refresh_shows(1_800_000_000)
+        game.shows[0]["rivals"] = [{"title": "strong", "score": 10_000}] * g.SHOW_RIVALS
         result = game.enter_show(self.adult(game, genes.plain("veiltail")))
         self.assertEqual((result["place"], result["prize"]), (g.SHOW_RIVALS + 1, 0))
 
     def test_only_fed_healthy_grown_fish_in_the_real_tank_can_enter(self):
         game = g.Game(0)
-        game.refresh_show(1_800_000_000)
+        game.refresh_shows(1_800_000_000)
         pet = self.adult(game, genes.plain("plakat"))
         self.assertTrue(game.can_enter(pet))
         pet.sick = True
@@ -568,21 +613,21 @@ class FishShows(unittest.TestCase):
 
     def test_show_and_ribbons_are_saved_and_a_damaged_show_is_forgotten(self):
         game = g.Game(0)
-        game.refresh_show(1_800_000_000)
+        game.refresh_shows(1_800_000_000)
         pet = self.adult(game, genes.plain("rosetail"))
-        game.show["rivals"] = [{"title": "weak", "score": 1}] * g.SHOW_RIVALS
+        game.shows[0]["rivals"] = [{"title": "weak", "score": 1}] * g.SHOW_RIVALS
         game.enter_show(pet)
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, "save.json")
             game.save(path)
             back = g.Game.load(path, 0)
-            self.assertEqual(back.show, game.show)
+            self.assertEqual(back.shows, game.shows)
             self.assertEqual([p.ribbons for p in back.own], [p.ribbons for p in game.own])
             data = json.load(open(path))
-            data["show"]["rivals"] = [{"nonsense": 1}]
+            data["shows"][1]["rivals"] = [{"nonsense": 1}]
             json.dump(data, open(path, "w"))
             ruined = g.Game.load(path, 0)
-            self.assertEqual(ruined.show["theme"], None)
+            self.assertEqual(ruined.shows, [])
             self.assertEqual(len(ruined.own), len(game.own))        # the save itself was not thrown away
             self.assertFalse(os.path.exists(path + ".bak"))
 
@@ -679,6 +724,37 @@ class CollectionBook(unittest.TestCase):
             back = g.Game.load(path, 0)
         self.assertIn("round", back.book["types"])
         self.assertEqual(back.book_size(), 15 * 11)
+
+
+class Details(unittest.TestCase):
+    def test_growth_counts_the_meals_of_this_stage(self):
+        pet = g.Pet("veiltail", "A", xp=3)
+        self.assertEqual(pet.growth(), ("juvenile", 3, 15))
+        pet.xp = 20
+        self.assertEqual(pet.growth(), ("adult", 5, 35))
+        pet.xp = 50
+        self.assertIsNone(pet.growth())
+
+    def test_heredity_tells_shown_from_hidden(self):
+        genome = genes.plain("crowntail")
+        genome["pattern"], genome["shimmer"] = ["koi", "solid"], [False, True]
+        rows = {label: rest for label, *rest in genes.heredity(genome)}
+        self.assertEqual(rows["Pattern"], ["Solid", "Koi"])
+        self.assertEqual(rows["Tail"], ["Crowntail", ""])
+        self.assertEqual((rows["Shimmer"], rows["Giant"]), (["No", "Shimmer"], ["No", ""]))
+
+    def test_a_bred_fish_remembers_its_parents(self):
+        game = g.Game(0)
+        dad, mum = [g.Pet("veiltail", n, xp=60, hunger=0, sex=s) for n, s in (("Dad", "male"), ("Mum", "female"))]
+        game.own[:] = [dad, mum]
+        game.lay(dad, mum, 0, 0)
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game.save(path)
+            game = g.Game.load(path, 0)
+            game.hatch(g.EGG_TIME)
+            game.save(path)
+            self.assertEqual([p.parents for p in g.Game.load(path, 0).own], [[], [], ["Dad", "Mum"]])
 
 
 class Giants(unittest.TestCase):
@@ -809,6 +885,44 @@ class Saving(unittest.TestCase):
             f.write("{nonsense")
         self.assertEqual(g.Game.load(self.path, 0).coins, 0)
         self.assertTrue(os.path.exists(self.path + ".bak"))
+
+    def test_a_second_damaged_save_does_not_replace_the_first_copy(self):
+        for text in ("{first", "{second"):
+            with open(self.path, "w") as f:
+                f.write(text)
+            game = g.Game.load(self.path, 0)
+            with open(game.rescued) as f:
+                self.assertEqual(f.read(), text)
+        with open(self.path + ".bak") as f:
+            self.assertEqual(f.read(), "{first")
+
+    def test_damaged_values_only_cost_themselves(self):
+        game = g.Game(0)
+        game.coins = 5000
+        game.new_fish("halfmoon").xp = 60
+        game.save(self.path)
+        with open(self.path) as f:
+            data = json.load(f)
+        del data["fish"][0]["xp"], data["hotkey"]
+        data["fish"][1].update(hunger="lots", earned=float("nan"), buffs={"daphnia": "x"})
+        data["decor"], data["rooms"], data["food"] = {"rock": None}, "many", {"daphnia": [1]}
+        self.write(data)
+        back = g.Game.load(self.path, 0)
+        self.assertEqual((back.coins, [p.xp for p in back.own], back.rooms, back.food), (5000, [0, 60], 0, {}))
+        self.assertEqual((back.own[1].hunger, back.own[1].earned, back.own[1].buffs), (g.PECKISH, 0, {}))
+        self.assertIsNone(back.rescued)
+
+    def test_a_fish_beyond_reading_is_skipped_and_the_file_kept(self):
+        game = g.Game(0)
+        game.coins = 9
+        game.save(self.path)
+        with open(self.path) as f:
+            data = json.load(f)
+        data["fish"].insert(0, "???")
+        self.write(data)
+        back = g.Game.load(self.path, 0)
+        self.assertEqual((back.coins, [p.name for p in back.own]), (9, [game.own[0].name]))
+        self.assertTrue(os.path.exists(back.rescued) and os.path.exists(self.path))
 
 
 class Natures(unittest.TestCase):

@@ -3,6 +3,7 @@ import json
 import math
 import os
 import random
+import shutil
 import time
 
 import genes
@@ -35,14 +36,15 @@ SELL_GIANT = 1.3
 SELL_RIBBON, SELL_RIBBONS = 0.1, 5        # each first place adds this much to a fish's value, up to 5 times
 SHOW_PRIZES = {1: 250, 2: 120, 3: 60}      # coins for the top three places
 SHOW_RIVALS = 5
+SHOWS = 3                                  # fish shows a day, each with its own theme and rivals
 SHOW_THEME = 25                            # points for a fish that fits the day's theme
 SHOW_FED = 10                              # points for a fish that is well fed
 EGG_TIME = 10 * 60                         # seconds from laying to hatching
 FRY_TIME = 3 * 60                          # then the hatchling is a tiny fry before it is a baby
-SHOW_NOISE = 8
+SHOW_NOISE = 8                             # the judges' taste: up to this many points either way
 THEME_MODES = {"off": "Off", "daily": "A different wallpaper every day", "daynight": "Day and night"}
 DAY_HOURS = (7, 19)                        # daytime, for "day and night"
-THEME_DEFAULTS = {"day": "sunlit", "night": "moonlit"}                             # the judges' taste: up to this many points either way
+THEME_DEFAULTS = {"day": "sunlit", "night": "moonlit"}
 SELL_SHIMMER = 1.3
 DAILY_COUNT = (2, 5)       # fish in today's section of the shop
 DAILY_STAGES = {"baby": 1.0, "juvenile": 1.4, "adult": 2.0}     # price, as a share of the type's first
@@ -124,6 +126,7 @@ class Pet:
         self.buffs = {}                  # treat -> seconds it still works
         self.sex = sex if sex in SEXES else random.choice(SEXES)
         self.ribbons = ribbons           # fish shows it has won
+        self.parents = []                # their names, if it was bred here
         self.fry = 0.0                   # seconds left as a tiny fry, just hatched
 
     @property
@@ -174,6 +177,13 @@ class Pet:
                 return f"{self.stage.title()}"
         return "Adult"
 
+    def growth(self):
+        """(next stage, meals eaten in this one, meals it takes), or None for a grown fish."""
+        for (_, start), (name, need) in zip(STAGES, STAGES[1:]):
+            if self.xp < need:
+                return name, self.xp - start, need - start
+        return None
+
     def wants_food(self):
         return not self.sick and self.hunger > SATED
 
@@ -196,9 +206,58 @@ class Pet:
                             if k != "mealworm")          # its good was done at once
 
 
+class SaveLocked(OSError):
+    """The save file is there but can't be read now.  Starting anyway would overwrite it."""
+
+
+def number(data, key, default, kind=int):
+    """A number of 0 or more from the save.  A missing or damaged one costs only itself."""
+    try:
+        value = kind(data[key])
+        return max(kind(0), value) if math.isfinite(value) else default
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return default
+
+
+def spare_name(path):
+    """Where to keep a damaged save, without writing over one kept earlier."""
+    name, n = path + ".bak", 2
+    while os.path.exists(name):
+        name, n = f"{path}.{n}.bak", n + 1
+    return name
+
+
+def read_save(path):
+    """The text of the save.  Another program may hold it for a moment, so try a few times."""
+    for wait in (0.1, 0.3, 0.6, None):
+        try:
+            with open(path, "rb") as f:
+                return f.read()
+        except FileNotFoundError:
+            raise
+        except OSError as error:
+            if wait is None:
+                raise SaveLocked(f"can't read {path}: {error}") from error
+            time.sleep(wait)
+
+
+def read_show(show):
+    """A saved fish show.  Raises if it is damaged."""
+    (what, value), result = show["theme"], show.get("result")
+    if what not in ("pattern", "type", "trait", "colour"):
+        raise ValueError(what)
+    if result:
+        result = {"pet": str(result["pet"]), "score": int(result["score"]), "place": int(result["place"]),
+                  "prize": int(result["prize"]),
+                  "board": [{"title": str(b["title"]), "score": int(b["score"]), "mine": bool(b["mine"])}
+                            for b in result["board"]]}
+    return {"day": str(show["day"]), "theme": [what, str(value)], "result": result or None,
+            "rivals": [{"title": str(r["title"]), "score": int(r["score"])} for r in show["rivals"]]}
+
+
 def read_fish(entry, number):
     """(kind, genome) of a saved fish.  A damaged or old entry still gets a fish."""
-    kind, genome = entry["kind"], genes.clean(entry.get("genes"))
+    kind, genome = str(entry.get("kind")), genes.clean(entry.get("genes"))
     if not genome and kind in genes.LEGACY:                  # a hand-drawn fish of old
         genome = genes.clean(genes.LEGACY[kind])
     if genome:
@@ -233,10 +292,12 @@ class Game:
         self.food = {}                   # treat -> pieces in stock
         self.feed = PELLET               # what the feeder drops
         self.book = {"types": set(), "patterns": set(), "extras": set(), "combos": set()}
-        self.show = {"day": "", "theme": None, "rivals": [], "result": None}      # today's fish show
+        self.shows = []                  # today's fish shows: {"day", "theme", "rivals", "result"}
         self.theme_mode = "off"          # how wallpapers change by themselves
         self.theme_picks = {}            # "day" / "night" -> wallpaper key
         self.clutch = None               # eggs in the bubble nest: {"owner", "genes", "ready", "x"}
+        self.keeper = None               # the fish that guards those eggs
+        self.rescued = None              # where a damaged save was kept, if this one was
         self.last = now
 
     @property
@@ -311,47 +372,58 @@ class Game:
         return {"pattern": f"Best {value.title()} pattern", "type": f"Best {genes.TYPE_NAMES.get(value, value)}",
                 "trait": f"Best {value.title()}", "colour": f"Best {value} fish"}[what]
 
-    def refresh_show(self, now):
-        """A new show each day (your PC's date), the same for everyone's rivals that day."""
-        day = time.strftime("%Y-%m-%d", time.localtime(now))
-        if day == self.show["day"]:
-            return False
-        rng = random.Random(f"show{day}")
-        theme = rng.choice([("pattern", p) for p in genes.PATTERNS if p != "solid"] +
-                           [("type", k) for k in genes.TYPES] + [("trait", "giant"), ("trait", "shimmer")] +
-                           [("colour", c) for c in ("Red", "Blue", "Black", "White", "Yellow", "Green", "Orange")])
+    @staticmethod
+    def make_show(day, n):
+        """Show number n (from 0) of a day, the same for everyone.  A day's themes all differ."""
+        themes = ([("pattern", p) for p in genes.PATTERNS if p != "solid"] + [("type", k) for k in genes.TYPES] +
+                  [("trait", "giant"), ("trait", "shimmer")] +
+                  [("colour", c) for c in ("Red", "Blue", "Black", "White", "Yellow", "Green", "Orange")])
+        for i in range(n + 1):
+            rng = random.Random(f"show{day}" + (f"#{i}" if i else ""))
+            theme = rng.choice(themes)
+            themes.remove(theme)
         rivals = []
         for _ in range(SHOW_RIVALS):
             genome = genes.random_fish(rng.choice(list(FISH)), rng)
-            score = self.beauty(genome, theme) + SHOW_FED + rng.randint(-SHOW_NOISE, SHOW_NOISE)
+            score = Game.beauty(genome, theme) + SHOW_FED + rng.randint(-SHOW_NOISE, SHOW_NOISE)
             rivals.append({"title": genes.title(genome), "score": score})
-        self.show = {"day": day, "theme": list(theme), "rivals": rivals, "result": None}
+        return {"day": day, "theme": list(theme), "rivals": rivals, "result": None}
+
+    def refresh_shows(self, now):
+        """New shows each day (your PC's date).  True if they changed."""
+        day = time.strftime("%Y-%m-%d", time.localtime(now))
+        if self.shows and self.shows[0]["day"] == day and len(self.shows) == SHOWS:
+            return False
+        kept = [s for s in self.shows if s["day"] == day]       # a save from when there was one a day
+        self.shows = kept + [self.make_show(day, n) for n in range(len(kept), SHOWS)]
         return True
 
-    def can_enter(self, pet):
+    def can_enter(self, pet, n=0):
+        """Each show takes one fish of yours; the same fish may go to all of them."""
         return (not self.sandbox and pet in self.own and pet.stage == "adult" and not pet.sick
-                and pet.hunger < PECKISH and not self.show["result"] and bool(self.show["theme"]))
+                and pet.hunger < PECKISH and n < len(self.shows) and not self.shows[n]["result"])
 
-    def entry_score(self, pet):
-        """Their score today.  The judges' taste is fixed by the day and the fish, so no re-rolling."""
-        rng = random.Random(f"{self.show['day']}{genes.art_id(pet.genome)}{pet.name}")
-        return (self.beauty(pet.genome, self.show["theme"]) + SHOW_FED + rng.randint(-SHOW_NOISE, SHOW_NOISE))
+    def entry_score(self, pet, n=0):
+        """Their score today.  The judges' taste is fixed by the show and the fish, so no re-rolling."""
+        show = self.shows[n]
+        rng = random.Random(f"{show['day']}{genes.art_id(pet.genome)}" + (f"#{n}" if n else ""))
+        return self.beauty(pet.genome, show["theme"]) + SHOW_FED + rng.randint(-SHOW_NOISE, SHOW_NOISE)
 
-    def enter_show(self, pet):
-        """Judge this fish against today's rivals; pays the prize.  None if it can't enter."""
-        if not self.can_enter(pet):
+    def enter_show(self, pet, n=0):
+        """Judge this fish against a show's rivals; pays the prize.  None if it can't enter."""
+        if not self.can_enter(pet, n):
             return None
-        score = self.entry_score(pet)
-        place = 1 + sum(r["score"] > score for r in self.show["rivals"])
+        show, score = self.shows[n], self.entry_score(pet, n)
+        place = 1 + sum(r["score"] > score for r in show["rivals"])
         prize = SHOW_PRIZES.get(place, 0)
         self.coins += prize
         if place == 1:
             pet.ribbons += 1
-        board = sorted([{"title": r["title"], "score": r["score"], "mine": False} for r in self.show["rivals"]] +
+        board = sorted([{"title": r["title"], "score": r["score"], "mine": False} for r in show["rivals"]] +
                        [{"title": f"{pet.name} ({genes.title(pet.genome)})", "score": score, "mine": True}],
                        key=lambda b: (-b["score"], not b["mine"]))
-        self.show["result"] = {"pet": pet.name, "score": score, "place": place, "prize": prize, "board": board}
-        return self.show["result"]
+        show["result"] = {"pet": pet.name, "score": score, "place": place, "prize": prize, "board": board}
+        return show["result"]
 
     # ------------------------------------------------------------ collection book
     def discover(self):
@@ -580,7 +652,9 @@ class Game:
         if dad not in self.partners(mum) or self.coins < self.breed_cost:
             return None
         self.coins -= self.breed_cost
-        return self.new_fish(BRED, genes.breed(mum.genome, dad.genome, self.rng))
+        baby = self.new_fish(BRED, genes.breed(mum.genome, dad.genome, self.rng))
+        baby.parents = [mum.name, dad.name]
+        return baby
 
     def adopt(self, genome):
         """A fish from a shared code, as a baby.  None if you can't afford it (free in the sandbox)."""
@@ -596,8 +670,9 @@ class Game:
                 or partner not in self.partners(owner) or self.coins < cost):
             return None
         self.coins -= cost
+        self.keeper = owner
         self.clutch = {"owner": owner.name, "genes": genes.breed(owner.genome, partner.genome, self.rng),
-                       "ready": now + EGG_TIME, "x": int(x)}
+                       "ready": now + EGG_TIME, "x": int(x), "parents": [owner.name, partner.name]}
         return self.clutch
 
     def hatch(self, now):
@@ -605,8 +680,8 @@ class Game:
         if self.sandbox or not self.clutch or now < self.clutch["ready"]:
             return None
         baby = self.new_fish(BRED, self.clutch["genes"])
-        baby.fry = FRY_TIME
-        self.clutch = None
+        baby.fry, baby.parents = FRY_TIME, self.clutch["parents"]
+        self.clutch = self.keeper = None
         return baby
 
     def egg_progress(self, now):
@@ -676,6 +751,8 @@ class Game:
 
     def rename(self, pet, text):
         pet.name = clean_name(text) or pet.name
+        if self.clutch and pet is self.keeper:
+            self.clutch["owner"] = pet.name
 
     def release(self, pet):
         """Give a fish away for good. The last one in the tank stays."""
@@ -769,8 +846,10 @@ class Game:
             return [{"kind": p.kind, "name": p.name, "xp": p.xp, "hunger": p.hunger,
                      "sick": p.sick, "shown": p.shown, "earned": p.earned,
                      "genes": p.genome, "nature": p.nature, "buffs": p.buffs,
-                     "sex": p.sex, "ribbons": p.ribbons, "fry": p.fry} for p in pets]
+                     "sex": p.sex, "ribbons": p.ribbons, "parents": p.parents, "fry": p.fry} for p in pets]
 
+        clutch = self.clutch and {**self.clutch, "keeper": self.own.index(self.keeper)
+                                  if self.keeper in self.own else None}
         data = {"version": 3, "coins": self.coins, "owned": sorted(self.owned), "decor": self.decor,
                 "hotkey": self.hotkey, "size": self.size, "show_names": self.show_names, "sound": self.sound,
                 "hostile": self.hostile,
@@ -779,7 +858,7 @@ class Game:
                 "backgrounds": sorted(self.backgrounds), "wallpaper": self.wallpaper,
                 "original_wallpaper": self.original_wallpaper,
                 "food": self.food, "feed": self.feed, "rooms": self.rooms,
-                "bought": self.bought, "book": {k: sorted(v) for k, v in self.book.items()}, "show": self.show, "clutch": self.clutch,
+                "bought": self.bought, "book": {k: sorted(v) for k, v in self.book.items()}, "shows": self.shows, "clutch": clutch,
                 "theme": {"mode": self.theme_mode, **self.theme_picks},
                 "last": self.last, "fish": entries(self.own), "sandbox": entries(self.play)}
         with open(path + ".tmp", "w", encoding="utf-8") as f:
@@ -790,17 +869,16 @@ class Game:
     def load(cls, path, now):
         game = cls(now)
         try:
-            with open(path, encoding="utf-8") as f:
-                data = json.load(f)
-            game.coins = max(0, int(data["coins"]))
-            game.owned = {i for i in data["owned"] if i in CATALOG}
+            data = json.loads(read_save(path).decode("utf-8"))
+            game.coins = number(data, "coins", 0)
+            game.owned = {i for i in data.get("owned") or [] if i in CATALOG}
             if data.get("version") == 3:
                 entries = data["fish"]
             elif "tank" in data:                      # version 2: the fish that were swimming
                 entries = data["tank"]
             else:                                     # version 1: one fish at the top level
                 entries = [{**data, "kind": data["fish"]}]
-            game.rooms = max(0, int(data.get("rooms", 0)))     # before the fish: they need places
+            game.rooms = number(data, "rooms", 0)              # before the fish: they need places
 
             def balance(sexes):
                 """An older save: hand out the rarer sex, so there are pairs to breed."""
@@ -809,6 +887,11 @@ class Game:
 
             def read(entries, pets):
                 for p in entries:
+                    if not isinstance(p, dict):        # nothing left of this one: keep the file for rescue
+                        if not game.rescued:
+                            game.rescued = spare_name(path)
+                            shutil.copyfile(path, game.rescued)
+                        continue
                     swimming = sum(q.shown for q in pets)
                     kind, genome = read_fish(p, len(pets))
                     nature = p.get("nature")           # an older save: give it one now
@@ -816,26 +899,27 @@ class Game:
                         nature = game.pick_nature(pets)
                     pets.append(Pet(kind,
                                     clean_name(p.get("name", "")) or f"Betta {len(pets) + 1}",
-                                    max(0, int(p["xp"])), max(0.0, float(p["hunger"])), bool(p["sick"]),
+                                    number(p, "xp", 0), number(p, "hunger", float(PECKISH), float), bool(p.get("sick")),
                                     bool(p.get("shown", True)) and swimming < game.capacity,
-                                    max(0, int(p.get("earned", 0))), genome, nature))
-                    pets[-1].ribbons = max(0, min(int(p.get("ribbons", 0)), 999))
-                    pets[-1].fry = max(0.0, min(float(p.get("fry", 0)), FRY_TIME))
+                                    number(p, "earned", 0), genome, nature))
+                    pets[-1].ribbons = min(number(p, "ribbons", 0), 999)
+                    pets[-1].parents = [clean_name(n) for n in p.get("parents") or []][:2]
+                    pets[-1].fry = min(number(p, "fry", 0.0, float), FRY_TIME)
                     pets[-1].sex = (p["sex"] if p.get("sex") in SEXES
                                     else balance([q.sex for q in pets[:-1]]))
-                    pets[-1].buffs = {k: min(float(v), BUFF_TIME) for k, v in p.get("buffs", {}).items()
-                                      if k in TREATS and float(v) > 0}
+                    pets[-1].buffs = {k: min(number(p["buffs"], k, 0.0, float), BUFF_TIME) for k in p.get("buffs") or {}
+                                      if k in TREATS and number(p["buffs"], k, 0.0, float) > 0}
                 if pets and not any(q.shown for q in pets):
                     pets[0].shown = True
 
             game.own = []
             read(entries, game.own)
-            read(data.get("sandbox", []), game.play)
+            read(data.get("sandbox") or [], game.play)
             if not game.own:
                 game.starter()
-            game.bought = {k: max(0, int(v)) for k, v in data.get("bought", {}).items() if k in FISH}
-            game.decor = {k: int(v) for k, v in data["decor"].items() if k in DECOR}
-            game.hotkey = str(data["hotkey"])
+            game.bought = {k: number(data["bought"], k, 0) for k in data.get("bought") or {} if k in FISH}
+            game.decor = {k: number(data["decor"], k, 0) for k in data.get("decor") or {} if k in DECOR}
+            game.hotkey = str(data.get("hotkey") or game.hotkey)
             game.size = data.get("size") if data.get("size") in SIZES else 1.0
             game.show_names = bool(data.get("show_names", True))
             game.sound = bool(data.get("sound", True))
@@ -843,7 +927,8 @@ class Game:
             hidden = data.get("helpers_hidden",       # an older save had one collector, shown or not
                               [] if data.get("helper_shown", True) else list(HELPERS))
             game.helpers_hidden = {k for k in hidden if k in HELPERS}
-            game.food = {k: int(v) for k, v in data.get("food", {}).items() if k in TREATS and int(v) > 0}
+            game.food = {k: number(data["food"], k, 0) for k in data.get("food") or {}
+                         if k in TREATS and number(data["food"], k, 0) > 0}
             game.feed = data.get("feed") if data.get("feed") in game.food else PELLET
             book = data.get("book", {})
             valid = {"types": set(genes.TYPES), "patterns": set(genes.PATTERNS), "extras": {"shimmer", "giant"},
@@ -859,22 +944,20 @@ class Game:
                     egg = genes.clean(clutch["genes"])
                     if egg:
                         game.clutch = {"owner": str(clutch["owner"]), "genes": egg,
-                                       "ready": float(clutch["ready"]), "x": int(clutch["x"])}
+                                       "ready": float(clutch["ready"]), "x": int(clutch["x"]),
+                                       "parents": [clean_name(n) for n in clutch.get("parents") or []][:2]}
+                        at, named = clutch.get("keeper"), [p for p in game.own if p.name == game.clutch["owner"]]
+                        if type(at) is int and 0 <= at < len(game.own) and game.own[at] in named:
+                            game.keeper = game.own[at]         # two fish may share a name
+                        else:
+                            game.keeper = named[0] if named else None
                 except (KeyError, TypeError, ValueError):
                     pass
-            try:                                          # a damaged show is just forgotten
-                show = data.get("show", {})
-                theme, result = show.get("theme"), show.get("result")
-                if isinstance(theme, list) and len(theme) == 2 and theme[0] in ("pattern", "type", "trait", "colour"):
-                    game.show = {"day": str(show["day"]), "theme": [str(t) for t in theme], "result": None,
-                                 "rivals": [{"title": str(r["title"]), "score": int(r["score"])} for r in show["rivals"]]}
-                    if isinstance(result, dict):
-                        game.show["result"] = {"pet": str(result["pet"]), "score": int(result["score"]),
-                                               "place": int(result["place"]), "prize": int(result["prize"]),
-                                               "board": [{"title": str(x["title"]), "score": int(x["score"]),
-                                                          "mine": bool(x["mine"])} for x in result["board"]]}
+            try:                                          # damaged shows are just forgotten
+                saved = data["shows"] if "shows" in data else [data["show"]] if "show" in data else []
+                game.shows = [read_show(s) for s in saved if s["theme"]][:SHOWS]
             except (KeyError, TypeError, ValueError, AttributeError):
-                game.show = {"day": "", "theme": None, "rivals": [], "result": None}
+                game.shows = []
             daily = data.get("daily", {})
             game.daily_day = str(daily.get("day", ""))
             game.daily = [{"genes": genome, "stage": o["stage"], "price": max(1, int(o["price"])),
@@ -890,12 +973,17 @@ class Game:
                 game.daily_background = game.offer_background()
             elif isinstance(sale, dict) and sale.get("key") in BACKGROUNDS and sale["key"] not in game.backgrounds:
                 game.daily_background = {"key": sale["key"], "price": max(1, int(sale["price"]))}
-            game.last = float(data["last"])
+            game.last = number(data, "last", now, float)
         except FileNotFoundError:
             return cls(now)
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            os.replace(path, path + ".bak")           # keep the damaged file for rescue
-            return cls(now)
+        except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
+            fresh, kept = cls(now), spare_name(path)
+            try:
+                os.replace(path, kept)                # keep the damaged file for rescue
+            except OSError as error:
+                raise SaveLocked(f"can't set the damaged {path} aside: {error}") from error
+            fresh.rescued = kept
+            return fresh
         away = max(0.0, now - game.last)               # closing the app never makes fish sick
         for pet in game.tank:
             pet.hunger = max(pet.hunger, min(pet.hunger + away, HUNGRY))

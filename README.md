@@ -38,9 +38,9 @@ To quit, right-click the fish or its tray icon and choose **Quit**.
 | Do this | What happens |
 |---|---|
 | `Ctrl+Alt+F` | Feeder on: click to drop pellets. `Esc`, right-click or the shortcut again to stop. It also stops after 30 s without a click. |
-| Right-click a fish | A short menu: status and hunger, feeder, medicine, breed, rename, **More** (sell, release, put away), **Open menu...** |
-| Right-click the tray icon or the water | Feeder, **Open menu...**, hide tank, quit |
-| **Open menu...** | The main window: My fish, Shop (Today, Fish, Food, Decor, Upgrades), Wallpapers, Collection, Fish show, and Tank settings (names, sounds, crab raids, sandbox, fish size, collectors, theme, shortcut, photo) |
+| Right-click a fish | A short menu: status and hunger, feeder, medicine, breed, **Details...**, rename, **More** (share, sell, release, put away), **Open menu...**, sandbox |
+| Right-click the tray icon or the water | Feeder, **Add a fish from a code...**, **Open menu...**, sandbox, hide tank, quit |
+| **Open menu...** | The main window, with everything in one place: My fish, Shop (Today, Fish, Food, Decor, Upgrades), Wallpapers, Collection, Fish show, and Tank settings (names, sounds, crab raids, fish size, collectors, theme, shortcut, photo). The sandbox switch is at the top |
 | Click a coin | Collect it: it bursts into sparks with a chime (switch **Coin sounds** off in the menu) |
 | Click a bubble | Pop it |
 | Click the crab or a patch of algae | Shoo the crab (5 coin bounty), wipe the algae off |
@@ -57,8 +57,11 @@ The feeder shortcut can be changed from the menu.
 - A new tank holds **5 fish**. **Shop > Bigger tank** adds one place at a time, with no limit: the
   first costs 300 coins and each one after that 200 more. Extra fish wait in **My fish**.
 - Every fish is male (♂) or female (♀), shown beside its name.
-- **My fish** (right-click a fish or the tray icon) lists them all. Show or put away each one,
+- **My fish** (in **Open menu...**) lists them all. Show or put away each one,
   rename it (up to 16 characters), sell it or release it.
+- **Details** beside the list (or right-click a fish > **Details...**) tell all about one fish: the meals it needs to
+  reach the next stage, when it gets hungry, its personality, parents and value, and its **heredity**: what it
+  shows, and what it carries and may pass on.
 - A fish that is put away is **paused**: it doesn't get hungry or sick, and drops no coins.
 - **Show names** writes each name and gender sign above its fish. Food boost countdowns show even
   with names off.
@@ -85,16 +88,17 @@ plain red fish of its type.
 
 ## Fish show
 
-Right-click a fish or the tray icon > **Fish show**. There is one show a day (your PC's date), with a
+**Open menu... > Fish show**. There are three shows a day (your PC's date), each with its own
 theme such as *Best Koi pattern*, *Best Halfmoon*, *Best Giant* or *Best Blue fish*, and five rival fish.
-Pick one of your fish and enter it; the judges score everyone and you see the whole table:
+Pick a show, then one of your fish, and enter it; the judges score everyone and you see the whole table:
 
 - **Score:** the pattern's rarity (rarer is more), the tail's price, +10 for shimmer, +10 for a giant,
   +10 for a well-fed fish and +25 if it fits the theme, plus or minus up to 8 for the judges' taste.
-  The taste is fixed by the day and the fish, so entering again or renaming can't re-roll it.
-- **Who can enter:** a healthy, fed adult in your real tank, one fish a day. Not in the sandbox.
-- **Prizes:** 1st 250 coins and a ribbon, 2nd 120, 3rd 60. Each ribbon adds 10% to that fish's sell
-  value (up to 5), and **My fish** shows how many it has won.
+  The taste is fixed by the show and the fish, so entering again or renaming can't re-roll it.
+- **Who can enter:** a healthy, fed adult in your real tank. Each show takes one fish, and the same fish may enter
+  all three. If nobody can enter, the page says why. Not in the sandbox.
+- **Prizes** (for each show): 1st 250 coins and a ribbon, 2nd 120, 3rd 60. Each ribbon adds 10% to that fish's sell
+  value (up to 5), and its details show how many it has won.
 
 ## Fish codes
 
@@ -111,7 +115,7 @@ Share a fish as a line of text, like `BETTA-AEPB4-KA6DY-...`:
 
 ## Collection book
 
-Right-click a fish or the tray icon > **Collection book**. It records every look you have ever owned,
+**Open menu... > Collection**. It records every look you have ever owned,
 even after you sell the fish:
 
 - **Types:** the 15 tails, as a picture once found and a `?` until then.
@@ -137,18 +141,18 @@ which builds the nest for you:
 
 ## Photo mode and tank themes
 
-- **Take a photo** (right-click menu) saves the tank as a PNG in `Pictures\Betta Tank`: your wallpaper, the
+- **Take a photo** (**Open menu... > Tank**) saves the tank as a PNG in `Betta Tank` in your Pictures folder: your wallpaper, the
   fish, decorations, nest, bubbles and coins, without your desktop icons or other windows. Names are left out.
-- **Tank theme** (right-click menu > appears once you own two wallpapers) changes the wallpaper for you:
+- **Tank theme** (**Open menu... > Tank**, appears once you own two wallpapers) changes the wallpaper for you:
   - **A different wallpaper every day** goes through the wallpapers you own, one per day.
   - **Day and night** uses one wallpaper from 7:00 to 19:00 and another after that. At first these are
-    *Sunlit Seascape* and *Moonlit Depths* if you own them. Pick a wallpaper from the **Wallpaper** menu and it
+    *Sunlit Seascape* and *Moonlit Depths* if you own them. Pick one in **Open menu... > Wallpapers** and it
     becomes the one for the time of day it is now.
   - A wallpaper you pick yourself stays until the theme next changes it.
 
 ## Sandbox mode
 
-Right-click a fish or the tray icon and tick **Sandbox mode** to play without coins.
+Choose **Try the sandbox** at the top of the main window, or in the right-click menu, to play without coins.
 
 - Add any type of fish for free, fully grown, and remove them whenever you like. As many swim as your tank has places for,
   and at least one stays.
@@ -157,7 +161,7 @@ Right-click a fish or the tray icon and tick **Sandbox mode** to play without co
 - Every new fish gets a name from a library (Ember, Pearl, Mochi...). The rename box has a **Random name**
   button.
 - Fish are never hungry or sick. No coins drop and there are no reminders. The shop is hidden.
-- Your own fish are **paused** and untouched. Untick it to get them back.
+- Your own fish are **paused** and untouched. **Back to my tank** returns to them.
 - The first visit starts with copies of the fish in your tank. After that the sandbox stays as you
   left it. The app always opens in normal mode.
 
@@ -179,7 +183,7 @@ Right-click a fish or the tray icon and tick **Sandbox mode** to play without co
   | Diamond, sparkling | 100 | very rarely, an adult that has already produced over 1000 coins |
 
 - **Hunger bar:** click a fish and its speech bubble shows how full it is.
-- **Growth:** a fish you buy in **Shop > Fish...** arrives as a juvenile (a Mystery Fish and a bred fish start younger; a fish from Today's fish arrives at the stage shown). Babies turn juvenile after 15 pellets and adult after 50. A bred hatchling is a **fry** first (3 minutes).
+- **Growth:** a fish you buy in **Shop > Fish** arrives as a juvenile (a Mystery Fish and a bred fish start younger; a fish from Today's fish arrives at the stage shown). Babies turn juvenile after 15 pellets and adult after 50. A bred hatchling is a **fry** first (3 minutes).
   Adults drop silver instead of bronze.
 - **New fish:** a fish you buy, add or bring out of **My fish** drops in from the top of the screen
   in a splash of bubbles, and the others swim over to look.
@@ -209,9 +213,9 @@ Right-click a fish or the tray icon and tick **Sandbox mode** to play without co
 
 ## Shop
 
-**Shop > Decorations...** shows each decoration as it looks in the water, with a Buy button. Drag one to move it afterwards.
+**Shop > Decor** sells the decorations. Drag one to move it afterwards.
 
-**Shop > Fish...** shows the shape of every type. You choose the **type**; the colours and pattern are a surprise, so two of the same type rarely match.
+**Shop > Fish** shows the shape of every type. You choose the **type**; the colours and pattern are a surprise, so two of the same type rarely match.
 
 | Type | Coins | | Extras (bought once) | Coins |
 |---|---|---|---|---|
@@ -305,12 +309,12 @@ The **snail** and the **hermit crab** crawl along the bottom, collecting the coi
 separate helpers: own both and they work side by side, each going for its own coin when it can. The
 hermit crab is a bit faster.
 
-In the menu, **Coin collectors** lets you show or hide each one. A hidden one collects nothing.
+In **Open menu... > Tank**, **Coin collectors** lets you show or hide each one. A hidden one collects nothing.
 
 ## Today's fish
 
-**Shop > Today's fish** sells 2 to 5 particular fish, new each day by your PC's date. Each card shows
-the fish's picture, type, stage, pattern, colours and special traits. Its looks are shown before you buy; it can still carry hidden traits.
+**Shop > Today** sells 2 to 5 particular fish, new each day by your PC's date. Each card shows
+the fish's picture, type, pattern, special traits, stage and gender. Its looks are shown before you buy; it can still carry hidden traits.
 
 - The price follows the type and stage (a juvenile costs more than a baby, an adult about twice as
   much), rises for rare patterns, shimmer and giants, and varies a little from day to day.
@@ -318,17 +322,17 @@ the fish's picture, type, stage, pattern, colours and special traits. Its looks 
 
 ## Wallpapers
 
-**Shop > Today's wallpaper** sells one desktop picture a day, chosen from the ones you don't own yet.
+**Shop > Today** and **Wallpapers** offer one desktop picture a day, chosen from the ones you don't own yet.
 The nine pictures in `background/` each have their own price (100 to 700 coins), and the day's price
 moves a little either way. Once you buy it, nothing else is on sale until tomorrow.
 
 - Buying a wallpaper sets it as your desktop picture straight away. The game remembers what you had
-  before, so **Wallpaper > Your own** (in the menu once you own one) puts it back.
-- The wallpaper window previews today's wallpaper large. Your own wallpapers show as thumbnails; the ones you
+  before, so **Your own wallpaper** on the Wallpapers page (once you own one) puts it back.
+- The Wallpapers page previews today's wallpaper large. Your own wallpapers show as thumbnails; the ones you
   haven't met yet are "?" cards, so they stay a surprise until they are on sale.
-- Switch between the wallpapers you own from **Wallpaper** in the menu, or from the shop window.
+- Switch between the wallpapers you own in **Open menu... > Wallpapers**.
 - It changes Windows' wallpaper only, not its fit setting (use *Fill* so the picture covers the screen).
-- Sandbox mode has no shop, so no wallpapers.
+- Sandbox mode has no shop, so no wallpapers are sold there.
 
 ## Notes
 
@@ -336,6 +340,8 @@ moves a little either way. Once you buy it, nothing else is on sale until tomorr
 - With five fish it uses about 35-70 MB of RAM (more at larger sizes), about a quarter of one CPU
   core while they swim and up to about 40% while they chase food. A bigger tank costs more: in one
   test, 20 fish used about a third of a core and 40 about half.
+- Coins still on the floor are banked when you quit.
+- If the save file is damaged, the game keeps a copy beside it (`save.json.bak`) and tells you.
 - Progress is saved in `%APPDATA%\BettaTank\save.json`, with your painted fish beside it. Problems are
   written to `error.log` there. An older save next to the program is copied over the first time.
 
@@ -345,7 +351,8 @@ moves a little either way. Once you buy it, nothing else is on sale until tomorr
 |---|---|
 | `game.py` | Rules: timers, prices, gold and diamond chances |
 | `betta_tank.py` | The app: feeder, coins, decorations, menus |
-| `mytank.py` | The My fish, collection book, fish shop, Today's fish and wallpaper windows, and the rename box |
+| `mytank.py` | The small boxes: names, confirming, colours, fish codes, the share card |
+| `pages.py` | The My fish (with details), wallpaper, collection and fish show pages |
 | `fish.py` | How one fish looks, swims and eats |
 | `sprite.py` | The small transparent window everything is drawn in |
 | `bubbles.py` | Bubble effects |
@@ -383,4 +390,4 @@ burst and writes the chimes. The crab, algae, foods and decorations are drawn pi
 To build a Windows program that needs no Python, run `pip install pyinstaller` once, then
 `python build_exe.py`. It appears in `dist/BettaTank/`.
 
-Tests: `python -m unittest test_game`
+Tests: `python -m unittest` (`test_game.py` has the rules, `test_app.py` the app and its windows, off screen)

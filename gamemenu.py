@@ -1,8 +1,9 @@
-"""The main menu window: a list of pages on the left, one page on the right.
+"""The main window: a list of pages on the left, one page on the right.  Everything but the small
+boxes (names, confirming, fish codes) is in here.
 
 Light on purpose: built when you open it, destroyed when you close it, flat widgets, no
-animation, no pictures of its own.  It redraws a page only when something on it changed, at
-most once a second, and does nothing while the tank is hidden."""
+animation.  It looks once a second for what changed and leaves the rest alone, and does nothing
+while the tank is hidden."""
 import os
 import time
 import tkinter as tk
@@ -11,24 +12,32 @@ from tkinter import ttk
 import game as g
 import genes
 import mytank
+import pages
 import paths
-from theme import BG, PANEL, EDGE, CREAM, DIM, GOLD, TEAL, GREY, FONT, BOLD
+from theme import BG, PANEL, EDGE, CREAM, DIM, GOLD, TEAL, GREY, FONT, BOLD, button, scroller
 
 TABS = [("today", "Today"), ("fish", "Fish"), ("food", "Food"), ("decor", "Decor"), ("upgrades", "Upgrades")]
+PAGES = [("fish", "My fish"), ("shop", "Shop"), ("wall", "Wallpapers"), ("book", "Collection"),
+         ("show", "Fish show"), ("tank", "Tank")]
+NOT_SANDBOX = ("shop", "show")
+CONTENT = {"fish": pages.MyFish, "wall": pages.Wallpapers, "book": pages.Book, "show": pages.Show}
 ACROSS = 3
 
 
 class GameMenu:
-    def __init__(self, app, page="shop"):
+    def __init__(self, app, page="shop", pet=None):
         self.app = app
         self.page, self.tab = page, "today"
-        self.sig, self.painting = None, False
+        self.sig = self.content = None
+        self.pending = []                    # (label, fish, stage) still being painted
+        self.canvas = self.drawn = None      # the scrolling cards, and which page and tab they are
         self.pics = {}                       # previews, freed when the window closes
         self.win = mytank.box(app, "Betta Tank")
         self.win.configure(bg=BG)
-        self.win.geometry("930x620")
+        self.win.geometry("1080x640")
+        self.win.bind("<MouseWheel>", self.wheel)
         self.build_frame()
-        self.show(page)
+        self.show(page, pet)
         mytank.centre(app, self.win)
         self.win.after(1000, self.tick)
 
@@ -43,77 +52,103 @@ class GameMenu:
                  padx=14, pady=8).pack(side="left")
         self.coins = tk.Label(head, bg=GOLD, fg=BG, font=BOLD, padx=12, pady=2)
         self.coins.pack(side="right", padx=12)
-        body = tk.Frame(self.win, bg=BG)
-        body.pack(fill="both", expand=True)
-        nav = tk.Frame(body, bg=PANEL, width=150)
+        self.sandbox = button(head, "", lambda: self.app.set_sandbox(not self.app.game.sandbox), gold=False)
+        self.sandbox.pack(side="right")
+        self.body = tk.Frame(self.win, bg=BG)
+        self.body.pack(fill="both", expand=True)
+        nav = tk.Frame(self.body, bg=PANEL, width=140)
         nav.pack(side="left", fill="y")
         nav.pack_propagate(False)
         self.nav = {}
-        for key, label in (("fish", "My fish"), ("shop", "Shop"), ("wall", "Wallpapers"),
-                           ("book", "Collection"), ("show", "Fish show"), ("tank", "Tank")):
+        for key, label in PAGES:
             b = tk.Button(nav, text=label, anchor="w", relief="flat", bd=0, font=FONT, padx=14, pady=7,
-                          command=lambda k=key: self.go(k))
+                          command=lambda k=key: self.show(k))
             b.pack(fill="x", pady=1)
             self.nav[key] = b
         tk.Button(nav, text="Hide tank", anchor="w", relief="flat", bd=0, font=FONT, padx=14, pady=7,
                   bg=PANEL, fg=DIM, activebackground=EDGE, activeforeground=CREAM,
                   command=self.app.toggle_hidden).pack(side="bottom", fill="x", pady=6)
-        self.view = tk.Frame(body, bg=BG)
-        self.view.pack(side="left", fill="both", expand=True, padx=14, pady=10)
+        self.view = tk.Frame(self.body, bg=BG)
 
-    def go(self, key):
-        """Pages that already have a window open it; Shop and Tank show here."""
-        app = self.app
-        if key == "fish":
-            app.show_my_fish()
-        elif key == "wall":
-            app.show_wallpapers()
-        elif key == "book":
-            app.show_book()
-        elif key == "show":
-            app.show_fish_show()
-        else:
-            self.show(key)
+    def show(self, page, pet=None):
+        """Open a page; on My fish, with this fish picked."""
+        if page != self.page or not self.sig:
+            self.page = page
+            self.refresh(force=True)
+        if pet and isinstance(self.content, pages.MyFish):
+            self.content.pick(pet)
 
-    def show(self, page):
-        self.page = page
-        self.sig = None
-        self.refresh(force=True)
+    def wheel(self, event):
+        """Scroll whatever is under the cursor, or else the page."""
+        w = self.win.winfo_containing(event.x_root, event.y_root)
+        if isinstance(w, ttk.Treeview):                      # the fish list scrolls itself
+            return
+        while w and not hasattr(w, "scrolls"):
+            w = w.master
+        canvas = w or self.canvas
+        if canvas and canvas.scrolls():
+            canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
 
     # ------------------------------------------------------------ redraw
     def state(self):
         game = self.app.game
-        return (self.page, self.tab, game.sandbox, game.coins, game.capacity, tuple(sorted(game.owned)),
-                tuple(sorted(game.food.items())), tuple(id(o) for o in game.daily),
-                (game.daily_background or {}).get("key"), game.size, game.hostile, game.sound,
-                game.show_names, tuple(sorted(game.helpers)), game.theme_mode, game.wallpaper)
+        if self.page in CONTENT:                             # these keep themselves up to date
+            return self.page, game.sandbox
+        prices = [o["price"] for o in game.daily] + [game.price(k) for k in (*g.FISH, g.MYSTERY)]
+        prices += [t[1] for t in g.TREATS.values()] + [c[1] for c in g.CATALOG.values()] + [game.room_price]
+        afford = sum(game.coins >= p for p in prices)      # a coin more only matters if it buys something
+        return (self.page, self.tab, game.sandbox, afford, tuple(sorted(game.bought.items())), len(game.fish), game.capacity,
+                tuple(sorted(game.owned)), tuple(sorted(game.food.items())), tuple(id(o) for o in game.daily),
+                (game.daily_background or {}).get("key"), game.size, game.hostile, game.sound, game.hotkey,
+                game.show_names, tuple(sorted(game.helpers)), game.theme_mode, len(game.backgrounds))
 
     def refresh(self, force=False):
         game = self.app.game
         game.refresh_daily(time.time())
-        sig = self.state()
-        if sig == self.sig and not force:
-            return
-        self.sig = sig
+        if game.sandbox and self.page in NOT_SANDBOX:        # nothing is for sale there, and no shows
+            self.page = "fish"
         self.coins.config(text="Sandbox" if game.sandbox else f"{game.coins} coins")
+        self.sandbox.config(text="Back to my tank" if game.sandbox else "Try the sandbox")
+        sig = self.state()
+        if sig != self.sig or force:
+            self.sig = sig
+            self.redraw()
+        elif self.content:
+            self.content.refresh()
+        self.hang_pictures()
+
+    def redraw(self):
+        """Build the page out of sight, then swap it in, so the old one never blinks away."""
+        game, old = self.app.game, self.view
+        at = self.canvas.yview()[0] if self.canvas and self.drawn == (self.page, self.tab) else 0.0
+        self.canvas, self.content, self.pending = None, None, []
+        self.drawn = (self.page, self.tab)
         for key, b in self.nav.items():
-            on = key == self.page
-            blocked = game.sandbox and key in ("show",)
-            b.config(bg=EDGE if on else PANEL, fg=GOLD if on else (GREY if blocked else CREAM),
-                     activebackground=EDGE, activeforeground=CREAM,
-                     state="disabled" if (game.sandbox and key == "shop") or blocked else "normal")
-        for child in self.view.winfo_children():
-            child.destroy()
-        if self.page == "tank":
+            on, blocked = key == self.page, game.sandbox and key in NOT_SANDBOX
+            b.config(bg=EDGE if on else PANEL, fg=GOLD if on else CREAM, disabledforeground=GREY,
+                     activebackground=EDGE, activeforeground=CREAM, state="disabled" if blocked else "normal")
+        self.view = tk.Frame(self.body, bg=BG)
+        if self.page in CONTENT:
+            self.title(dict(PAGES)[self.page])
+            self.content = CONTENT[self.page](self, self.view)
+            self.canvas = getattr(self.content, "canvas", None)
+        elif self.page == "tank":
             self.tank_page()
         else:
             self.shop_page()
+        old.pack_forget()
+        self.view.pack(side="left", fill="both", expand=True, padx=14, pady=10)
+        if self.canvas and at:                               # stay where you had scrolled to
+            self.body.update_idletasks()
+            self.canvas.fit()
+            self.canvas.yview_moveto(at)
+        old.destroy()
 
     def tick(self):
         if not self.alive():
             return
         if not self.app.hidden:
-            self.refresh(force=self.painting)          # look again until the colours are painted
+            self.refresh()
         self.win.after(1000, self.tick)
 
     # ------------------------------------------------------------ pieces
@@ -122,28 +157,11 @@ class GameMenu:
         if sub:
             tk.Label(self.view, text=sub, bg=BG, fg=DIM, font=FONT, anchor="w").pack(fill="x", pady=(0, 6))
 
-    def button(self, parent, text, command, enabled=True, gold=True):
-        return tk.Button(parent, text=text, command=command, relief="flat", bd=0, font=BOLD, padx=10, pady=3,
-                         bg=GOLD if gold and enabled else GREY, fg=BG if enabled else DIM,
-                         activebackground=TEAL, activeforeground=BG, state="normal" if enabled else "disabled")
-
     def cards(self, items, across=ACROSS):
-        """items: (title, detail, button text, command, enabled, picture or None)."""
-        area = tk.Frame(self.view, bg=BG)
+        """items: (title, detail, button text, command, enabled, picture).  The picture is an image, a
+        text, or (fish, stage) for one that may still have to be painted."""
+        area, self.canvas, grid = scroller(self.view)
         area.pack(fill="both", expand=True)
-        canvas = tk.Canvas(area, bg=BG, highlightthickness=0)
-        bar = ttk.Scrollbar(area, orient="vertical", command=canvas.yview)
-        canvas.configure(yscrollcommand=bar.set)
-        bar.pack(side="right", fill="y")
-        canvas.pack(side="left", fill="both", expand=True)
-        grid = tk.Frame(canvas, bg=BG)
-        inner = canvas.create_window(0, 0, window=grid, anchor="nw")
-        grid.bind("<Configure>", lambda e: (canvas.configure(scrollregion=canvas.bbox("all")),
-                                            bar.pack_forget() if grid.winfo_reqheight() <= canvas.winfo_height()
-                                            else bar.pack(side="right", fill="y", before=canvas)))
-        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(inner, width=e.width))
-        self.win.bind("<MouseWheel>", lambda e: canvas.yview_scroll(-1 if e.delta > 0 else 1, "units")
-                      if grid.winfo_reqheight() > canvas.winfo_height() else None)
         for n, (title, detail, label, command, enabled, *pic) in enumerate(items):
             card = tk.Frame(grid, bg=PANEL, padx=10, pady=8, highlightthickness=1, highlightbackground=EDGE)
             card.grid(row=n // across, column=n % across, padx=4, pady=4, sticky="nsew")
@@ -152,15 +170,21 @@ class GameMenu:
                 holder.pack(fill="x", pady=(0, 6))
                 holder.pack_propagate(False)
                 art = pic[0]
-                tk.Label(holder, bg=EDGE, fg=DIM, font=("Segoe UI", 16, "bold"),
-                         **({"image": art} if art is not None and not isinstance(art, str) else
-                            {"text": art or "?"})).pack(expand=True)
+                shown = tk.Label(holder, bg=EDGE, fg=DIM, font=("Segoe UI", 16, "bold"))
+                shown.pack(expand=True)
+                if isinstance(art, tuple):
+                    shown.config(text="Painting...", font=FONT)
+                    self.pending.append((shown, *art))
+                elif art is None or isinstance(art, str):
+                    shown.config(text=art or "?")
+                else:
+                    shown.config(image=art)
             tk.Label(card, text=title, bg=PANEL, fg=CREAM, font=BOLD, wraplength=150, justify="left",
                      anchor="w").pack(fill="x")
             tk.Label(card, text=detail, bg=PANEL, fg=DIM, font=("Segoe UI", 9), wraplength=150, justify="left",
                      anchor="w").pack(fill="x", pady=(0, 6), expand=True)
             if label:
-                self.button(card, label, command, enabled).pack(fill="x", side="bottom")
+                button(card, label, command, enabled).pack(fill="x", side="bottom")
         for c in range(across):
             grid.columnconfigure(c, weight=1, uniform="card")
 
@@ -178,12 +202,27 @@ class GameMenu:
             self.pics[key] = img
         return self.pics[key]
 
-    def offer_art(self, offer, pet):
-        """A daily fish in its own colours; until they are painted, its type's plain ones."""
-        art = self.app.art_for(pet, None)
-        self.painting = self.painting or not art.startswith("painted")
-        file = os.path.join(paths.art_dir(art), offer["stage"], "swim_0.png")
-        return self.fit(("daily", id(offer), art), file)
+    def painted(self, pet):
+        """The folder of this fish's own pictures, "" while they are being painted, or its type's
+        plain ones if they can't be."""
+        art = self.app.art_for(pet)
+        return art if pet.hidden or art.startswith("painted") or pet.painted in self.app.unpainted else ""
+
+    def thumb(self, pet, w, h, stage=None):
+        """A preview of a fish, or None while it is being painted."""
+        art, stage = self.painted(pet), stage or pet.stage
+        if art and pet.fry > 0 and "fry" in self.app.meta.get(art, {}):
+            stage = "fry"
+        return art and self.fit((art, stage, w, h), os.path.join(paths.art_dir(art), stage, "swim_0.png"), w, h) or None
+
+    def hang_pictures(self):
+        """Put up each picture as soon as it is painted, touching nothing else on the page."""
+        for entry in self.pending[:]:
+            shown, pet, stage = entry
+            image = self.thumb(pet, 150, 70, stage)
+            if image:
+                shown.config(image=image, text="")
+                self.pending.remove(entry)
 
     def type_art(self, kind):
         folder = paths.art_dir(f"types/{kind}")
@@ -210,18 +249,17 @@ class GameMenu:
                       command=lambda k=key: self.pick_tab(k)).pack(side="left", padx=(0, 4))
         coins = game.coins
         items = []
-        self.painting = False                    # a fish still shows its plain stand-in colours
         if self.tab == "today":
             for offer in game.daily:
                 pet = g.Pet(genes.type_of(offer["genes"]), "", genome=offer["genes"])
                 items.append((pet.type_name, f"{offer['stage'].title()}  -  {offer['sex'].title()} "
                               f"{g.SIGNS[offer['sex']]}", f"Buy  -  {offer['price']} coins",
                               lambda o=offer: app.buy_daily(o), coins >= offer["price"],
-                              self.offer_art(offer, pet)))
+                              (pet, offer["stage"])))
             sale = game.daily_background
             if sale:
                 items.append(("Wallpaper of the day", f"{g.BACKGROUNDS[sale['key']][0]}  -  {sale['price']} coins",
-                              "Look...", app.show_wallpapers, True, self.fit(
+                              "Look...", lambda: self.show("wall"), True, self.fit(
                                   ("bg", sale["key"]), paths.background_file(g.BACKGROUNDS[sale["key"]][2]))))
             if not items:
                 items.append(("All sold", "Come back tomorrow.", "", None, False))
@@ -246,7 +284,6 @@ class GameMenu:
                 items.append((label, "in your tank" if owned else "drag it anywhere once bought",
                               "Owned" if owned else f"Buy  -  {price} coins",
                               lambda k=kind: app.buy(k), not owned and coins >= price, self.item_art(kind)))
-            items.append(("See them", "each one as it looks in the water", "Look...", app.show_decor, True, self.item_art("castle")))
         else:
             items.append(("Bigger tank", f"{game.capacity} to {game.capacity + 1} fish",
                           f"Buy  -  {game.room_price} coins", app.buy_room, coins >= game.room_price, "+1 fish"))
@@ -271,12 +308,9 @@ class GameMenu:
         app.names_choice.set(game.show_names)
         app.sound_choice.set(game.sound)
         app.hostile_choice.set(game.hostile)
-        app.sandbox_choice.set(game.sandbox)
         for text, var, command in (("Show names", app.names_choice, app.set_show_names),
                                    ("Coin sounds", app.sound_choice, app.set_sound),
-                                   ("Crab raids and algae", app.hostile_choice, app.set_hostile),
-                                   ("Sandbox mode (free fish, no coins)", app.sandbox_choice,
-                                    lambda: app.set_sandbox(app.sandbox_choice.get()))):
+                                   ("Crab raids and algae", app.hostile_choice, app.set_hostile)):
             self.check(box, text, var, command).pack(fill="x")
         row = tk.Frame(box, bg=PANEL)
         row.pack(fill="x", pady=(8, 0))
@@ -308,5 +342,5 @@ class GameMenu:
         row = tk.Frame(self.view, bg=BG)
         row.pack(fill="x", pady=10)
         tk.Label(row, text=f"Feeder shortcut: {app.hotkey_label()}", bg=BG, fg=DIM, font=FONT).pack(side="left")
-        self.button(row, "Change...", app.ask_shortcut, gold=False).pack(side="left", padx=8)
-        self.button(row, "Take a photo", app.take_photo).pack(side="right")
+        button(row, "Change...", app.ask_shortcut, gold=False).pack(side="left", padx=8)
+        button(row, "Take a photo", app.take_photo).pack(side="right")

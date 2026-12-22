@@ -258,6 +258,19 @@ def type_of(genome):
     return {"crown": "crowntail", "veil": "veiltail"}.get(p["tail"], p["tail"])
 
 
+def heredity(genome):
+    """[(trait, what it shows, what it hides or "")]: what a fish can pass on without showing it."""
+    tail = lambda t: TYPE_NAMES[{"crown": "crowntail", "veil": "veiltail"}.get(t, t)]
+    rows = []
+    for label, trait, order, name in (("Pattern", "pattern", PATTERNS, str.title), ("Tail", "tail", TAILS, tail)):
+        shown, other = sorted(genome[trait], key=order.index)
+        rows.append((label, name(shown), name(other) if other != shown else ""))
+    for label, trait in (("Dumbo fins", "ears"), ("Shimmer", "shimmer"), ("Giant", "giant")):
+        rows.append((label, "Yes" if all(genome[trait]) else "No",
+                     label if any(genome[trait]) and not all(genome[trait]) else ""))
+    return rows
+
+
 def title(genome):
     p = phenotype(genome)
     words = ["Giant"] if p["giant"] else []

@@ -16,7 +16,7 @@ import subprocess
 import sys
 import time
 import tkinter as tk
-from tkinter import colorchooser
+from tkinter import colorchooser, messagebox
 import traceback
 import winsound
 
@@ -105,25 +105,26 @@ class App:
                                self.picture(ITEMS, "bubble_pop.png"), self.bubble_click)
         self.size_choice = tk.DoubleVar(value=self.game.size)
         self.names_choice = tk.BooleanVar(value=self.game.show_names)
-        self.sandbox_choice = tk.BooleanVar(value=False)
         self.sound_choice = tk.BooleanVar(value=self.game.sound)
         self.hostile_choice = tk.BooleanVar(value=self.game.hostile)
         self.hostile = Hostile(self)
-        self.dialogs, self.my_fish_window, self.daily_window = [], None, None
-        self.wallpaper_window = self.decor_window = None
+        self.dialogs = []
         self.eyed_told = None                    # the clutch whose "eyes" we have said so about
-        self.book_window = self.show_window = None
         self.last_theme = None                   # the wallpaper the theme last asked for
-        self.shop_window = self.game_menu = None
+        self.game_menu, self.menu_open = None, False      # the main window; is a right-click menu up?
         self.game.refresh_daily(time.time())
         self.sync_fish()
         self.sync_shop()
+        self.paint_daily()
 
         self.shell = win.Shell(os.path.join(ITEMS, "tray.ico"), self.game.hotkey, log)
         self.shell.start()
         self.shell.ready.wait(3)
         hungry = any(f.pet.wants_food() for f in self.fishes)
         self.say(f"Hello! Press {self.hotkey_label()} to feed me." if hungry else "Hello! I'm full for now.", 5)
+        if self.game.rescued:
+            log(f"damaged save kept as {self.game.rescued}")
+            self.say("Your save file was damaged.\nI kept a copy of it:\n" + os.path.basename(self.game.rescued), 20)
         root.after(TICK_MS, self.loop)
 
     # ------------------------------------------------------------ pictures
@@ -178,6 +179,11 @@ class App:
         if art not in self.painting and art not in self.unpainted:
             self.waiting[art] = pet.genome
             self.start_painting()
+
+    def paint_daily(self):
+        """Today's fish for sale, painted ahead so the shop has their pictures when you look."""
+        for offer in self.game.daily:
+            self.art_for(g.Pet(genes.type_of(offer["genes"]), "", genome=offer["genes"]))
 
     def start_painting(self):
         while self.waiting and len(self.painting) < MAX_PAINTING:
@@ -346,9 +352,11 @@ class App:
     def restore_nest(self):
         """Eggs from before you closed the game or visited the sandbox: build their nest again."""
         egg = self.game.clutch
-        owner = next((p for p in self.game.tank if p.name == egg["owner"] and not p.sick), None)
-        if not owner:
+        owner = self.game.keeper
+        if owner not in self.game.tank or owner.sick:
             self.game.clutch = None                   # nobody left to look after them
+            self.persist()
+            self.say("The eggs were lost: the fish\nguarding them is gone or sick.", 5)
             return
         if time.time() >= egg["ready"]:
             return                                    # hatching now: no nest needed
@@ -368,8 +376,7 @@ class App:
 
     def court_then_lay(self, owner, partner, cost=0):
         """The pair dance under the nest, and then the eggs are laid."""
-        if self.court:
-            self.born()                               # one courtship at a time
+        self.stop_courting()                          # you changed your mind: nothing was laid or paid yet
         parents = [f for pet in (owner, partner) for f in self.fishes if f.pet is pet and not f.dragging]
         if len(parents) == 2:
             self.court = social.Courtship(self, parents, None, time.time(),
@@ -377,6 +384,14 @@ class App:
             self.say(f"{owner.name} and {partner.name} are courting...", 4, parents[0])
         else:
             self.lay_eggs(owner, partner, cost)
+
+    def stop_courting(self):
+        """Break off a dance.  A sandbox baby already exists, so that one still appears."""
+        if self.court and self.court.then:
+            self.court.end(time.time())
+            self.court = None
+        elif self.court:
+            self.born()
 
     def lay_eggs(self, owner, partner, cost=0):
         if not (self.nest and self.nest.full and self.nest.owner is owner):
@@ -409,8 +424,6 @@ class App:
     def describe(self, fish):
         pet = fish.pet
         purse = "Sandbox mode" if self.game.sandbox else f"{self.game.coins} coins"
-        if pet.earned:
-            purse = f"{purse}"
         boosts = f"\n{pet.boosts()}" if pet.boosts() else ""
         full = 1.0 if self.game.sandbox else 0.0 if pet.sick else max(0.0, 1 - pet.hunger / g.HUNGRY)
         fry = f" ({int(pet.fry // 60) + 1} min)" if pet.fry > 0 else ""
@@ -776,6 +789,7 @@ class App:
         if fish:
             if fish.pet.stage == "adult":
                 self.breed_menu(m, fish.pet)
+            m.add_command(label="Details...", command=lambda: self.show_game_menu("fish", fish.pet))
             m.add_command(label="Rename...", command=lambda: mytank.ask_name(self, fish.pet))
             more = tk.Menu(m, tearoff=0)
             more.add_command(label="Share fish (card and code)...", state="disabled" if fish.pet.hidden else "normal",
@@ -801,22 +815,31 @@ class App:
                 add.add_command(label=label, command=lambda k=key: self.add_free(k))
             m.add_cascade(label=f"Add a fish  ({len(self.fishes)}/{game.capacity})", menu=add,
                           state="normal" if len(self.fishes) < game.capacity else "disabled")
+        price = f"{game.breed_cost} coins" if game.breed_cost else "free"
+        m.add_command(label=f"Add a fish from a code...  ({price})", command=self.ask_code)
         m.add_separator()
         m.add_command(label="Open menu...", command=self.show_game_menu)
+        m.add_command(label="Back to my tank" if game.sandbox else "Try the sandbox  (free fish, no coins)",
+                      command=lambda: self.set_sandbox(not game.sandbox))
         m.add_command(label="Show tank" if self.user_hidden else "Hide tank", command=self.toggle_hidden)
         m.add_command(label="Quit", command=self.quit)
         self.open_menu = m
         self.root.focus_force()                       # so clicking elsewhere closes the menu
-        m.tk_popup(*self.root.winfo_pointerxy())
+        self.menu_open = True                         # see raise_all
+        try:
+            m.tk_popup(*self.root.winfo_pointerxy())
+        finally:
+            self.menu_open = False
 
-    def show_game_menu(self, page="shop"):
+    def show_game_menu(self, page="shop", pet=None):
+        """The main window, on this page.  With a fish: on My fish, showing its details."""
+        self.stop_feeding()
         if self.game_menu and self.game_menu.alive():
-            self.game_menu.show(page)
+            self.game_menu.show(page, pet)
             self.game_menu.win.lift()
             self.game_menu.win.focus_force()
         else:
-            self.stop_feeding()
-            self.game_menu = gamemenu.GameMenu(self, page)
+            self.game_menu = gamemenu.GameMenu(self, page, pet)
 
     def sandbox_menu(self, menu, pet):
         stages = tk.Menu(menu, tearoff=0)
@@ -1053,7 +1076,7 @@ class App:
             self.say("I couldn't copy the card.", 4)
 
     def save_card(self, pet, path):
-        folder = os.path.join(os.path.expanduser("~"), "Pictures", "Betta Tank")
+        folder = os.path.join(win.pictures_folder(), "Betta Tank")
         try:
             os.makedirs(folder, exist_ok=True)
             safe = "".join(c for c in pet.name if c.isalnum() or c in " -_") or "fish"
@@ -1063,6 +1086,10 @@ class App:
             self.say("I couldn't save the card.", 4)
             return
         self.say("Card saved in\nPictures\\Betta Tank", 4)
+
+    def ask_code(self):
+        self.stop_feeding()
+        return mytank.ask_code(self)
 
     def adopt(self, genome):
         pet = self.game.adopt(genome)
@@ -1090,16 +1117,13 @@ class App:
             self.collect(coin, show=False)
         self.clear_food()
         self.bubbles.clear()
-        had_menu = bool(self.game_menu and self.game_menu.alive())
-        for d in self.dialogs:                   # they list the other mode's fish
-            if d.winfo_exists():
+        for d in self.dialogs:                   # they are about the other mode's fish
+            if d.winfo_exists() and not (self.game_menu and d is self.game_menu.win):
                 d.destroy()
         self.game.set_sandbox(on)
-        self.sandbox_choice.set(on)
         self.sync_fish()
         self.persist()
-        if had_menu:                             # you flipped it from the menu: keep the menu
-            self.root.after(50, lambda: self.show_game_menu("tank"))
+        self.refresh_my_fish()
         self.say("Sandbox mode: add any fish, free.\nYour own fish are resting." if on
                  else "Back to your own fish!", 5)
 
@@ -1143,14 +1167,6 @@ class App:
         self.game.show_names = self.names_choice.get()
         self.sync_fish()
         self.persist()
-
-    def show_fish_shop(self):
-        if self.shop_window and self.shop_window.alive():
-            self.shop_window.win.lift()
-            self.shop_window.win.focus_force()
-        else:
-            self.stop_feeding()
-            self.shop_window = mytank.FishShop(self)
 
     def buy_wallpaper(self):
         key = self.game.buy_background()
@@ -1260,7 +1276,7 @@ class App:
                         draw.ellipse((x0 + x - 3, y0 + y - 4, x0 + x + 3, y0 + y + 4), fill="#f6ecd2", outline="#b9a878")
             for s in self.bubbles.sprites + self.pellets + self.coins + self.effects + [f.sprite for f in self.fishes]:
                 sprite(s)
-            folder = os.path.join(os.path.expanduser("~"), "Pictures", "Betta Tank")
+            folder = os.path.join(win.pictures_folder(), "Betta Tank")
             os.makedirs(folder, exist_ok=True)
             file = os.path.join(folder, time.strftime("Betta Tank %Y-%m-%d %H-%M-%S.png"))
             photo.convert("RGB").save(file)
@@ -1276,66 +1292,18 @@ class App:
         self.say("Photo saved in\nPictures\\Betta Tank", 4)
         self.last_photo = file
 
-    def show_decor(self):
-        if self.decor_window and self.decor_window.alive():
-            self.decor_window.win.lift()
-            self.decor_window.win.focus_force()
-        else:
-            self.stop_feeding()
-            self.decor_window = mytank.Decorations(self)
-
-    def show_wallpapers(self):
-        if self.wallpaper_window and self.wallpaper_window.alive():
-            self.wallpaper_window.win.lift()
-            self.wallpaper_window.win.focus_force()
-        else:
-            self.stop_feeding()
-            self.wallpaper_window = mytank.Wallpapers(self)
-
-    def show_daily(self):
-        if self.daily_window and self.daily_window.alive():
-            self.daily_window.win.lift()
-            self.daily_window.win.focus_force()
-        else:
-            self.stop_feeding()
-            self.daily_window = mytank.Daily(self)
-
-    def show_my_fish(self):
-        if self.my_fish_window and self.my_fish_window.alive():
-            self.my_fish_window.win.lift()
-            self.my_fish_window.win.focus_force()
-        else:
-            self.stop_feeding()
-            self.my_fish_window = mytank.MyFish(self)
-
-    def show_fish_show(self):
-        if self.show_window and self.show_window.alive():
-            self.show_window.win.lift()
-            self.show_window.win.focus_force()
-        else:
-            self.stop_feeding()
-            self.show_window = mytank.Show(self)
-
-    def enter_show(self, pet):
-        result = self.game.enter_show(pet)
+    def enter_show(self, pet, n=0):
+        result = self.game.enter_show(pet, n)
         if result:
             self.persist()
             self.refresh_my_fish()
             self.say(f"{pet.name} came {ordinal(result['place'])}!" +
-                     (f"\n+{result['prize']} coins" if result["prize"] else "\nBetter luck tomorrow."), 5)
+                     (f"\n+{result['prize']} coins" if result["prize"] else "\nBetter luck next time."), 5)
         return result
 
-    def show_book(self):
-        if self.book_window and self.book_window.alive():
-            self.book_window.win.lift()
-            self.book_window.win.focus_force()
-        else:
-            self.stop_feeding()
-            self.book_window = mytank.Book(self)
-
     def refresh_my_fish(self):
-        if self.my_fish_window and self.my_fish_window.alive():
-            self.my_fish_window.refresh()
+        if self.game_menu and self.game_menu.alive():
+            self.game_menu.refresh()
 
     def set_size(self, value):
         self.game.size = value
@@ -1375,6 +1343,8 @@ class App:
         return [s.win for s in nest + items + [f.sprite for f in self.fishes]]
 
     def raise_all(self):
+        if self.menu_open:                            # fish must not swim over a right-click menu
+            return
         if self.overlay:
             self.overlay.lift()
         for w in self.windows():
@@ -1404,6 +1374,30 @@ class App:
                 self.bubble.withdraw()
         for w in self.windows() + [d for d in self.dialogs if d.winfo_exists()]:
             w.withdraw() if hide else w.deiconify()
+
+    def fit_screen(self):
+        """The screen or taskbar changed (another resolution, a docked laptop): move everything inside."""
+        area = win.work_area()
+        if area == (self.left, self.top, self.right, self.bottom) or area[2] - area[0] < 400 or area[3] - area[1] < 300:
+            return
+        self.left, self.top, self.right, self.bottom = area
+        self.stop_feeding()                           # its window has the old size
+        inside = lambda x, edge=40: min(max(x, self.left + edge), self.right - edge)
+        for kind, s in self.decor.items():            # the saved place stays, for when the old screen is back
+            s.move(inside(self.game.decor[kind]), self.floor(s))
+        for s in [*self.helpers.values(), *self.hostile.algae]:
+            s.move(inside(s.x), self.floor(s))
+        for h in self.helpers.values():
+            h.goal, h.held, h.sinking = h.x, None, False
+        for s in self.coins + self.pellets:
+            s.move(inside(s.x, 20), min(s.y, self.floor(s)))
+        if self.nest:
+            self.nest.place(inside(self.nest.x, 200), self.top)
+        self.nest_at.clear()
+        for fish in self.fishes:                      # they swim in from the old edge by themselves
+            fish.target, fish.mode_until = (fish.x, fish.y), 0
+            if fish.pet.sick:
+                fish.mode = "idle"                    # so it picks a new spot on the new floor
 
     # ------------------------------------------------------------ main loop
     def handle_shell(self):
@@ -1485,11 +1479,13 @@ class App:
             self.handle_shell()
             if self.ticks % 25 == 0:
                 self.update_visibility()
+                self.fit_screen()
                 self.check_painting()
                 self.tend_nest()
                 for fish in self.fishes:          # count the boosts down
                     fish.label()
                 if self.game.refresh_daily(now):
+                    self.paint_daily()
                     self.persist()
             self.rules(now)
             if self.overlay and (win.key_down(0x1B) or now - self.feeder_clock > FEEDER_TIMEOUT):
@@ -1522,6 +1518,8 @@ class App:
     def quit(self):
         self.hostile.clear()                      # a crab holding coins gives them back
         self.clear_food()
+        for coin in self.coins[:]:                # so do the ones still on the floor
+            self.collect(coin, show=False)
         self.persist()
         self.shell.stop()
         self.root.destroy()
@@ -1579,7 +1577,14 @@ def main():
     root = tk.Tk()
     root.withdraw()
     root.report_callback_exception = lambda *e: log("".join(traceback.format_exception(*e)))
-    app = App(root)
+    try:
+        app = App(root)
+    except g.SaveLocked as error:                     # starting over would write over your real tank
+        log(str(error))
+        messagebox.showerror("Betta Tank", "Your save file can't be opened right now, so your tank was not started.\n"
+                             "Nothing was changed. Close whatever is using it and try again.\n\n" + SAVE)
+        root.destroy()
+        return
     if DEMO:
         demo(app)
     root.mainloop()

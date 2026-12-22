@@ -1,0 +1,408 @@
+"""The app itself, off screen: no tray icon, no sounds, no painting and never your real save.
+
+Run:  python -m unittest test_app"""
+import ctypes
+import os
+import queue
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import tkinter as tk
+import unittest
+from unittest import mock
+
+_data = tempfile.TemporaryDirectory()
+os.environ["BETTA_DATA"] = _data.name                 # before the game looks where to save
+
+import betta_tank as b  # noqa: E402
+import game as g  # noqa: E402
+import gamemenu  # noqa: E402
+import mytank  # noqa: E402
+import win  # noqa: E402
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+class Shell:
+    def __init__(self, *_):
+        self.events, self.ready = queue.Queue(), threading.Event()
+        self.ready.set()
+
+    def start(self):
+        pass
+
+    stop = start
+
+    def notify(self, *_):
+        pass
+
+
+_box = mytank.box
+
+
+def box(app, title):
+    d = _box(app, title)
+    d.withdraw()
+    return d
+
+
+def centre(app, d):
+    d.update_idletasks()
+    d.geometry("+-6000+100")                          # laid out like a real window, but out of sight
+    d.deiconify()
+    d.update()
+
+
+def buttons(widget):
+    for child in widget.winfo_children():
+        if isinstance(child, tk.Button):
+            yield child
+        yield from buttons(child)
+
+
+def texts(widget):
+    for child in widget.winfo_children():
+        if isinstance(child, tk.Label):
+            yield str(child.cget("text"))
+        yield from texts(child)
+
+
+class AppCase(unittest.TestCase):
+    def setUp(self):
+        self.said, self.errors, self.app = [], [], None
+        for target, name, new in ((win, "Shell", Shell), (b.App, "paint", lambda *_: None),
+                                  (b.App, "chime", lambda *_: None), (b.App, "loop", lambda *_: None),
+                                  (b.App, "apply_wallpaper", lambda *_: None),
+                                  (b.App, "say", lambda _, text, *a, **k: self.said.append(text)),
+                                  (b.Sprite, "hidden", True), (mytank, "box", box), (mytank, "centre", centre)):
+            patch = mock.patch.object(target, name, new)
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.addCleanup(self.close)
+        if os.path.exists(b.SAVE):
+            os.remove(b.SAVE)
+
+    def close(self):
+        if self.app:
+            try:
+                self.app.root.destroy()
+            except tk.TclError:
+                pass                                  # it has quit already
+            self.app = None
+
+    def start(self, coins=None):
+        """The app with a male and two females, or (no coins given) with whatever was saved."""
+        if coins is not None:
+            game = g.Game(time.time())
+            game.coins = coins
+            game.own[:] = [g.Pet("veiltail", name, xp=60, hunger=0, sex=sex, nature="Lazy")
+                           for name, sex in (("Dad", "male"), ("Mum", "female"), ("Eve", "female"))]
+            game.save(b.SAVE)
+        root = tk.Tk()
+        root.withdraw()
+        root.report_callback_exception = lambda *e: self.errors.append(repr(e[1]))
+        self.app = b.App(root)
+        self.app.hidden = self.app.user_hidden = True
+        return self.app
+
+
+class Eggs(AppCase):
+    def test_eggs_survive_renaming_their_guard_and_a_restart(self):
+        app = self.start(200)
+        dad, mum = app.game.own[:2]
+        app.breed(dad, mum)
+        app.born()                                    # the dance is over: the eggs are laid
+        self.assertTrue(app.game.clutch)
+        app.rename(dad, "Captain")
+        app.quit()
+        app = self.start()
+        app.tend_nest()
+        self.assertTrue(app.game.clutch and app.nest.eggs)
+        self.assertEqual(app.nest.owner.name, "Captain")
+
+    def test_losing_the_guard_says_so(self):
+        app = self.start(200)
+        app.breed(*app.game.own[:2])
+        app.born()
+        app.pop_nest()
+        app.game.keeper = None
+        app.tend_nest()
+        self.assertIsNone(app.game.clutch)
+        self.assertTrue(any("eggs were lost" in s for s in self.said))
+
+    def test_choosing_another_partner_replaces_the_dance(self):
+        app = self.start(200)
+        dad, mum, eve = app.game.own
+        app.breed(dad, mum)
+        app.breed(dad, eve)
+        self.assertEqual((app.game.clutch, app.game.coins), (None, 200))      # nothing paid yet
+        self.assertEqual([p.name for p in app.court.parents], ["Dad", "Eve"])
+        app.born()
+        self.assertEqual((bool(app.game.clutch), app.game.coins), (True, 200 - g.BREED_COST))
+
+
+class Leaving(AppCase):
+    def test_quitting_banks_the_coins_on_the_floor(self):
+        app = self.start(5)
+        app.drop_coin(app.fishes[0], "diamond")
+        app.drop_coin(app.fishes[0], "gold")
+        app.quit()
+        self.assertEqual(g.Game.load(b.SAVE, time.time()).coins, 115)
+
+
+class Menu(AppCase):
+    def fish_tab(self):
+        app = self.start(5000)
+        app.show_game_menu()
+        app.game_menu.pick_tab("fish")
+        app.root.update()
+        return app, app.game_menu
+
+    def test_the_shop_stays_scrolled_when_coins_change(self):
+        app, menu = self.fish_tab()
+        menu.canvas.yview_moveto(1)
+        app.root.update()
+        at, canvas = menu.canvas.yview()[0], menu.canvas
+        self.assertGreater(at, 0)
+        app.game.coins += 1
+        menu.refresh()
+        self.assertIs(menu.canvas, canvas)            # not even redrawn, only the total
+        self.assertEqual(menu.coins.cget("text"), "5001 coins")
+        app.game.coins = 130                          # most things are too dear now
+        menu.refresh()
+        app.root.update()
+        self.assertIsNot(menu.canvas, canvas)
+        self.assertAlmostEqual(menu.canvas.yview()[0], at, places=2)
+
+    def test_the_wheel_is_harmless_on_a_page_without_cards(self):
+        app, menu = self.fish_tab()
+        menu.win.focus_force()
+        menu.win.event_generate("<MouseWheel>", delta=-120)
+        app.root.update()
+        self.assertGreater(menu.canvas.yview()[0], 0)
+        menu.show("tank")
+        menu.win.event_generate("<MouseWheel>", delta=-120)
+        app.root.update()
+        self.assertEqual(self.errors, [])
+
+    def test_the_sandbox_has_no_shop(self):
+        app = self.start(5000)
+        app.set_sandbox(True)
+        app.show_game_menu()
+        self.assertEqual(app.game_menu.page, "fish")
+        self.assertFalse([x for x in buttons(app.game_menu.view) if x["text"].startswith("Buy")])
+        app.game.daily_background = {"key": "reef", "price": 1}
+        app.show_game_menu("wall")
+        self.assertEqual([x["state"] for x in buttons(app.game_menu.view) if x["text"].startswith("Buy")],
+                         ["disabled"])
+
+    def test_a_shared_code_can_be_added_from_the_menu(self):
+        app = self.start(200)
+        with mock.patch.object(tk.Menu, "tk_popup"):
+            app.menu()
+        menu, opened = app.open_menu, []
+        at = [i for i in range(menu.index("end") + 1) if menu.type(i) == "command"
+              and "from a code" in menu.entrycget(i, "label")]
+        self.assertEqual(len(at), 1)
+        with mock.patch.object(mytank, "ask_code", opened.append):
+            menu.invoke(at[0])
+        self.assertEqual(opened, [app])
+        d = app.ask_code()
+        d.entry.insert(0, b.genes.to_code(b.genes.plain("dumbo")))
+        d.check()
+        d.done()
+        self.assertEqual((len(app.game.own), app.game.own[-1].stage, app.game.coins), (4, "baby", 150))
+
+
+class OneWindow(AppCase):
+    def test_every_page_opens_in_the_same_window(self):
+        app = self.start(5000)
+        app.game.backgrounds |= {"reef", "sunlit"}
+        app.show_game_menu("fish")
+        window = app.game_menu.win
+        for sandbox in (False, True, False):
+            app.set_sandbox(sandbox)
+            for page, _ in gamemenu.PAGES:
+                app.show_game_menu(page)
+                app.root.update()
+                app.game_menu.refresh()
+        self.assertIs(app.game_menu.win, window)
+        self.assertEqual([d for d in app.dialogs if d.winfo_exists()], [window])
+        self.assertEqual(self.errors, [])
+
+    def test_the_details_of_the_fish_you_clicked(self):
+        app = self.start(100)
+        eve = app.game.own[2]
+        eve.xp, eve.hunger, eve.parents = 20, g.HUNGRY / 2, ["Ann", "Bob"]
+        app.show_game_menu("shop")
+        app.show_game_menu("fish", eve)
+        page = app.game_menu.content
+        self.assertIs(page.picked(), eve)
+        text = "\n".join(texts(page.info))
+        for part in ("Eve", "5 of 35 meals", "30 more meals to become an adult", "50% full", "Hungry in 30 minutes",
+                     "Ann and Bob", "Heredity", "Pattern"):
+            self.assertIn(part, text)
+        kept = page.info.winfo_children()
+        eve.xp += 1
+        app.game_menu.refresh()
+        self.assertIn("6 of 35 meals", "\n".join(texts(page.info)))
+        self.assertEqual(page.info.winfo_children(), kept)             # only the words changed
+
+    def test_a_mystery_fish_keeps_its_secret(self):
+        app = self.start(1000)
+        pet = app.game.buy_fish(g.MYSTERY)
+        app.show_game_menu("fish", pet)
+        text = "\n".join(texts(app.game_menu.content.info))
+        self.assertIn("A mystery until it grows up", text)
+        self.assertNotIn("Pattern", text)
+
+    def test_a_painted_picture_appears_without_redrawing_the_shop(self):
+        app = self.start(100)
+        app.show_game_menu("shop")
+        menu, offers = app.game_menu, len(app.game.daily)
+        self.assertEqual(len(menu.pending), offers)
+        view, kept = menu.view, list(menu.pending)
+        for _ in range(3):
+            menu.refresh()                                             # still painting: nothing moves
+        self.assertIs(menu.view, view)
+        label, pet, stage = kept[0]
+        app.unpainted.add(pet.painted)                                 # settled, one way or the other
+        menu.refresh()
+        self.assertIs(menu.view, view)
+        self.assertTrue(label.cget("image"))
+        self.assertEqual(len(menu.pending), offers - 1)
+
+    def test_todays_fish_are_painted_before_you_open_the_shop(self):
+        asked = []
+        with mock.patch.object(b.App, "paint", lambda _, pet: asked.append(pet.painted)):
+            app = self.start(100)
+        self.assertTrue({f"painted/{b.genes.art_id(o['genes'])}" for o in app.game.daily} <= set(asked))
+
+    def test_three_shows_from_the_page(self):
+        app = self.start(100)
+        app.show_game_menu("show")
+        page = app.game_menu.content
+        for n in range(g.SHOWS):
+            page.go(n)
+            page.choose(app.game.own[1])
+            page.enter_button.invoke()
+            self.assertEqual(app.game.shows[n]["result"]["pet"], "Mum")
+            self.assertIsNone(page.enter_button)
+        app.root.update()
+        self.assertEqual(self.errors, [])
+
+    def test_the_show_says_why_nobody_can_enter(self):
+        app = self.start(100)
+        dad, mum, eve = app.game.own
+        dad.hunger, mum.sick, eve.xp = g.PECKISH, True, 20
+        app.show_game_menu("show")
+        text = "\n".join(texts(app.game_menu.view))
+        for part in ("peckish: feed it first", "give it medicine", "still a juvenile: 30 more meals"):
+            self.assertIn(part, text)
+        dad.hunger = 0
+        app.game_menu.refresh()
+        self.assertEqual(app.game_menu.content.enter_button.cget("text"), "Enter Dad")
+
+    def test_the_sandbox_is_one_click_away(self):
+        app = self.start(100)
+        app.show_game_menu("shop")
+        app.game_menu.sandbox.invoke()
+        self.assertTrue(app.game.sandbox and app.game_menu.alive())
+        app.game_menu.sandbox.invoke()
+        self.assertFalse(app.game.sandbox)
+
+    def test_nothing_is_lifted_over_an_open_right_click_menu(self):
+        app = self.start(100)
+        with mock.patch.object(tk.Toplevel, "lift") as lift:
+            with mock.patch.object(tk.Menu, "tk_popup", lambda *_: app.raise_all()):
+                app.menu(app.fishes[0])
+            lift.assert_not_called()
+            app.raise_all()                                            # closed again: back to normal
+            lift.assert_called()
+
+    def test_pages_stay_as_they_are_when_nothing_changed(self):
+        def everything(widget):
+            return [widget] + [w for child in widget.winfo_children() for w in everything(child)]
+
+        app = self.start(100)
+        for page, _ in gamemenu.PAGES:
+            app.show_game_menu(page)
+            app.game_menu.refresh()
+            before = everything(app.game_menu.win)
+            for _ in range(3):
+                app.game_menu.refresh()
+            self.assertEqual(everything(app.game_menu.win), before, page)
+
+
+class Screen(AppCase):
+    def test_everything_moves_inside_a_smaller_screen(self):
+        app = self.start(500)
+        app.game.owned |= {"rock", "snail"}
+        app.game.decor["rock"] = app.right - 50
+        app.sync_shop()
+        app.drop_coin(app.fishes[0], "gold")
+        app.breed(*app.game.own[:2])
+        app.stop_courting()
+        app.fishes[2].pet.sick = True
+        old = (app.left, app.top, app.right, app.bottom)
+        with mock.patch.object(win, "work_area", lambda: (0, 0, 800, 600)):
+            app.fit_screen()
+        self.assertEqual((app.right, app.bottom), (800, 600))
+        self.assertGreater(app.game.decor["rock"], 760)        # remembered for the big screen
+        for i in range(300):
+            app.move_fishes(time.time())
+            app.move_items()
+        for s in [*app.decor.values(), *app.helpers.values(), *app.coins, *app.fishes, app.nest]:
+            self.assertTrue(0 <= s.x <= 800, s)
+        for s in [*app.decor.values(), *app.helpers.values(), *app.coins, *app.fishes]:
+            self.assertTrue(0 <= s.y <= 600, s)
+        with mock.patch.object(win, "work_area", lambda: old):
+            app.fit_screen()
+        self.assertEqual(app.decor["rock"].x, app.game.decor["rock"])
+
+    def test_nonsense_sizes_are_ignored(self):
+        app = self.start(0)
+        before = app.right
+        with mock.patch.object(win, "work_area", lambda: (0, 0, 0, 0)):
+            app.fit_screen()
+        self.assertEqual(app.right, before)
+
+
+class Files(AppCase):
+    def test_a_locked_save_stops_the_app_and_is_left_alone(self):
+        game = g.Game(0)
+        game.coins = 777
+        game.save(b.SAVE)
+        k = ctypes.WinDLL("kernel32")
+        k.CreateFileW.restype = ctypes.c_void_p
+        k.CloseHandle.argtypes = [ctypes.c_void_p]
+        handle = k.CreateFileW(b.SAVE, 0x80000000, 0, None, 3, 0, None)        # nobody else may open it
+        try:
+            with mock.patch.object(b.messagebox, "showerror") as shown, \
+                    mock.patch.object(win, "single_instance", return_value=True), \
+                    mock.patch.object(sys, "argv", ["betta_tank.py"]), mock.patch.object(sys, "excepthook"):
+                b.main()
+            self.assertEqual(shown.call_count, 1)
+        finally:
+            k.CloseHandle(handle)
+        self.assertEqual(g.Game.load(b.SAVE, 0).coins, 777)
+
+    def test_the_player_hears_about_a_damaged_save(self):
+        with open(b.SAVE, "w") as f:
+            f.write("{nonsense")
+        self.start()
+        self.assertTrue(any("damaged" in s for s in self.said))
+
+    def test_the_demo_has_its_own_folder(self):
+        code = "import paths, os; print(paths.DATA); print(os.environ['BETTA_DATA'])"
+        out = subprocess.run([sys.executable, "-c", code, "--demo"], cwd=HERE, capture_output=True, text=True).stdout
+        self.assertEqual(out.split("\n")[:2], [os.path.join(_data.name, "demo")] * 2)
+
+    def test_the_pictures_folder_exists(self):
+        self.assertTrue(os.path.isdir(win.pictures_folder()))
+
+
+if __name__ == "__main__":
+    unittest.main()

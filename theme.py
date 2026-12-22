@@ -2,6 +2,7 @@
 
 Installed once as Tk defaults, so each window picks it up without styling its own widgets;
 anything that sets a colour itself (the speech bubble, swatches, picture frames) keeps it."""
+import tkinter as tk
 from tkinter import ttk
 
 BG, PANEL, EDGE = "#1d1b2e", "#2a2742", "#3b3760"
@@ -26,6 +27,9 @@ def install(root):
         highlightThickness=1, highlightBackground=EDGE, highlightColor=TEAL, font=FONT)
     opt("Spinbox", background=PANEL, foreground=CREAM, font=FONT)
 
+    opt("Menubutton", background=GOLD, foreground=BG, activeBackground=TEAL, activeForeground=BG,
+        disabledForeground=DIM, relief="flat", borderWidth=0, highlightThickness=0, font=BOLD, padX=10, padY=4)
+
     st = ttk.Style(root)
     st.theme_use("clam")
     st.configure(".", background=BG, foreground=CREAM, fieldbackground=PANEL, font=FONT,
@@ -37,7 +41,40 @@ def install(root):
     st.map("Treeview.Heading", background=[("active", GREY)])
     st.configure("TNotebook", background=BG, borderwidth=0)
     st.configure("TNotebook.Tab", background=PANEL, foreground=CREAM, padding=(14, 5), font=BOLD)
-    st.map("TNotebook.Tab", background=[("selected", TEAL)], foreground=[("selected", BG)])
+    st.map("TNotebook.Tab", background=[("selected", TEAL)], foreground=[("selected", BG)],
+           padding=[("selected", (14, 5))], expand=[("selected", (0, 0, 0, 0))], lightcolor=[("selected", TEAL)],
+           bordercolor=[("selected", TEAL)])
     st.configure("TScrollbar", background=EDGE, arrowcolor=CREAM, borderwidth=0)
+    st.map("TScrollbar", background=[("disabled", PANEL), ("active", GREY)], arrowcolor=[("disabled", PANEL)])
     st.configure("TCombobox", fieldbackground=PANEL, background=EDGE, foreground=CREAM)
     st.configure("TProgressbar", background=TEAL, troughcolor=PANEL)
+
+
+def button(parent, text, command, enabled=True, gold=True):
+    return tk.Button(parent, text=text, command=command, relief="flat", bd=0, font=BOLD, padx=10, pady=3,
+                     bg=GOLD if gold and enabled else GREY, fg=BG if enabled and gold else CREAM if enabled else DIM,
+                     activebackground=TEAL, activeforeground=BG, state="normal" if enabled else "disabled")
+
+
+def scroller(parent, bg=BG):
+    """(area to place, canvas, frame to fill): a column that scrolls when it is too tall.
+    The mouse wheel is handled once, by the main window, for whichever one is under the cursor."""
+    area = tk.Frame(parent, bg=bg)
+    canvas = tk.Canvas(area, bg=bg, highlightthickness=0, width=10, height=10)
+    bar = ttk.Scrollbar(area, orient="vertical", command=canvas.yview)
+    canvas.configure(yscrollcommand=bar.set)
+    canvas.pack(side="left", fill="both", expand=True)
+    inner = tk.Frame(canvas, bg=bg)
+    window = canvas.create_window(0, 0, window=inner, anchor="nw")
+    canvas.scrolls = lambda: inner.winfo_reqheight() > canvas.winfo_height()
+
+    def fit(event=None):
+        canvas.itemconfigure(window, width=canvas.winfo_width())
+        canvas.configure(scrollregion=(0, 0, canvas.winfo_width(), inner.winfo_reqheight()))
+        if canvas.scrolls() != bool(bar.winfo_manager()):
+            bar.pack(side="right", fill="y", before=canvas) if canvas.scrolls() else bar.pack_forget()
+
+    canvas.fit = fit
+    inner.bind("<Configure>", fit)
+    canvas.bind("<Configure>", fit)
+    return area, canvas, inner

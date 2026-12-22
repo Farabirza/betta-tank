@@ -19,3 +19,8 @@ build/
 dist/
 *.spec
 .venv/
+
+# graphify's own cache, and paths on this PC
+graphify-out/cache/
+graphify-out/.graphify_root
+graphify-out/.graphify_python

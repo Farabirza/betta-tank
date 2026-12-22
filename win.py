@@ -93,6 +93,14 @@ def set_wallpaper(path):
     return bool(user32.SystemParametersInfoW(0x14, 0, path, 3))    # SPI_SETDESKWALLPAPER, save and tell
 
 
+def pictures_folder():
+    """Your Pictures folder, wherever Windows keeps it (OneDrive often moves it)."""
+    path = ctypes.create_unicode_buffer(260)
+    if shell32.SHGetFolderPathW(None, 0x27, None, 0, path) == 0 and path.value:      # CSIDL_MYPICTURES
+        return path.value
+    return os.path.join(os.path.expanduser("~"), "Pictures")
+
+
 def dpi_aware():
     try:
         ctypes.windll.shcore.SetProcessDpiAwareness(1)
