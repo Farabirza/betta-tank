@@ -383,12 +383,16 @@ class Fish:
         self.eat_until = now + 0.45
         secret = self.pet.hidden
         if self.app.game.eat(self.pet, pellet.food):
-            self.refresh()
-            self.app.say(f"Surprise! I'm a {self.pet.type_name}!" if secret
-                         else f"I grew into a {self.pet.stage}!", 5, self)
+            self.grew(secret)
         self.label()                                  # a new boost starts counting down
         self.vx += 3 * self.facing                    # the lunge
         self.app.bubbles.puff(self.mouth_point, random.randint(2, 3), gap=6)
+
+    def grew(self, secret):
+        """It reached a new stage; secret: it was a mystery fish until now."""
+        self.refresh()
+        self.app.say(f"Surprise! I'm a {self.pet.type_name}!" if secret
+                     else f"I grew into {'an' if self.pet.stage == 'adult' else 'a'} {self.pet.stage}!", 5, self)
 
     def step(self, now, ticks):
         """Move and animate; `ticks` is how many clock ticks this step covers."""

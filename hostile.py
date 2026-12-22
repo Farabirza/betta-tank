@@ -19,7 +19,7 @@ BOUNTY = 5                              # for shooing it yourself
 RAID_GAP = (15 * 60, 35 * 60)           # seconds of tank you can see between raids
 ALGAE_GAP = (6 * 60, 12 * 60)           # and between new patches
 MAX_ALGAE = 5
-NIBBLE = 100                            # snail work needed to clear a patch (about five seconds)
+NIBBLE = 100                            # work a snail or hermit crab needs to clear a patch (about five seconds)
 TICK = 0.04
 ITEMS = os.path.join(paths.BUNDLE, "sprites", "items")
 
@@ -70,7 +70,7 @@ class Hostile:
         if self.algae_in <= 0 and len(self.algae) < MAX_ALGAE:
             self.grow_algae()
         for patch in self.algae:
-            patch.set_image(self.app.picture(ITEMS, f"algae_{app.ticks // 18 % 2}.png"))
+            patch.set_image(self.app.picture(ITEMS, f"algae_{app.ticks // 4 % 16}.png"))
         app.game.murk = len(self.algae)
 
     # ------------------------------------------------------------ the crab
@@ -191,7 +191,7 @@ class Hostile:
         patch.move(x, app.floor(patch))
         self.algae.append(patch)
         if len(self.algae) == 1:
-            app.say("Algae is growing on the floor!\nClick it to wipe it off. Snails eat it too.", 5)
+            app.say("Algae is growing on the floor!\nClick it to wipe it off. Snails and hermit crabs eat it too.", 5)
         elif len(self.algae) == 3:
             app.say("The water is getting murky:\nfish get hungry sooner.", 5)
 
@@ -207,13 +207,10 @@ class Hostile:
             self.app.game.murk = len(self.algae)
 
     def graze(self, helper):
-        """A snail beside a patch eats it, a little each time it is called."""
+        """A snail or hermit crab beside a patch eats it, a little each time it is called."""
         for patch in self.algae:
             if abs(patch.x - helper.x) < 24:
                 patch.bites += 3
                 if patch.bites >= NIBBLE:
                     self.wipe(patch)
                 return
-
-    def nearest_algae(self, x):
-        return min(self.algae, key=lambda p: abs(p.x - x)).x if self.algae else None

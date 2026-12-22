@@ -68,7 +68,14 @@ class GameMenu:
         tk.Button(nav, text="Hide tank", anchor="w", relief="flat", bd=0, font=FONT, padx=14, pady=7,
                   bg=PANEL, fg=DIM, activebackground=EDGE, activeforeground=CREAM,
                   command=self.app.toggle_hidden).pack(side="bottom", fill="x", pady=6)
+        self.photo = button(nav, "Take a photo", self.app.take_photo)
+        self.photo.pack(side="bottom", fill="x", padx=8)
+        self.allow_photo()
         self.view = tk.Frame(self.body, bg=BG)
+
+    def allow_photo(self):
+        """A tank hidden from the menu would come out empty."""
+        self.photo.config(state="disabled" if self.app.user_hidden else "normal")
 
     def show(self, page, pet=None):
         """Open a page; on My fish, with this fish picked."""
@@ -292,7 +299,8 @@ class GameMenu:
                 items.append((label, "yours" if owned else "", "Owned" if owned else f"Buy  -  {price} coins",
                               lambda k=key: app.buy(k), not owned and coins >= price,
                               self.fit(("helper", key), os.path.join(paths.BUNDLE, "sprites", "helpers", key,
-                                                                      "swim_0.png")) if key in g.HELPERS else "x2"))
+                                                                      "swim_0.png")) if key in g.HELPERS
+                              else self.item_art("pellet") if key == "autofeeder" else "x2"))
         self.cards(items, 4 if self.tab == "fish" else ACROSS)
 
     # ------------------------------------------------------------ tank page
@@ -343,4 +351,3 @@ class GameMenu:
         row.pack(fill="x", pady=10)
         tk.Label(row, text=f"Feeder shortcut: {app.hotkey_label()}", bg=BG, fg=DIM, font=FONT).pack(side="left")
         button(row, "Change...", app.ask_shortcut, gold=False).pack(side="left", padx=8)
-        button(row, "Take a photo", app.take_photo).pack(side="right")

@@ -271,6 +271,8 @@ class MyFish:
         text = f"{pet.mood}, {round(100 * max(0.0, self.fullness(pet)))}% full. "
         if not pet.shown:
             return text + "Paused while it is put away."
+        if "autofeeder" in game.owned:
+            return text + "The auto feeder feeds it."
         if pet.hunger >= g.HUNGRY:
             return text + "Feed it now!"
         pace = 1 + g.MURK_RATE * game.murk                # algae makes them hungry sooner

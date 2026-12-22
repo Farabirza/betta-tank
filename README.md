@@ -38,9 +38,9 @@ To quit, right-click the fish or its tray icon and choose **Quit**.
 | Do this | What happens |
 |---|---|
 | `Ctrl+Alt+F` | Feeder on: click to drop pellets. `Esc`, right-click or the shortcut again to stop. It also stops after 30 s without a click. |
-| Right-click a fish | A short menu: status and hunger, feeder, medicine, breed, **Details...**, rename, **More** (share, sell, release, put away), **Open menu...**, sandbox |
-| Right-click the tray icon or the water | Feeder, **Add a fish from a code...**, **Open menu...**, sandbox, hide tank, quit |
-| **Open menu...** | The main window, with everything in one place: My fish, Shop (Today, Fish, Food, Decor, Upgrades), Wallpapers, Collection, Fish show, and Tank settings (names, sounds, crab raids, fish size, collectors, theme, shortcut, photo). The sandbox switch is at the top |
+| Right-click a fish | A short menu: status and hunger, feeder, medicine, breed, **Details...**, rename, **More** (share, sell, release, put away), **Take a photo**, **Open menu...**, sandbox |
+| Right-click the tray icon or the water | Feeder, **Add a fish from a code...**, **Take a photo**, **Open menu...**, sandbox, hide tank, quit |
+| **Open menu...** | The main window, with everything in one place: My fish, Shop (Today, Fish, Food, Decor, Upgrades), Wallpapers, Collection, Fish show, and Tank settings (names, sounds, crab raids, fish size, collectors, theme, shortcut). **Take a photo** is at the bottom of the sidebar and the sandbox switch is at the top |
 | Click a coin | Collect it: it bursts into sparks with a chime (switch **Coin sounds** off in the menu) |
 | Click a bubble | Pop it |
 | Click the crab or a patch of algae | Shoo the crab (5 coin bounty), wipe the algae off |
@@ -141,7 +141,7 @@ which builds the nest for you:
 
 ## Photo mode and tank themes
 
-- **Take a photo** (**Open menu... > Tank**) saves the tank as a PNG in `Betta Tank` in your Pictures folder: your wallpaper, the
+- **Take a photo** (right-click menu, or the bottom of the **Open menu...** sidebar) saves the tank as a PNG in `Betta Tank` in your Pictures folder: your wallpaper, the
   fish, decorations, nest, bubbles and coins, without your desktop icons or other windows. Names are left out.
 - **Tank theme** (**Open menu... > Tank**, appears once you own two wallpapers) changes the wallpaper for you:
   - **A different wallpaper every day** goes through the wallpapers you own, one per day.
@@ -222,11 +222,11 @@ Choose **Try the sandbox** at the top of the main window, or in the right-click 
 | Veiltail | 100 | | Premium food (twice as filling) | 60 |
 | Wild Type | 125 | | Snail (collects coins) | 100 |
 | Round Tail | 125 | | Hermit crab (collects coins, a bit faster) | 150 |
-| Plakat | 150 | | Green plant | 30 |
-| Delta | 175 | | Red plant | 40 |
-| Halfmoon | 200 | | Rock | 25 |
-| Comb Tail | 225 | | Castle | 80 |
-| Spade Tail | 250 | |  |  |
+| Plakat | 150 | | Auto feeder (feeds every fish in the tank) | 1000 |
+| Delta | 175 | | Green plant | 30 |
+| Halfmoon | 200 | | Red plant | 40 |
+| Comb Tail | 225 | | Rock | 25 |
+| Spade Tail | 250 | | Castle | 80 |
 | Crowntail | 300 | |  |  |
 | Half-sun | 350 | |  |  |
 | Over-halfmoon | 400 | |  |  |
@@ -287,6 +287,10 @@ The feeder drops free pellets. **Shop > Food** sells special food in packs, as o
 - Different treats work together. Boosts pause while a fish is put away or the game is closed.
 - Sandbox mode has pellets only.
 
+The **auto feeder** works out of sight: every fish in the tank gets plain food about every 20 minutes, before it is
+ever peckish, also behind a fullscreen app. Meals count towards growing up as usual. It can't cure a sick fish
+(give it medicine), and treats are still yours to give.
+
 A **Bigger tank** (one more place) costs 300 coins, then 500, 700 and so on.
 
 ## Trouble in the tank
@@ -300,13 +304,14 @@ tank, and **Crab raids and algae** in the menu switches both off (the sandbox ne
   on its own (Feisty fish most often), and a good scare also gets your coins back, but no bounty. If it
   escapes you lose only the coins it took, which were on the floor and not yet banked.
 - **Algae.** Every 6 to 12 minutes a patch of algae grows on the floor, up to five. Each patch makes your
-  fish hungry 20% sooner, so a murky tank needs feeding more. **Click a patch** to wipe it off. A snail
-  with nothing better to do walks over and eats it.
+  fish hungry 20% sooner, so a murky tank needs feeding more. **Click a patch** to wipe it off. The
+  snail and the hermit crab eat it too, in about four seconds a patch.
 
 ## Coin collectors
 
-The **snail** and the **hermit crab** crawl along the bottom, collecting the coins that land. They are
-separate helpers: own both and they work side by side, each going for its own coin when it can. The
+The **snail** and the **hermit crab** crawl along the bottom, collecting the coins that land and
+eating algae, whichever is nearer. They are
+separate helpers: own both and they work side by side, each going for its own coin or patch when it can. The
 hermit crab is a bit faster.
 
 In **Open menu... > Tank**, **Coin collectors** lets you show or hide each one. A hidden one collects nothing.
@@ -383,7 +388,7 @@ The snail and hermit crab are cut from `source/snail.webp` and `source/hermit.we
 colours, and `source/fry.webp` for the fry stage before it (`tools/add_fry.py` adds it to the
 ready-made types; `tools/bred_art.py` paints it for bred fish).
 The coins and diamond are cut from `source/coins.png`; `tools/make_items.py` also draws the pickup
-burst and writes the chimes. The crab, algae, foods and decorations are drawn pictures in `source/crab.webp`,
+burst and writes the chimes. The crab, algae (`source/algae.webp`), foods and decorations are drawn pictures in `source/crab.webp`,
 `source/items_pests.webp` and `source/items_goods.webp`, cut and shrunk by `tools/slice_items.py`
 (run it after changing one; it overwrites those sprites in `sprites/items/`).
 

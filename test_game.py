@@ -1173,6 +1173,50 @@ class Wallpapers(unittest.TestCase):
             self.assertIsNone(g.Game.load(path, 0).daily_background)
 
 
+class AutoFeeder(unittest.TestCase):
+    def tank(self):
+        game = g.Game(0)
+        game.coins = 1000
+        self.assertTrue(game.buy("autofeeder"))
+        self.assertEqual(game.coins, 0)
+        return game, game.fish[0]
+
+    def test_fish_are_never_peckish_and_still_grow(self):
+        game, pet = self.tank()
+        meals = pet.xp
+        events = [e for now in range(10, 6 * 3600, 10) for e, _ in game.tick(now, away=now > 3 * 3600)
+                  if self.assertLess(pet.hunger, g.PECKISH) is None]
+        self.assertFalse({"hungry", "sick"} & set(events))
+        self.assertGreaterEqual(pet.xp - meals, 17)
+
+    def test_it_feeds_after_the_pc_slept_without_a_hungry_notice(self):
+        game, pet = self.tank()
+        self.assertEqual(game.tick(9 * 3600), [])
+        self.assertLess(pet.hunger, g.AUTO_FEED)
+
+    def test_growing_up_is_reported(self):
+        game, pet = self.tank()
+        pet.xp, pet.hunger = 49, g.AUTO_FEED
+        self.assertIn(("grew", pet), game.tick(1))
+        pet.kind, pet.xp, pet.hunger = g.MYSTERY, 14, g.AUTO_FEED
+        self.assertIn(("surprise", pet), game.tick(2))
+
+    def test_sick_and_put_away_fish_are_left_alone(self):
+        game, pet = self.tank()
+        away = game.new_fish("plakat")
+        away.shown, away.hunger = False, 5000.0
+        pet.sick, pet.hunger = True, float(g.SICK)
+        game.tick(1)
+        self.assertEqual((pet.sick, away.hunger), (True, 5000.0))
+
+    def test_it_is_saved(self):
+        game, _ = self.tank()
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game.save(path)
+            self.assertIn("autofeeder", g.Game.load(path, 0).owned)
+
+
 class Murk(unittest.TestCase):
     def test_algae_makes_fish_hungry_sooner(self):
         game = g.Game(0)

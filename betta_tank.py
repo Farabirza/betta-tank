@@ -705,12 +705,10 @@ class App:
             self.sink_helper(s)
             return
         landed = [c for c in self.coins if c.y >= self.floor(c) - 1]
-        algae = self.hostile.nearest_algae(s.x) if s.look == "snail" else None
-        if not landed and algae is not None:
-            s.goal = algae                            # snails clean the glass
-        elif landed:                                    # leave the other one its own coin
+        jobs = [thing.x for thing in (*landed, *self.hostile.algae)]     # coins to pick up, algae to eat
+        if jobs:                                        # the nearest, leaving the other one its own
             taken = [o.goal for o in self.helpers.values() if o is not s]
-            s.goal = min([c for c in landed if c.x not in taken] or landed, key=lambda c: abs(c.x - s.x)).x
+            s.goal = min([x for x in jobs if x not in taken] or jobs, key=lambda x: abs(x - s.x))
         elif abs(s.goal - s.x) < 2:
             if random.random() > 0.003:               # mostly rests, sometimes wanders
                 return
@@ -728,8 +726,7 @@ class App:
         for c in landed:
             if abs(c.x - s.x) < max(20, s.size[0] / 3):
                 self.collect(c, ring=False)       # it works quietly
-        if s.look == "snail":
-            self.hostile.graze(s)
+        self.hostile.graze(s)
 
     def move_items(self):
         for p in self.pellets[:]:
@@ -818,6 +815,8 @@ class App:
         price = f"{game.breed_cost} coins" if game.breed_cost else "free"
         m.add_command(label=f"Add a fish from a code...  ({price})", command=self.ask_code)
         m.add_separator()
+        m.add_command(label="Take a photo", command=self.take_photo,
+                      state="disabled" if self.user_hidden else "normal")     # a hidden tank would come out empty
         m.add_command(label="Open menu...", command=self.show_game_menu)
         m.add_command(label="Back to my tank" if game.sandbox else "Try the sandbox  (free fish, no coins)",
                       command=lambda: self.set_sandbox(not game.sandbox))
@@ -1357,6 +1356,8 @@ class App:
 
     def toggle_hidden(self):
         self.user_hidden = not self.user_hidden
+        if self.game_menu and self.game_menu.alive():
+            self.game_menu.allow_photo()
         self.update_visibility()
 
     def update_visibility(self):
@@ -1429,6 +1430,9 @@ class App:
         for event, pet in self.game.tick(now, away=self.hidden and not self.user_hidden):
             if event in g.COIN_VALUE:
                 self.drop_coin(swimming[pet], event)
+            elif event in ("grew", "surprise"):
+                if pet in swimming:
+                    swimming[pet].grew(event == "surprise")
             elif event == "grown":
                 fish = swimming.get(pet)
                 if fish:
@@ -1528,7 +1532,7 @@ class App:
 def demo(app):
     """Scripted try-out for testing: everything bought, five hungry fish, pellets and coins."""
     game = app.game
-    game.owned |= set(g.CATALOG)
+    game.owned |= set(g.CATALOG) - {"autofeeder"}     # it would feed them before you see them eat
     game.coins = 999
     del game.fish[1:]
     game.fish[0].shown = True

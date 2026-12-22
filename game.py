@@ -17,6 +17,7 @@ COIN_EVERY = {"juvenile": 70, "adult": 60}   # seconds between coins for a well-
 COIN_JITTER = 0.25         # each wait is this much shorter or longer, so fish do not drop in step
 COIN_SLOWEST = 0.6         # a fish about to turn peckish works at this share of full speed
 FOOD = {"basic": 20 * 60, "premium": 40 * 60}
+AUTO_FEED = FOOD["basic"]  # the auto feeder feeds a fish this long after it was full
 STAGES = (("baby", 0), ("juvenile", 15), ("adult", 50))    # (name, meals needed)
 COIN_VALUE = {"bronze": 1, "silver": 2, "gold": 10, "diamond": 100}
 STAGE_COIN = {"juvenile": "bronze", "adult": "silver"}     # babies drop nothing
@@ -80,7 +81,8 @@ DECOR = {"grass": ("Green plant", 30), "redplant": ("Red plant", 40),
          "rock": ("Rock", 25), "castle": ("Castle", 80)}
 UPGRADES = {"premium": ("Premium food (twice as filling)", 60),
             "snail": ("Snail (collects coins)", 100),
-            "hermit": ("Hermit crab (collects coins, a bit faster)", 150)}
+            "hermit": ("Hermit crab (collects coins, a bit faster)", 150),
+            "autofeeder": ("Auto feeder (feeds every fish in the tank)", 1000)}
 HELPERS = {"snail": "Snail", "hermit": "Hermit crab"}      # the coin collectors
 PELLET = "pellet"          # the free, endless food
 # special food: (name, price of a pack, pieces in it, what it does).  Bought again and again.
@@ -452,7 +454,8 @@ class Game:
     # ------------------------------------------------------------ time
     def tick(self, now, away=False):
         """Advance to `now`; returns (event, pet) pairs: "hungry", "sick", or the coin dropped
-        ("bronze", "silver", "gold", "diamond").
+        ("bronze", "silver", "gold", "diamond"), "grown" out of the fry stage, or "grew" a stage or
+        "surprise" (a mystery fish did) on a meal from the auto feeder.
         away: the player can't see the tank (fullscreen), so no fish can get sick."""
         dt = max(0.0, now - self.last)
         self.last = now
@@ -462,10 +465,14 @@ class Game:
                 pet.hunger, pet.sick = 0.0, False
             return events
         for pet in self.tank:
-            if away or dt > GAP:                        # away: hunger stops at "hungry"
+            gone = away or dt > GAP
+            if gone:                                    # hunger stops at "hungry"
                 pet.hunger = max(pet.hunger, min(pet.hunger + dt, HUNGRY))
             else:
                 pet.hunger += dt * (1 + MURK_RATE * self.murk)
+            if "autofeeder" in self.owned:
+                events += self.auto_feed(pet)
+            if not gone:
                 if not pet.sick and pet.hunger >= SICK:
                     pet.sick = True
                     events.append(("sick", pet))
@@ -488,6 +495,15 @@ class Game:
             if pet.hunger >= HUNGRY and not pet.sick and not pet.told_hungry:
                 pet.told_hungry = True
                 events.append(("hungry", pet))
+        return events
+
+    def auto_feed(self, pet):
+        """Plain food whenever there is room for a meal, so it never gets peckish.  Returns events."""
+        events = []
+        while pet.wants_food() and pet.hunger >= AUTO_FEED:
+            secret = pet.hidden
+            if self.eat(pet):
+                events.append(("surprise" if secret else "grew", pet))
         return events
 
     def coin_wait(self, pet):

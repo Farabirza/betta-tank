@@ -336,6 +336,56 @@ class OneWindow(AppCase):
             self.assertEqual(everything(app.game_menu.win), before, page)
 
 
+class Helpers(AppCase):
+    def test_a_snail_eats_algae_even_while_coins_lie_about(self):
+        self.clean_up("snail")
+
+    def test_a_hermit_crab_eats_algae_too(self):
+        self.clean_up("hermit")
+
+    def clean_up(self, kind):
+        app = self.start(0)
+        app.game.owned = {kind}
+        app.sync_shop()
+        app.hostile.grow_algae()
+        helper, patch = app.helpers[kind], app.hostile.algae[0]
+        helper.move(patch.x + 60, app.floor(helper))
+        app.drop_coin(app.fishes[0], "gold")                       # further off than the algae
+        coin = app.coins[0]
+        coin.move(patch.x + (900 if patch.x < app.right / 2 else -900), app.floor(coin))
+        for _ in range(250):
+            app.ticks += 1
+            app.move_items()
+        self.assertEqual(app.hostile.algae, [], kind)
+        for _ in range(1500):
+            app.ticks += 1
+            app.move_items()
+        self.assertEqual(app.coins, [], kind)                      # and then the coin
+
+    def test_two_helpers_take_a_patch_each(self):
+        app = self.start(0)
+        app.game.owned = set(g.HELPERS)
+        app.sync_shop()
+        app.hostile.grow_algae()
+        app.hostile.grow_algae()
+        for _ in range(3):
+            app.ticks += 1
+            app.move_items()
+        self.assertEqual({h.goal for h in app.helpers.values()}, {p.x for p in app.hostile.algae})
+
+    def test_the_auto_feeder_shows_nothing_but_the_fish_growing(self):
+        app = self.start(1000)
+        app.show_game_menu("shop")
+        app.game_menu.pick_tab("upgrades")
+        next(x for x in buttons(app.game_menu.view) if "1000 coins" in x.cget("text")).invoke()
+        self.assertIn("autofeeder", app.game.owned)
+        eve = app.game.own[2]
+        eve.xp, eve.hunger = 49, float(g.AUTO_FEED)
+        app.rules(time.time())
+        self.assertEqual((eve.stage, app.pellets), ("adult", []))
+        self.assertTrue(any("I grew into an adult!" in str(s) for s in self.said), self.said)
+
+
 class Screen(AppCase):
     def test_everything_moves_inside_a_smaller_screen(self):
         app = self.start(500)
