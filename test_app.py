@@ -373,17 +373,95 @@ class Helpers(AppCase):
             app.move_items()
         self.assertEqual({h.goal for h in app.helpers.values()}, {p.x for p in app.hostile.algae})
 
-    def test_the_auto_feeder_shows_nothing_but_the_fish_growing(self):
+    def test_the_auto_feeder_drops_a_pellet_from_the_top(self):
         app = self.start(1000)
         app.show_game_menu("shop")
         app.game_menu.pick_tab("upgrades")
         next(x for x in buttons(app.game_menu.view) if "1000 coins" in x.cget("text")).invoke()
         self.assertIn("autofeeder", app.game.owned)
+        app.game.food, app.game.feed = {"daphnia": 3}, "daphnia"
         eve = app.game.own[2]
         eve.xp, eve.hunger = 49, float(g.AUTO_FEED)
+        app.hidden = False
         app.rules(time.time())
+        app.rules(time.time())
+        pellet, = app.pellets                                  # one, however often it is asked
+        self.assertEqual((pellet.auto, pellet.food, pellet.y), (eve, "pellet", app.top + 10))
+        self.assertEqual(app.game.food, {"daphnia": 3})        # buff food is never the feeder's to spend
+        fish = next(f for f in app.fishes if f.pet is eve)
+        fish.errand = None
+        fish.choose_goal(time.time())                          # it goes after it
+        self.assertEqual((fish.mode, fish.prey), ("chase", pellet))
+        fish.eat(pellet, time.time())
         self.assertEqual((eve.stage, app.pellets), ("adult", []))
         self.assertTrue(any("I grew into an adult!" in str(s) for s in self.said), self.said)
+        eve.hunger, app.hidden = float(g.AUTO_FEED), True      # out of sight it feeds directly
+        app.rules(time.time())
+        self.assertEqual((app.pellets, eve.hunger < g.AUTO_FEED), ([], True))
+
+
+class Collectors(AppCase):
+    def test_the_ghost_crab_is_faster_and_can_be_put_away_by_right_click(self):
+        app = self.start(5000)
+        self.assertFalse(app.game.buy("ghostcrab"))              # after the hermit crab
+        for kind in ("snail", "hermit", "ghostcrab"):
+            app.buy(kind)
+        self.assertEqual(list(app.helpers), ["snail", "hermit", "ghostcrab"])
+        self.assertGreater(b.HELPER_PACE["ghostcrab"], b.HELPER_PACE["hermit"])
+        with mock.patch.object(b.tk.Menu, "tk_popup"):
+            app.menu(helper="ghostcrab")
+        app.open_menu.invoke("Put ghost crab away")
+        self.assertEqual(list(app.helpers), ["snail", "hermit"])
+        self.assertIn("ghostcrab", app.game.owned)
+
+
+class PelletCard(AppCase):
+    def test_one_card_moves_on_to_the_next_stage(self):
+        app = self.start(5000)
+        app.show_game_menu("shop")
+        app.game_menu.pick_tab("upgrades")
+
+        def cards():
+            app.game_menu.refresh(force=True)
+            return [w.cget("text") for w in walk(app.game_menu.view)
+                    if isinstance(w, tk.Label) and w.cget("text").endswith(" pellets") and w.cget("text")[0].isupper()]
+
+        def walk(widget):
+            for child in widget.winfo_children():
+                yield child
+                yield from walk(child)
+
+        for name, key in (("Premium", "premium"), ("Protein", "protein"), ("Gourmet", "gourmet"), ("Royal", "royal")):
+            self.assertEqual(cards(), [f"{name} pellets"])
+            app.buy(key)
+        self.assertEqual(cards(), ["Royal pellets"])              # all bought: the best stays, as owned
+        self.assertIn("royal", app.game.owned)
+
+
+class Previews(AppCase):
+    def test_a_baby_looks_smaller_than_the_grown_fish(self):
+        app = self.start(0)
+        app.show_game_menu("shop")
+        adult = os.path.join(b.SPRITES, "types", "veiltail", "adult", "swim_0.png")
+        baby = os.path.join(b.SPRITES, "types", "veiltail", "baby", "swim_0.png")
+        small = app.game_menu.fit(("t", "baby"), baby, like=adult)
+        grown = app.game_menu.fit(("t", "adult"), adult, like=adult)
+        self.assertLess(small.width(), grown.width())
+
+
+class BoostLabels(AppCase):
+    def test_the_countdown_shows_only_on_a_click(self):
+        app = self.start(0)
+        fish = app.fishes[0]
+        fish.pet.buffs = {"daphnia": 90.0}
+        labels = []
+        fish.sprite.set_label = labels.append
+        app.rename(fish.pet, "Bubbles")
+        app.names_choice.set(False)
+        app.set_show_names()
+        self.assertEqual(labels, [f"Bubbles {fish.pet.sign}", None])
+        app.describe(fish)
+        self.assertIn("Daphnia 1:30", self.said[-1])
 
 
 class Screen(AppCase):

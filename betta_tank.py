@@ -40,7 +40,7 @@ DEMO = "--demo" in sys.argv
 SAVE = os.path.join(paths.DATA, "save_demo.json" if DEMO else "save.json")
 LOG = os.path.join(paths.DATA, "error.log")
 TICK_MS = 40
-HELPER_PACE = {"snail": 3.0, "hermit": 4.0}      # how far each coin collector steps
+HELPER_PACE = {"snail": 3.0, "hermit": 4.0, "ghostcrab": 7.0}      # how far each coin collector steps
 MAX_PELLETS, MAX_COINS = 10, 20       # a fuller tank raises both
 MAX_PAINTING = 2           # fish painted at once; the rest wait their turn
 MAX_EFFECTS = 8            # pickup bursts on screen at once
@@ -515,16 +515,10 @@ class App:
 
     def drop(self, x, y):
         self.feeder_clock = time.time()
-        if len(self.pellets) >= max(MAX_PELLETS, len(self.fishes)):
+        if sum(not p.auto for p in self.pellets) >= max(MAX_PELLETS, len(self.fishes)):
             return
         food = self.game.take_food()
-        name = food if food != g.PELLET else "pellet_premium" if "premium" in self.game.owned else "pellet"
-        p = Sprite(self.root, self.picture(ITEMS, name + ".png"))
-        p.food = food
-        p.phase, p.landed = random.uniform(0, 6), 0
-        p.move(x, y)
-        p.canvas.bind("<Button-1>", lambda e: self.drop(e.x_root, e.y_root))
-        self.pellets.append(p)
+        self.spawn_pellet(x, y, food)
         if food != g.PELLET:
             if food not in self.game.food:
                 self.say(f"That was the last {g.TREATS[food][0].lower()}.\nBack to pellets.", 3)
@@ -534,6 +528,24 @@ class App:
             sick = any(f.pet.sick for f in self.fishes)
             self.say("I'm sick... I need medicine" if sick else "We're all full!"
                      if len(self.fishes) > 1 else "I'm full!", 3)
+
+    def spawn_pellet(self, x, y, food, auto=None):
+        """One piece in the water.  auto: the fish the auto feeder dropped it for."""
+        stage = self.game.pellet[0]
+        name = food if food != g.PELLET else "pellet" if stage == g.PELLET else "pellet_" + stage
+        p = Sprite(self.root, self.picture(ITEMS, name + ".png"))
+        p.food, p.auto = food, auto
+        p.phase, p.landed = random.uniform(0, 6), 0
+        p.move(x, y)
+        p.canvas.bind("<Button-1>", lambda e: self.overlay and self.drop(e.x_root, e.y_root))
+        self.pellets.append(p)
+
+    def auto_drop(self, fish):
+        """The auto feeder: a pellet from the top of the tank, one at a time for each fish."""
+        if any(p.auto is fish.pet for p in self.pellets):
+            return
+        x = min(max(fish.x + random.uniform(-80, 80), self.left + 20), self.right - 20)
+        self.spawn_pellet(x, self.top + 10, g.PELLET, fish.pet)
 
     def take_pellet(self, pellet):
         self.pellets.remove(pellet)
@@ -654,7 +666,8 @@ class App:
                 h = self.helpers[kind] = Sprite(self.root, right[0])
                 h.look, h.facing, h.stride = kind, 1, 0
                 h.goal = random.randint(self.left, self.right)
-                h.canvas.bind("<Button-3>", lambda e: self.menu())
+                h.canvas.bind("<Button-3>", lambda e, k=kind:
+                              self.stop_feeding() if self.overlay else self.menu(helper=k))
                 h.held, h.sinking, h.fall, h.trail = None, False, 0.0, 0
                 h.canvas.bind("<ButtonPress-1>", lambda e, h=h: self.grab_helper(e, h))
                 h.canvas.bind("<B1-Motion>", lambda e, h=h: self.drag_helper(e, h))
@@ -749,7 +762,7 @@ class App:
             self.move_helper(helper)
 
     # ------------------------------------------------------------ menu and shop
-    def menu(self, fish=None):
+    def menu(self, fish=None, helper=None):
         """The right-click menu: short.  Everything else is in the main window ("Open menu...")."""
         m = tk.Menu(self.root, tearoff=0)
         game = self.game
@@ -766,15 +779,19 @@ class App:
                 note(f"Boosted: {pet.boosts()}")
         note("SANDBOX - free fish, no coins" if game.sandbox else f"{game.coins} coins")
         m.add_separator()
+        if helper:
+            m.add_command(label=f"Put {g.HELPERS[helper].lower()} away",
+                          command=lambda: self.show_helper(helper, False))
+            m.add_separator()
         m.add_command(label=f"Feeder  ({self.hotkey_label()})", command=self.toggle_feeder)
         if game.food and not game.sandbox:
             foods = tk.Menu(m, tearoff=0)
             self.feed_choice = tk.StringVar(value=game.feed)
             for kind in [g.PELLET, *game.food]:
-                label = "Pellets" if kind == g.PELLET else f"{g.TREATS[kind][0]}  ({game.food[kind]} left)"
+                label = game.pellet[1] if kind == g.PELLET else f"{g.TREATS[kind][0]}  ({game.food[kind]} left)"
                 foods.add_radiobutton(label=label, value=kind, variable=self.feed_choice,
                                       command=lambda k=kind: self.set_feed(k))
-            now = "Pellets" if game.feed == g.PELLET else g.TREATS[game.feed][0]
+            now = game.pellet[1] if game.feed == g.PELLET else g.TREATS[game.feed][0]
             m.add_cascade(label=f"Food: {now}", menu=foods)
         sick = [f for f in self.fishes if f.pet.sick]
         if fish and fish.pet.sick:
@@ -1427,8 +1444,12 @@ class App:
     def rules(self, now):
         hungry, sick = [], []
         swimming = {f.pet: f for f in self.fishes}
-        for event, pet in self.game.tick(now, away=self.hidden and not self.user_hidden):
-            if event in g.COIN_VALUE:
+        for event, pet in self.game.tick(now, away=self.hidden and not self.user_hidden,
+                                         watched=not self.hidden):
+            if event == "feed":
+                if pet in swimming:
+                    self.auto_drop(swimming[pet])
+            elif event in g.COIN_VALUE:
                 self.drop_coin(swimming[pet], event)
             elif event in ("grew", "surprise"):
                 if pet in swimming:
@@ -1486,8 +1507,6 @@ class App:
                 self.fit_screen()
                 self.check_painting()
                 self.tend_nest()
-                for fish in self.fishes:          # count the boosts down
-                    fish.label()
                 if self.game.refresh_daily(now):
                     self.paint_daily()
                     self.persist()

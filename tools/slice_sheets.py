@@ -22,8 +22,8 @@ SCALE = 0.5                 # sheet pixels -> sprite pixels, for cells CELL wide
 CELL = 384                  # other sheet sizes are scaled to match, so all adults are alike
 COLOURS = 64                # one shared palette per fish, so colours don't flicker
 # Finely shaded art: more colours, each counted once, so small dark eyes don't wash out.
-DETAILED = {"ember", "emerald", "dumbo", "platinum", "alien", "sunset", "baby", "fry", "crab", "snail", "hermit"}
-HELPERS = {"snail": 0.43, "hermit": 0.45}     # coin collectors facing right: name: size
+DETAILED = {"ember", "emerald", "dumbo", "platinum", "alien", "sunset", "baby", "fry", "crab", "snail", "hermit", "ghostcrab"}
+HELPERS = {"snail": 0.43, "hermit": 0.45, "ghostcrab": 0.45}   # coin collectors facing right: name: size
 FRAME_MS = 100
 STAGES = {"juvenile": 0.75, "adult": 1.0}    # cut from each fish's own sheet
 BABY_SIZE = 0.66            # of the baby sheet, which makes a baby a bit over half an adult

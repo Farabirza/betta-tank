@@ -47,6 +47,9 @@ def pellets():
     shape = [".oo.", "ohmo", "ommo", ".oo."]
     save("pellet", grid(shape, {"h": (222, 160, 96, 255), "m": (150, 86, 44, 255)}))
     save("pellet_premium", grid(shape, {"h": (255, 190, 170, 255), "m": (216, 62, 70, 255)}))
+    save("pellet_protein", grid(shape, {"h": (190, 240, 170, 255), "m": (66, 150, 78, 255)}))
+    save("pellet_gourmet", grid(shape, {"h": (255, 240, 160, 255), "m": (224, 164, 32, 255)}))
+    save("pellet_royal", grid(shape, {"h": (222, 190, 255, 255), "m": (138, 78, 200, 255)}))
 
 
 def treats():

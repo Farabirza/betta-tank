@@ -46,7 +46,7 @@ To quit, right-click the fish or its tray icon and choose **Quit**.
 | Click the crab or a patch of algae | Shoo the crab (5 coin bounty), wipe the algae off |
 | Hold the cursor near a juvenile or adult | It turns and flares at it |
 | Drag the fish or a decoration | Move it |
-| Drag the snail or hermit crab | Pick it up; let go up high and it sinks back down in bubbles |
+| Drag a coin collector | Pick it up; let go up high and it sinks back down in bubbles |
 
 The feeder shortcut can be changed from the menu.
 
@@ -63,8 +63,8 @@ The feeder shortcut can be changed from the menu.
   reach the next stage, when it gets hungry, its personality, parents and value, and its **heredity**: what it
   shows, and what it carries and may pass on.
 - A fish that is put away is **paused**: it doesn't get hungry or sick, and drops no coins.
-- **Show names** writes each name and gender sign above its fish. Food boost countdowns show even
-  with names off.
+- **Show names** writes each name and gender sign above its fish. Click a fish to see how long its
+  food boosts have left.
 - **Fish size** sets how big they all are: 50%, 75%, 100%, 125% or 150%.
 
 ## Breeding
@@ -183,7 +183,7 @@ Choose **Try the sandbox** at the top of the main window, or in the right-click 
   | Diamond, sparkling | 100 | very rarely, an adult that has already produced over 1000 coins |
 
 - **Hunger bar:** click a fish and its speech bubble shows how full it is.
-- **Growth:** a fish you buy in **Shop > Fish** arrives as a juvenile (a Mystery Fish and a bred fish start younger; a fish from Today's fish arrives at the stage shown). Babies turn juvenile after 15 pellets and adult after 50. A bred hatchling is a **fry** first (3 minutes).
+- **Growth:** a fish you buy in **Shop > Fish** arrives as a juvenile (a Mystery Fish and a bred fish start younger; a fish from Today's fish arrives at the stage shown). Babies turn juvenile after 15 meals and adult after 50. A bred hatchling is a **fry** first (3 minutes).
   Adults drop silver instead of bronze.
 - **New fish:** a fish you buy, add or bring out of **My fish** drops in from the top of the screen
   in a splash of bubbles, and the others swim over to look.
@@ -219,15 +219,15 @@ Choose **Try the sandbox** at the top of the main window, or in the right-click 
 
 | Type | Coins | | Extras (bought once) | Coins |
 |---|---|---|---|---|
-| Veiltail | 100 | | Premium food (twice as filling) | 60 |
+| Veiltail | 100 | | Better pellets, four stages (see **Food**) | 60 to 2000 |
 | Wild Type | 125 | | Snail (collects coins) | 100 |
-| Round Tail | 125 | | Hermit crab (collects coins, a bit faster) | 150 |
+| Round Tail | 125 | | Hermit crab (collects coins, a bit faster; after the snail) | 250 |
 | Plakat | 150 | | Auto feeder (feeds every fish in the tank) | 1000 |
 | Delta | 175 | | Green plant | 30 |
 | Halfmoon | 200 | | Red plant | 40 |
 | Comb Tail | 225 | | Rock | 25 |
 | Spade Tail | 250 | | Castle | 80 |
-| Crowntail | 300 | |  |  |
+| Crowntail | 300 | | Ghost crab (collects coins, the fastest; after the hermit crab) | 600 |
 | Half-sun | 350 | |  |  |
 | Over-halfmoon | 400 | |  |  |
 | Double Tail | 450 | |  |  |
@@ -270,26 +270,38 @@ showing it, and pass it on when you breed it.
 
 ## Food
 
-The feeder drops free pellets. **Shop > Food** sells special food in packs, as often as you like:
+The feeder drops free pellets. **Shop > Upgrades** sells better ones, bought once each. It shows one card, for the next stage, in this order:
+
+| Pellets | Coins | Meals each counts as toward growing |
+|---|---|---|
+| Plain | free | 1 |
+| Premium | 60 | 2 |
+| Protein | 300 | 3 |
+| Gourmet | 800 | 4 |
+| Royal | 2000 | 5 |
+
+Every pellet fills a fish by the same 20 minutes; the better ones only make it grow sooner.
+
+**Shop > Food** sells buff food in packs:
 
 | Food | Pack | Coins | What it does for 10 minutes |
 |---|---|---|---|
-| Bloodworm | 10 | 80 | coins come twice as fast |
-| Brine shrimp | 10 | 100 | gold coins are five times as likely |
+| Bloodworm | 10 | 120 | coins come twice as fast (3 packs a day) |
+| Brine shrimp | 10 | 100 | gold coins are five times as likely (3 packs a day) |
 | Daphnia | 10 | 40 | swims half as fast again and doesn't sleep |
-| Mealworm | 5 | 60 | counts as five meals toward growing (babies and juveniles) |
 
-- A boosted fish shows a countdown above it for each boost.
+- Click a fish to see how long each boost has left.
 - A pack you buy is what the feeder drops next. Switch with **Food** in the menu.
 - Each piece dropped uses one. A piece nobody eats goes back in stock.
-- A hungry fish eats any of them. A full one still takes a treat that would help it, but not a second
-  of the same kind until its last minute.
+- Buff food is not a meal: a fish takes it full or hungry, and it changes neither hunger nor growth.
+  Babies drop no coins, so they leave bloodworm and brine shrimp alone.
+- A second piece of the same food adds another 10 minutes.
 - Different treats work together. Boosts pause while a fish is put away or the game is closed.
 - Sandbox mode has pellets only.
 
-The **auto feeder** works out of sight: every fish in the tank gets plain food about every 20 minutes, before it is
-ever peckish, also behind a fullscreen app. Meals count towards growing up as usual. It can't cure a sick fish
-(give it medicine), and treats are still yours to give.
+The **auto feeder** drops a pellet of your current stage from the top of the tank for each fish about every 20
+minutes, before it is ever peckish. While the tank is hidden or behind a fullscreen app it feeds them unseen. It can't
+cure a sick fish (give it medicine), and buff food is still yours to give.
 
 A **Bigger tank** (one more place) costs 300 coins, then 500, 700 and so on.
 
@@ -305,14 +317,15 @@ tank, and **Crab raids and algae** in the menu switches both off (the sandbox ne
   escapes you lose only the coins it took, which were on the floor and not yet banked.
 - **Algae.** Every 6 to 12 minutes a patch of algae grows on the floor, up to five. Each patch makes your
   fish hungry 20% sooner, so a murky tank needs feeding more. **Click a patch** to wipe it off. The
-  snail and the hermit crab eat it too, in about four seconds a patch.
+  coin collectors eat it too, in about four seconds a patch.
 
 ## Coin collectors
 
 The **snail** and the **hermit crab** crawl along the bottom, collecting the coins that land and
 eating algae, whichever is nearer. They are
 separate helpers: own both and they work side by side, each going for its own coin or patch when it can. The
-hermit crab is a bit faster.
+hermit crab is a bit faster (and sold once you own the snail). The **ghost crab**, sold after the hermit
+  crab for 600 coins, is the fastest. Right-click a collector to put it away; **Tank** in the menu brings it back.
 
 In **Open menu... > Tank**, **Coin collectors** lets you show or hide each one. A hidden one collects nothing.
 
@@ -383,7 +396,7 @@ python tools/make_lineup.py
 `--types` also clears `sprites/painted/`, so your own fish are painted again with the new drawing.
 If you change how `bred_art.py` paints, raise `ART_VERSION` in `genes.py` so everyone's fish are redone.
 
-The snail and hermit crab are cut from `source/snail.webp` and `source/hermit.webp` by
+The coin collectors are cut from `source/snail.webp`, `source/hermit.webp` and `source/ghostcrab.webp` by
 `tools/slice_sheets.py`. All fish share `source/baby.webp` for their baby stage, tinted with their
 colours, and `source/fry.webp` for the fry stage before it (`tools/add_fry.py` adds it to the
 ready-made types; `tools/bred_art.py` paints it for bred fish).

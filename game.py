@@ -16,8 +16,15 @@ GAP = 60                   # a longer silence means the PC slept or the app was 
 COIN_EVERY = {"juvenile": 70, "adult": 60}   # seconds between coins for a well-fed fish, by stage
 COIN_JITTER = 0.25         # each wait is this much shorter or longer, so fish do not drop in step
 COIN_SLOWEST = 0.6         # a fish about to turn peckish works at this share of full speed
-FOOD = {"basic": 20 * 60, "premium": 40 * 60}
-AUTO_FEED = FOOD["basic"]  # the auto feeder feeds a fish this long after it was full
+# the pellets, each stage bought after the one before: (key, name, price, meals one counts as)
+PELLETS = (("pellet", "Plain pellets", 0, 1),
+           ("premium", "Premium pellets", 60, 2),
+           ("protein", "Protein pellets", 300, 3),
+           ("gourmet", "Gourmet pellets", 800, 4),
+           ("royal", "Royal pellets", 2000, 5))
+FILLS = 20 * 60            # seconds of hunger one pellet takes away, at every stage
+AUTO_FEED = 20 * 60        # the auto feeder drops a pellet for a fish this long after it was full
+AUTO_LATE = 28 * 60        # and if that one never reaches it, feeds it directly, before it is peckish
 STAGES = (("baby", 0), ("juvenile", 15), ("adult", 50))    # (name, meals needed)
 COIN_VALUE = {"bronze": 1, "silver": 2, "gold": 10, "diamond": 100}
 STAGE_COIN = {"juvenile": "bronze", "adult": "silver"}     # babies drop nothing
@@ -79,23 +86,24 @@ FISH = {"veiltail": ("Veiltail", 100), "wild": ("Wild Type", 125), "round": ("Ro
         "rosetail": ("Rosetail", 500), "feathertail": ("Feathertail", 550), "dumbo": ("Dumbo", 600)}
 DECOR = {"grass": ("Green plant", 30), "redplant": ("Red plant", 40),
          "rock": ("Rock", 25), "castle": ("Castle", 80)}
-UPGRADES = {"premium": ("Premium food (twice as filling)", 60),
+UPGRADES = {**{key: (name, price) for key, name, price, _ in PELLETS[1:]},
             "snail": ("Snail (collects coins)", 100),
-            "hermit": ("Hermit crab (collects coins, a bit faster)", 150),
+            "hermit": ("Hermit crab (collects coins, a bit faster)", 250),
+            "ghostcrab": ("Ghost crab (collects coins, the fastest)", 600),
             "autofeeder": ("Auto feeder (feeds every fish in the tank)", 1000)}
-HELPERS = {"snail": "Snail", "hermit": "Hermit crab"}      # the coin collectors
-PELLET = "pellet"          # the free, endless food
-# special food: (name, price of a pack, pieces in it, what it does).  Bought again and again.
-TREATS = {"bloodworm": ("Bloodworm", 80, 10, "coins twice as fast"),
+HELPERS = {"snail": "Snail", "hermit": "Hermit crab", "ghostcrab": "Ghost crab"}      # the coin collectors
+PELLET = "pellet"          # the free, endless food, at whatever stage you have bought
+# buff food: (name, price of a pack, pieces in it, what it does).  Bought again and again.
+TREATS = {"bloodworm": ("Bloodworm", 120, 10, "coins twice as fast"),
           "brineshrimp": ("Brine shrimp", 100, 10, "far more gold coins"),
-          "daphnia": ("Daphnia", 40, 10, "lively: swims fast, stays awake"),
-          "mealworm": ("Mealworm", 60, 5, "a meal that counts as five")}
-BUFF_TIME = 10 * 60        # seconds a treat lasts; a fish takes another in the last minute
-BUFF_AGAIN = 60
+          "daphnia": ("Daphnia", 40, 10, "lively: swims fast, stays awake")}
+TREAT_LIMIT = {"bloodworm": 3, "brineshrimp": 3}     # packs a day of the ones that earn coins
+BUFF_TIME = 10 * 60        # seconds one piece lasts; more of the same adds to it
+BUFF_MAX = 24 * 60 * 60    # no save can claim more than this
+MEALWORM_REFUND = 12       # coins back for each piece of the old mealworm packs
 BLOODWORM_RATE = 2.0       # coin clock speed
 MURK_RATE = 0.2            # hunger speeds up this much for each patch of algae
 SHRIMP_GOLD = 5            # times the usual chance of gold
-MEALWORM_MEALS = 5
 CATALOG = {**UPGRADES, **DECOR}     # bought once; fish can be bought again and again
 
 
@@ -190,22 +198,21 @@ class Pet:
         return not self.sick and self.hunger > SATED
 
     def gains(self, food):
-        """Would this treat do anything special for it?"""
+        """Would this buff food do anything for it?"""
         if food in ("bloodworm", "brineshrimp"):
             return self.stage != "baby"              # babies drop no coins
-        return food != "mealworm" or self.stage != "adult"      # adults are done growing
+        return True
 
     def wants(self, food):
-        """Would it eat this?  A hungry fish eats anything; a full one takes a treat that helps."""
-        if food == PELLET or self.wants_food():
+        """Would it eat this?  Pellets when it has room; buff food whenever it helps, full or not."""
+        if food == PELLET:
             return self.wants_food()
-        return not self.sick and self.gains(food) and self.buffs.get(food, 0) <= BUFF_AGAIN
+        return not self.sick and self.gains(food)
 
     def boosts(self, between=", "):
         """"Bloodworm 8:42, Daphnia 1:05": the time each boost has left, or ""."""
         return between.join("%s %d:%02d" % (TREATS[k][0], *divmod(math.ceil(left), 60))
-                            for k, left in self.buffs.items()
-                            if k != "mealworm")          # its good was done at once
+                            for k, left in self.buffs.items())
 
 
 class SaveLocked(OSError):
@@ -293,6 +300,7 @@ class Game:
         self.original_wallpaper = ""     # where to find your own, to put it back
         self.food = {}                   # treat -> pieces in stock
         self.feed = PELLET               # what the feeder drops
+        self.packs = {}                  # buff food -> packs bought today
         self.book = {"types": set(), "patterns": set(), "extras": set(), "combos": set()}
         self.shows = []                  # today's fish shows: {"day", "theme", "rivals", "result"}
         self.theme_mode = "off"          # how wallpapers change by themselves
@@ -452,11 +460,12 @@ class Game:
         return len(genes.TYPES) * len(genes.PATTERNS)
 
     # ------------------------------------------------------------ time
-    def tick(self, now, away=False):
+    def tick(self, now, away=False, watched=False):
         """Advance to `now`; returns (event, pet) pairs: "hungry", "sick", or the coin dropped
         ("bronze", "silver", "gold", "diamond"), "grown" out of the fry stage, or "grew" a stage or
         "surprise" (a mystery fish did) on a meal from the auto feeder.
-        away: the player can't see the tank (fullscreen), so no fish can get sick."""
+        away: the player can't see the tank (fullscreen), so no fish can get sick.
+        watched: the tank is on screen, so the auto feeder asks for a real pellet ("feed")."""
         dt = max(0.0, now - self.last)
         self.last = now
         events = []
@@ -470,8 +479,11 @@ class Game:
                 pet.hunger = max(pet.hunger, min(pet.hunger + dt, HUNGRY))
             else:
                 pet.hunger += dt * (1 + MURK_RATE * self.murk)
-            if "autofeeder" in self.owned:
-                events += self.auto_feed(pet)
+            if "autofeeder" in self.owned and pet.wants_food() and pet.hunger >= AUTO_FEED:
+                if watched and not gone and pet.hunger < AUTO_LATE:
+                    events.append(("feed", pet))
+                else:
+                    events += self.auto_feed(pet)
             if not gone:
                 if not pet.sick and pet.hunger >= SICK:
                     pet.sick = True
@@ -498,7 +510,7 @@ class Game:
         return events
 
     def auto_feed(self, pet):
-        """Plain food whenever there is room for a meal, so it never gets peckish.  Returns events."""
+        """Feed it directly, when no pellet can fall to it.  Returns events."""
         events = []
         while pet.wants_food() and pet.hunger >= AUTO_FEED:
             secret = pet.hidden
@@ -525,24 +537,46 @@ class Game:
 
     # ------------------------------------------------------------ feeding and care
     def eat(self, pet, food=PELLET):
-        """One piece of food. Returns True if the fish grew."""
+        """One piece of food. Returns True if the fish grew.
+        Buff food only adds to its boost: it is no meal."""
         if not pet.wants(food):
             return False
-        before, gains = pet.stage, food != PELLET and pet.gains(food)
-        pet.hunger = max(0.0, pet.hunger - FOOD["premium" if "premium" in self.owned else "basic"])
-        pet.xp += MEALWORM_MEALS if food == "mealworm" and gains else 1
-        if gains:
-            pet.buffs[food] = float(BUFF_TIME)
+        if food != PELLET:
+            pet.buffs[food] = min(pet.buffs.get(food, 0) + BUFF_TIME, BUFF_MAX)
+            return False
+        before = pet.stage
+        meals = self.pellet[3]
+        pet.hunger = max(0.0, pet.hunger - FILLS)
+        pet.xp += meals
         pet.reveal()
         if pet.hunger < HUNGRY:
             pet.told_hungry = False
         return pet.stage != before
 
+    @property
+    def pellet(self):
+        """The row of PELLETS you feed with now: the best one you bought."""
+        return [row for row in PELLETS if row[0] == PELLET or row[0] in self.owned][-1]
+
+    @staticmethod
+    def needs(item):
+        """The upgrade to buy before this one, or None."""
+        if item in ("hermit", "ghostcrab"):
+            return "snail" if item == "hermit" else "hermit"
+        keys = [row[0] for row in PELLETS]
+        return keys[keys.index(item) - 1] if item in keys[2:] else None
+
+    def packs_left(self, kind):
+        """Packs of this you may still buy today, or None for no limit."""
+        return max(0, TREAT_LIMIT[kind] - self.packs.get(kind, 0)) if kind in TREAT_LIMIT else None
+
     def buy_food(self, kind):
         price, pieces = TREATS[kind][1:3]
-        if self.sandbox or self.coins < price:
+        if self.sandbox or self.coins < price or self.packs_left(kind) == 0:
             return False
         self.coins -= price
+        if kind in TREAT_LIMIT:
+            self.packs[kind] = self.packs.get(kind, 0) + 1
         self.food[kind] = self.food.get(kind, 0) + pieces
         self.feed = kind                                 # you bought it to use it
         return True
@@ -782,6 +816,8 @@ class Game:
         price = CATALOG[item][1]
         if self.sandbox or item in self.owned or self.coins < price:
             return False
+        if self.needs(item) and self.needs(item) not in self.owned:
+            return False
         self.coins -= price
         self.owned.add(item)
         self.helpers_hidden.discard(item)
@@ -800,12 +836,13 @@ class Game:
 
     # ------------------------------------------------------------ today's fish
     def refresh_daily(self, now):
-        """New fish for sale once a day (your PC's date).  True if they changed."""
+        """New fish for sale once a day (your PC's date), and the pack limits start over.  True if they changed."""
         day = time.strftime("%Y-%m-%d", time.localtime(now))
         if day == self.daily_day:
             return False
         self.daily_day, self.daily = day, [self.offer() for _ in range(self.rng.randint(*DAILY_COUNT))]
         self.daily_background = self.offer_background()
+        self.packs = {}
         return True
 
     def offer(self):
@@ -873,7 +910,7 @@ class Game:
                 "daily": {"day": self.daily_day, "offers": self.daily, "background": self.daily_background},
                 "backgrounds": sorted(self.backgrounds), "wallpaper": self.wallpaper,
                 "original_wallpaper": self.original_wallpaper,
-                "food": self.food, "feed": self.feed, "rooms": self.rooms,
+                "food": self.food, "feed": self.feed, "packs": self.packs, "rooms": self.rooms,
                 "bought": self.bought, "book": {k: sorted(v) for k, v in self.book.items()}, "shows": self.shows, "clutch": clutch,
                 "theme": {"mode": self.theme_mode, **self.theme_picks},
                 "last": self.last, "fish": entries(self.own), "sandbox": entries(self.play)}
@@ -887,7 +924,7 @@ class Game:
         try:
             data = json.loads(read_save(path).decode("utf-8"))
             game.coins = number(data, "coins", 0)
-            game.owned = {i for i in data.get("owned") or [] if i in CATALOG}
+            game.owned = {"royal" if i == "mealworm" else i for i in data.get("owned") or []} & set(CATALOG)
             if data.get("version") == 3:
                 entries = data["fish"]
             elif "tank" in data:                      # version 2: the fish that were swimming
@@ -923,7 +960,7 @@ class Game:
                     pets[-1].fry = min(number(p, "fry", 0.0, float), FRY_TIME)
                     pets[-1].sex = (p["sex"] if p.get("sex") in SEXES
                                     else balance([q.sex for q in pets[:-1]]))
-                    pets[-1].buffs = {k: min(number(p["buffs"], k, 0.0, float), BUFF_TIME) for k in p.get("buffs") or {}
+                    pets[-1].buffs = {k: min(number(p["buffs"], k, 0.0, float), BUFF_MAX) for k in p.get("buffs") or {}
                                       if k in TREATS and number(p["buffs"], k, 0.0, float) > 0}
                 if pets and not any(q.shown for q in pets):
                     pets[0].shown = True
@@ -946,6 +983,10 @@ class Game:
             game.food = {k: number(data["food"], k, 0) for k in data.get("food") or {}
                          if k in TREATS and number(data["food"], k, 0) > 0}
             game.feed = data.get("feed") if data.get("feed") in game.food else PELLET
+            packs = data.get("packs") or {}
+            game.packs = {k: number(packs, k, 0) for k in packs if k in TREAT_LIMIT}
+            if "mealworm" in (data.get("food") or {}):    # mealworm packs are no longer sold: pay them back
+                game.coins += MEALWORM_REFUND * max(0, number(data["food"], "mealworm", 0))
             book = data.get("book", {})
             valid = {"types": set(genes.TYPES), "patterns": set(genes.PATTERNS), "extras": {"shimmer", "giant"},
                      "combos": {f"{t}|{p}" for t in genes.TYPES for p in genes.PATTERNS}}

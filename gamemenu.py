@@ -105,7 +105,7 @@ class GameMenu:
         prices += [t[1] for t in g.TREATS.values()] + [c[1] for c in g.CATALOG.values()] + [game.room_price]
         afford = sum(game.coins >= p for p in prices)      # a coin more only matters if it buys something
         return (self.page, self.tab, game.sandbox, afford, tuple(sorted(game.bought.items())), len(game.fish), game.capacity,
-                tuple(sorted(game.owned)), tuple(sorted(game.food.items())), tuple(id(o) for o in game.daily),
+                tuple(sorted(game.owned)), tuple(sorted(game.food.items())), tuple(sorted(game.packs.items())), tuple(id(o) for o in game.daily),
                 (game.daily_background or {}).get("key"), game.size, game.hostile, game.sound, game.hotkey,
                 game.show_names, tuple(sorted(game.helpers)), game.theme_mode, len(game.backgrounds))
 
@@ -195,16 +195,18 @@ class GameMenu:
         for c in range(across):
             grid.columnconfigure(c, weight=1, uniform="card")
 
-    def fit(self, key, file, w=150, h=70):
-        """A preview, shrunk (or doubled if tiny) to fit a card; None if the file is not there."""
+    def fit(self, key, file, w=150, h=70, like=None):
+        """A preview, shrunk (or doubled if tiny) to fit a card; None if the file is not there.
+        like: size it as this other picture would be sized, so the two stay in proportion."""
         if key not in self.pics:
             if not os.path.exists(file):
                 return None
             img = tk.PhotoImage(file=file)
-            k = max(1, -(-img.width() // w), -(-img.height() // h))
+            ref = tk.PhotoImage(file=like) if like and os.path.exists(like) else img
+            k = max(1, -(-ref.width() // w), -(-ref.height() // h))
             if k > 1:
                 img = img.subsample(k, k)
-            elif img.width() * 2 <= w and img.height() * 2 <= h:
+            elif ref.width() * 2 <= w and ref.height() * 2 <= h:
                 img = img.zoom(2, 2)
             self.pics[key] = img
         return self.pics[key]
@@ -220,7 +222,11 @@ class GameMenu:
         art, stage = self.painted(pet), stage or pet.stage
         if art and pet.fry > 0 and "fry" in self.app.meta.get(art, {}):
             stage = "fry"
-        return art and self.fit((art, stage, w, h), os.path.join(paths.art_dir(art), stage, "swim_0.png"), w, h) or None
+        if not art:
+            return None
+        folder = paths.art_dir(art)                 # sized by the grown fish: a baby must look smaller
+        return self.fit((art, stage, w, h), os.path.join(folder, stage, "swim_0.png"), w, h,
+                        os.path.join(folder, "adult", "swim_0.png"))
 
     def hang_pictures(self):
         """Put up each picture as soon as it is painted, touching nothing else on the page."""
@@ -283,8 +289,11 @@ class GameMenu:
         elif self.tab == "food":
             for kind, (label, price, pieces, effect) in g.TREATS.items():
                 have = f"  -  you have {game.food[kind]}" if kind in game.food else ""
-                items.append((f"{label} x{pieces}", f"{effect}{have}", f"Buy  -  {price} coins",
-                              lambda k=kind: app.buy_food(k), coins >= price, self.item_art(kind)))
+                left = game.packs_left(kind)
+                today = "" if left is None else f"  -  {left} packs left today" if left != 1 else "  -  1 pack left today"
+                items.append((f"{label} x{pieces}", f"{effect}{have}{today}",
+                              "Sold out today" if left == 0 else f"Buy  -  {price} coins",
+                              lambda k=kind: app.buy_food(k), coins >= price and left != 0, self.item_art(kind)))
         elif self.tab == "decor":
             for kind, (label, price) in g.DECOR.items():
                 owned = kind in game.owned
@@ -294,13 +303,30 @@ class GameMenu:
         else:
             items.append(("Bigger tank", f"{game.capacity} to {game.capacity + 1} fish",
                           f"Buy  -  {game.room_price} coins", app.buy_room, coins >= game.room_price, "+1 fish"))
+            pellets = {row[0]: row for row in g.PELLETS}
+            # one card for the pellets: the next stage to buy, or the best once you have them all
+            stages = [row[0] for row in g.PELLETS[1:]]
+            upcoming = next((k for k in stages if k not in game.owned), stages[-1])
             for key, (label, price) in g.UPGRADES.items():
+                if key in pellets and key != upcoming:
+                    continue
                 owned = key in game.owned
-                items.append((label, "yours" if owned else "", "Owned" if owned else f"Buy  -  {price} coins",
-                              lambda k=key: app.buy(k), not owned and coins >= price,
+                need = game.needs(key)
+                locked = not owned and bool(need) and need not in game.owned
+                detail = "yours" if owned else ""
+                if key in pellets:
+                    detail = f"each counts as {pellets[key][3]} meals"
+                    if not owned:
+                        detail += f"  -  you have {game.pellet[1].lower()}"
+                if locked:
+                    after = f"after {g.HELPERS.get(need) or g.UPGRADES[need][0]}"
+                    detail = f"{detail}  -  {after}" if detail else after
+                art = f"pellet_{key}" if key in pellets else "pellet"
+                items.append((label, detail, "Owned" if owned else f"Buy  -  {price} coins",
+                              lambda k=key: app.buy(k), not owned and not locked and coins >= price,
                               self.fit(("helper", key), os.path.join(paths.BUNDLE, "sprites", "helpers", key,
                                                                       "swim_0.png")) if key in g.HELPERS
-                              else self.item_art("pellet") if key == "autofeeder" else "x2"))
+                              else self.item_art(art)))
         self.cards(items, 4 if self.tab == "fish" else ACROSS)
 
     # ------------------------------------------------------------ tank page

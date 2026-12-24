@@ -6,6 +6,7 @@ import time
 import tkinter as tk
 from fractions import Fraction
 
+import game as g
 import genes
 import social
 from sprite import Sprite
@@ -85,10 +86,8 @@ class Fish:
         self.label()
 
     def label(self):
-        """The name, if the settings say, and how long each food boost has left."""
-        lines = [f"{self.pet.name} {self.pet.sign}" if self.app.game.show_names else "",
-                 self.pet.boosts("\n")]
-        self.sprite.set_label("\n".join(filter(None, lines)) or None)
+        """The name, if the settings say.  Boost countdowns show only when the fish is clicked."""
+        self.sprite.set_label(f"{self.pet.name} {self.pet.sign}" if self.app.game.show_names else None)
 
     @property
     def x(self):
@@ -173,7 +172,8 @@ class Fish:
             goal = self.follow(now)
             if goal:
                 return goal
-        wanted = [p for p in app.pellets if self.pet.wants(p.food)]
+        wanted = [p for p in app.pellets if self.pet.wants(p.food)      # the auto feeder's wait for the hungry
+                  and (not p.auto or self.pet.hunger >= g.AUTO_FEED)]
         if wanted:
             self.calm(now)                            # food beats a quarrel
             self.mode = "chase"
@@ -384,7 +384,6 @@ class Fish:
         secret = self.pet.hidden
         if self.app.game.eat(self.pet, pellet.food):
             self.grew(secret)
-        self.label()                                  # a new boost starts counting down
         self.vx += 3 * self.facing                    # the lunge
         self.app.bubbles.puff(self.mouth_point, random.randint(2, 3), gap=6)
 

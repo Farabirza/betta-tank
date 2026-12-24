@@ -191,7 +191,7 @@ class Hostile:
         patch.move(x, app.floor(patch))
         self.algae.append(patch)
         if len(self.algae) == 1:
-            app.say("Algae is growing on the floor!\nClick it to wipe it off. Snails and hermit crabs eat it too.", 5)
+            app.say("Algae is growing on the floor!\nClick it to wipe it off. Your coin collectors eat it too.", 5)
         elif len(self.algae) == 3:
             app.say("The water is getting murky:\nfish get hungry sooner.", 5)
 

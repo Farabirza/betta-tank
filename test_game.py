@@ -313,9 +313,8 @@ class Helper(unittest.TestCase):
     def test_snail_and_hermit_work_side_by_side(self):
         game = g.Game(0)
         game.coins = 1000
-        self.assertTrue(game.buy("hermit"))                   # no snail needed
-        self.assertEqual(game.helpers, ["hermit"])
-        self.assertTrue(game.buy("snail"))
+        self.assertFalse(game.buy("hermit"))                  # the snail comes first
+        self.assertTrue(game.buy("snail") and game.buy("hermit"))
         self.assertEqual(game.helpers, ["snail", "hermit"])
         game.show_helper("snail", False)
         self.assertEqual(game.helpers, ["hermit"])
@@ -992,24 +991,40 @@ class Treats(unittest.TestCase):
 
     def test_bought_in_packs_and_used_up(self):
         game = g.Game(0)
-        self.assertFalse(game.buy_food("mealworm"))
-        game.coins = 120
-        self.assertTrue(game.buy_food("mealworm") and game.buy_food("mealworm"))
-        self.assertEqual((game.food, game.coins, game.feed), ({"mealworm": 10}, 0, "mealworm"))
-        self.assertEqual([game.take_food() for _ in range(11)], ["mealworm"] * 10 + ["pellet"])
+        self.assertFalse(game.buy_food("daphnia"))
+        game.coins = 80
+        self.assertTrue(game.buy_food("daphnia") and game.buy_food("daphnia"))
+        self.assertEqual((game.food, game.coins, game.feed), ({"daphnia": 20}, 0, "daphnia"))
+        self.assertEqual([game.take_food() for _ in range(21)], ["daphnia"] * 20 + ["pellet"])
         self.assertEqual((game.food, game.feed), ({}, "pellet"))
+
+    def test_coin_food_is_limited_each_day(self):
+        game = g.Game(0)
+        game.refresh_daily(0)
+        game.coins = 5000
+        self.assertEqual([game.buy_food("bloodworm") for _ in range(4)], [True] * 3 + [False])
+        self.assertEqual((game.packs_left("bloodworm"), game.packs_left("brineshrimp")), (0, 3))
+        self.assertIsNone(game.packs_left("daphnia"))
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game.save(path)
+            back = g.Game.load(path, 0)
+        back.refresh_daily(0)
+        self.assertEqual(back.packs_left("bloodworm"), 0)       # reopening is not a new day
+        back.refresh_daily(2 * 86400)
+        self.assertEqual(back.packs_left("bloodworm"), 3)
 
     def test_bloodworm_doubles_coins_and_wears_off(self):
         game = g.Game(0)
         pet = self.pet(game)
         game.eat(pet, "bloodworm")                    # taken though the fish is full
         self.assertEqual(pet.buffs, {"bloodworm": g.BUFF_TIME})
-        self.assertFalse(pet.wants("bloodworm"))
+        self.assertEqual(pet.xp, 50)
         dropped = sum(len(game.tick(t)) for t in range(30, g.BUFF_TIME + 1, 30))
         self.assertTrue(12 <= dropped <= 26, dropped)           # about twice the usual
         self.assertEqual(pet.buffs, {})
 
-    def test_shrimp_brings_gold_and_mealworm_grows(self):
+    def test_shrimp_brings_gold(self):
         game = g.Game(0)
         pet = self.pet(game)
         game.rng.random = lambda: 0.8
@@ -1017,21 +1032,47 @@ class Treats(unittest.TestCase):
         game.eat(pet, "brineshrimp")
         self.assertEqual(game.drop(pet), "gold")
         pet.xp = 0
-        self.assertFalse(pet.wants("brineshrimp"))
-        game.eat(pet, "mealworm")
-        self.assertEqual(pet.xp, 5)
+        self.assertFalse(pet.wants("brineshrimp"))              # a baby drops no coins
 
-    def test_a_hungry_fish_eats_any_treat(self):
+    def test_buff_food_is_no_meal_and_adds_up(self):
+        game = g.Game(0)
+        pet = self.pet(game)
+        for hunger in (0.0, float(g.HUNGRY)):                   # full or hungry, it takes it
+            pet.hunger = hunger
+            self.assertTrue(pet.wants("bloodworm"))
+            game.eat(pet, "bloodworm")
+            self.assertEqual((pet.hunger, pet.xp), (hunger, 50))
+        self.assertEqual(pet.buffs, {"bloodworm": 2 * g.BUFF_TIME})
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game.save(path)
+            self.assertEqual(g.Game.load(path, 0).fish[0].buffs, {"bloodworm": 2.0 * g.BUFF_TIME})
+        pet.sick = True
+        self.assertFalse(pet.wants("bloodworm"))
+
+    def test_pellet_stages_are_bought_in_order(self):
         game = g.Game(0)
         pet = self.pet(game, xp=0)
+        game.coins = 10000
+        self.assertFalse(game.buy("protein"))
+        self.assertEqual([game.buy(k) for k in ("premium", "protein", "gourmet", "royal")], [True] * 4)
         pet.hunger = float(g.HUNGRY)
-        game.eat(pet, "bloodworm")                    # a baby: just a meal
-        self.assertEqual((pet.xp, pet.buffs), (1, {}))
-        self.assertLess(pet.hunger, g.HUNGRY)
-        pet.xp, pet.buffs = 50, {"bloodworm": 500.0}
-        self.assertTrue(pet.wants("bloodworm"))       # still hungry
-        pet.hunger = 0.0
-        self.assertFalse(pet.wants("bloodworm"))
+        game.eat(pet)
+        self.assertEqual((pet.hunger, pet.xp), (g.HUNGRY - g.FILLS, 5))   # no more filling, more growth
+        self.assertEqual([row[3] for row in g.PELLETS], [1, 2, 3, 4, 5])
+        prices = [row[2] for row in g.PELLETS]
+        self.assertEqual(prices, sorted(prices))
+
+    def test_old_mealworm_packs_are_paid_back(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game = g.Game(0)
+            game.food, game.feed = {"mealworm": 5}, "mealworm"
+            game.save(path)
+            back = g.Game.load(path, 0)
+            self.assertEqual((back.coins, back.food, back.feed), (60, {}, "pellet"))
+            back.save(path)
+            self.assertEqual(g.Game.load(path, 0).coins, 60)        # only once
 
     def test_stock_and_boosts_are_saved(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -1200,6 +1241,16 @@ class AutoFeeder(unittest.TestCase):
         self.assertIn(("grew", pet), game.tick(1))
         pet.kind, pet.xp, pet.hunger = g.MYSTERY, 14, g.AUTO_FEED
         self.assertIn(("surprise", pet), game.tick(2))
+
+    def test_on_screen_it_asks_for_a_pellet_and_steps_in_if_none_arrives(self):
+        game, pet = self.tank()
+        pet.hunger = g.AUTO_FEED
+        self.assertEqual(game.tick(1, watched=True), [("feed", pet)])
+        self.assertGreaterEqual(pet.hunger, g.AUTO_FEED)            # the pellet does the feeding
+        pet.hunger = g.AUTO_LATE
+        self.assertNotIn(("feed", pet), game.tick(2, watched=True))
+        self.assertLess(pet.hunger, g.AUTO_FEED)
+        self.assertLess(g.AUTO_LATE, g.PECKISH)
 
     def test_sick_and_put_away_fish_are_left_alone(self):
         game, pet = self.tank()
