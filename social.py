@@ -1,4 +1,4 @@
-"""What fish do to each other, and how a new one arrives.  Looks only: no stats change.
+"""What fish do to each other, and how a new one arrives.  No stats change here (perks are in game.py).
 
 Each behaviour is an errand: a short script a fish follows until it returns None or runs out of time.
 A script gets (fish, now) and returns ((x, y), speed), after setting the fish's mode.
@@ -96,6 +96,22 @@ def greet(newcomer, now):
         if other is not newcomer and free(other, now) and not trait(other, "avoid"):
             other.rival_ready = max(other.rival_ready, now + 15)
             inspect(other, newcomer, now)
+
+
+def welcome_back(fish, now):
+    """A bonded fish swims over to your cursor when the tank comes back into view."""
+    def run(fish, now):
+        px, py = fish.app.root.winfo_pointerxy()
+        side = -1 if fish.x < px else 1
+        spot = clamp(fish, px + side * 90 * fish.scale, py)
+        if math.hypot(spot[0] - fish.x, spot[1] - fish.y) < 40:
+            fish.mode = "look"
+            face(fish, px)
+        else:
+            fish.mode = "act"
+        return spot, 2.6
+
+    fish.run_errand("welcome", now + 7, run)
 
 
 def inspect(fish, other, now):

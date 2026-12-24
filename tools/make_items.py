@@ -291,6 +291,41 @@ def app_icon():
               sizes=[(n, n) for n in (16, 24, 32, 48, 64, 128, 256)])
 
 
+def surprises():
+    """The drifting bottle and the sunken chest."""
+    save("bottle", grid([
+        "........oooo....",
+        "........occo....",
+        ".......oooooo...",
+        ".......ohggo....",
+        "......ohgggo....",
+        "....oohgggggoo..",
+        "...ohgppppgggo..",
+        "...ohgprrpgggo..",
+        "...ohgppppgggo..",
+        "...ohgprrpgggo..",
+        "...ohgppppgggo..",
+        "...ohggggggggo..",
+        "....oooooooooo..",
+    ], {"c": (176, 118, 66, 255), "h": (210, 250, 232, 255), "g": (96, 190, 160, 255),
+        "p": (244, 232, 196, 255), "r": (170, 130, 90, 255)}))
+    save("chest", grid([
+        "....oooooooooo....",
+        "..oohhhhhhhhhhoo..",
+        ".ohwwwwwwwwwwwwho.",
+        ".oywwwwwwwwwwwwyo.",
+        "oyyyyyyyyyyyyyyyyo",
+        "oooooooooooooooooo",
+        "owwwwwwyyyywwwwwwo",
+        "owwwwwwyooywwwwwwo",
+        "oddddddyooyddddddo",
+        "owwwwwwyyyywwwwwwo",
+        "owwwwwwwwwwwwwwwwo",
+        "oyyyyyyyyyyyyyyyyo",
+        ".oooooooooooooooo.",
+    ], {"w": (164, 94, 48, 255), "d": (120, 66, 38, 255), "h": (214, 140, 78, 255), "y": (242, 193, 78, 255)}))
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     pellets()
@@ -302,6 +337,7 @@ def main():
     plant("redplant", 8, 9, 36, [(214, 72, 100, 255), (150, 40, 92, 255), (244, 128, 106, 255)])
     rock()
     castle()
+    surprises()
     cursor()
     tray()
     app_icon()

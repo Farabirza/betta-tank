@@ -19,6 +19,7 @@ os.environ["BETTA_DATA"] = _data.name                 # before the game looks wh
 import betta_tank as b  # noqa: E402
 import game as g  # noqa: E402
 import gamemenu  # noqa: E402
+import genes  # noqa: E402
 import mytank  # noqa: E402
 import win  # noqa: E402
 
@@ -69,6 +70,20 @@ def texts(widget):
         yield from texts(child)
 
 
+PERKS = g.PERKS
+
+
+def setUpModule():
+    g.PERKS = {}          # natures are random: keep their perks out of the timings
+
+
+def tearDownModule():
+    g.PERKS = PERKS
+
+
+REAL_LOOP = b.App.loop          # the tests stub it out; a few run it for real
+
+
 class AppCase(unittest.TestCase):
     def setUp(self):
         self.said, self.errors, self.app = [], [], None
@@ -106,6 +121,157 @@ class AppCase(unittest.TestCase):
         self.app = b.App(root)
         self.app.hidden = self.app.user_hidden = True
         return self.app
+
+
+class Extras(AppCase):
+    def test_delivering_an_order_from_the_menu(self):
+        app = self.start(0)
+        game = app.game
+        eve = game.own[2]
+        order = {"type": genes.type_of(eve.genome), "pattern": None, "bonus": 50}
+        game.orders = [order]
+        app.show_game_menu("quests")
+        self.assertTrue(any("Deliver Eve" in b_.cget("text") for b_ in buttons(app.game_menu.win)))
+        pay = game.order_pay(eve, order)
+        mytank.confirm_order(app, eve, order).yes()
+        self.assertEqual((game.coins, eve in game.own, eve in [f.pet for f in app.fishes]), (pay, False, False))
+
+    def test_surprises_open_and_go_away(self):
+        app = self.start(0)
+        for kind in ("bottle", "chest"):
+            app.surprises.start(kind)
+            for _ in range(20):
+                app.surprises.tick(time.time())
+            self.assertIn(app.surprises.thing.win, app.windows())
+            coins, food = app.game.coins, sum(app.game.food.values())
+            app.surprises.click()
+            self.assertIsNone(app.surprises.thing)
+            self.assertTrue(app.game.coins > coins or sum(app.game.food.values()) > food)
+        app.surprises.start("visitor")                # not painted yet: it waits
+        self.assertIsNone(app.surprises.thing)
+        app.unpainted.add(app.surprises.guest.painted)
+        app.surprises.tick(time.time())
+        self.assertEqual(app.surprises.thing.kind, "visitor")
+        app.surprises.tick(time.time())
+        app.set_sandbox(True)
+        self.assertIsNone(app.surprises.thing)
+
+    def test_rewards_are_announced_and_the_pages_open(self):
+        app = self.start(0)
+        app.game.book["types"] = set(list(genes.TYPES)[:5])
+        app.rules(time.time())
+        self.assertGreaterEqual(app.game.coins, 100)
+        self.assertTrue(any("Reward for" in s for s in self.said))
+        for page in ("book", "tank", "fish", "show"):
+            app.show_game_menu(page)
+            app.root.update()
+        app.describe(app.fishes[0])
+        self.assertTrue(any("\u2661" in s for s in self.said))
+        self.assertEqual(self.errors, [])
+
+
+class Quests(AppCase):
+    def test_what_you_do_yourself_counts(self):
+        app = self.start(0)
+        game = app.game
+
+        def quest(kind):
+            game.quests = [{"kind": kind, "have": 0}]
+            return game.quests[0]
+
+        q = quest("coins")
+        app.drop_coin(app.fishes[0], "bronze")
+        app.collect(app.coins[0])                     # a collector's pickup does not count
+        self.assertEqual(q["have"], 0)
+        app.drop_coin(app.fishes[0], "bronze")
+        app.pick_up(app.coins[0])
+        self.assertEqual(q["have"], 1)
+
+        q = quest("algae")
+        app.hostile.grow_algae()
+        app.hostile.wipe(app.hostile.algae[0])        # eaten by a collector
+        self.assertEqual(q["have"], 0)
+        app.hostile.grow_algae()
+        app.hostile.wipe(app.hostile.algae[0], mock.Mock())
+        self.assertEqual(q["have"], 1)
+
+        q = quest("crab")
+        app.hostile.start_raid()
+        app.hostile.scare()                           # a fish chased it off
+        self.assertEqual(q["have"], 0)
+        app.hostile.clear()
+        app.hostile.start_raid()
+        app.hostile.click(None)
+        self.assertEqual(q["have"], 1)
+        app.bubble_until = time.time() + 60           # "Shooed!" is still up
+        app.rules(time.time())
+        self.assertFalse(any("Quest done" in s for s in self.said))
+        app.bubble_until = 0
+        app.rules(time.time())
+        self.assertTrue(any("Quest done" in s for s in self.said))
+
+        q = quest("bubbles")
+        app.bubbles.puff(lambda: (500, 500))
+        for _ in range(8):
+            app.bubbles.update(app.top)
+        sprite = app.bubbles.active[0]["sprite"]
+        for _ in range(3):                            # clicking it again while it bursts
+            app.bubble_click(None, sprite)
+        self.assertEqual(q["have"], 1)
+
+
+class MainLoop(AppCase):
+    def test_the_new_things_run_in_the_real_loop(self):
+        g.PERKS = PERKS
+        self.addCleanup(setattr, g, "PERKS", {})
+        logged = []
+        for target, name, new in ((win, "fullscreen_busy", lambda *_: False), (b, "log", logged.append)):
+            patch = mock.patch.object(target, name, new)
+            patch.start()
+            self.addCleanup(patch.stop)
+        app = self.start(0)
+        app.hidden = app.user_hidden = False
+        game = app.game
+        dad, mum, eve = game.own
+        dad.love, dad.gift_clock = g.BONDED, g.GIFT_EVERY - 0.1
+        mum.nature, mum.find_clock = "Curious", g.PERKS["Curious"]["find"] - 0.1
+        game.orders, game.orders_day = [], ""
+        app.ticks = 0
+
+        def spin(n=60):
+            for _ in range(n):
+                REAL_LOOP(app)
+                time.sleep(0.002)
+
+        spin()
+        self.assertEqual(len(game.orders), g.ORDERS)
+        self.assertTrue(any("brought you a present" in s for s in self.said))
+        self.assertTrue(any("found a coin" in s for s in self.said))
+        for kind in g.SURPRISES:
+            app.surprises.clear()
+            app.surprises.wait = 999
+            app.surprises.start(kind)
+            if app.surprises.guest:
+                app.unpainted.add(app.surprises.guest.painted)
+            spin()
+            self.assertEqual(app.surprises.thing.kind, kind)
+            app.surprises.click()
+        app.surprises.wait = 0                        # and one that turns up by itself
+        spin()
+        app.welcome_back()
+        spin()
+
+        fish = next(f for f in app.fishes if f.pet is eve)
+        for auto, gain in ((eve, 0), (None, g.LOVE_FED)):
+            eve.hunger, before = float(g.HUNGRY), eve.love
+            app.spawn_pellet(fish.x, fish.y, g.PELLET, auto)
+            fish.eat(app.pellets[-1], time.time())
+            self.assertEqual(eve.love - before, gain)
+        fish.dragging, before = (0, 0, False), eve.love
+        fish.release(None)                            # a click
+        self.assertEqual(eve.love - before, g.LOVE_PET)
+        spin()
+        self.assertEqual((logged, self.errors), ([], []))
 
 
 class Eggs(AppCase):

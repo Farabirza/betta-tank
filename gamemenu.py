@@ -17,10 +17,10 @@ import paths
 from theme import BG, PANEL, EDGE, CREAM, DIM, GOLD, TEAL, GREY, FONT, BOLD, button, scroller
 
 TABS = [("today", "Today"), ("fish", "Fish"), ("food", "Food"), ("decor", "Decor"), ("upgrades", "Upgrades")]
-PAGES = [("fish", "My fish"), ("shop", "Shop"), ("wall", "Wallpapers"), ("book", "Collection"),
+PAGES = [("fish", "My fish"), ("shop", "Shop"), ("quests", "Quests"), ("wall", "Wallpapers"), ("book", "Collection"),
          ("show", "Fish show"), ("tank", "Tank")]
-NOT_SANDBOX = ("shop", "show")
-CONTENT = {"fish": pages.MyFish, "wall": pages.Wallpapers, "book": pages.Book, "show": pages.Show}
+NOT_SANDBOX = ("shop", "quests", "show")
+CONTENT = {"fish": pages.MyFish, "quests": pages.Quests, "wall": pages.Wallpapers, "book": pages.Book, "show": pages.Show}
 ACROSS = 3
 
 
@@ -107,7 +107,7 @@ class GameMenu:
         return (self.page, self.tab, game.sandbox, afford, tuple(sorted(game.bought.items())), len(game.fish), game.capacity,
                 tuple(sorted(game.owned)), tuple(sorted(game.food.items())), tuple(sorted(game.packs.items())), tuple(id(o) for o in game.daily),
                 (game.daily_background or {}).get("key"), game.size, game.hostile, game.sound, game.hotkey,
-                game.show_names, tuple(sorted(game.helpers)), game.theme_mode, len(game.backgrounds))
+                game.show_names, game.surprises, tuple(sorted(game.helpers)), game.theme_mode, len(game.backgrounds))
 
     def refresh(self, force=False):
         game = self.app.game
@@ -342,9 +342,11 @@ class GameMenu:
         app.names_choice.set(game.show_names)
         app.sound_choice.set(game.sound)
         app.hostile_choice.set(game.hostile)
+        app.surprise_choice.set(game.surprises)
         for text, var, command in (("Show names", app.names_choice, app.set_show_names),
                                    ("Coin sounds", app.sound_choice, app.set_sound),
-                                   ("Crab raids and algae", app.hostile_choice, app.set_hostile)):
+                                   ("Crab raids and algae", app.hostile_choice, app.set_hostile),
+                                   ("Bottles, chests and visitors", app.surprise_choice, app.set_surprises)):
             self.check(box, text, var, command).pack(fill="x")
         row = tk.Frame(box, bg=PANEL)
         row.pack(fill="x", pady=(8, 0))

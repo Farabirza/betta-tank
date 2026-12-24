@@ -90,6 +90,24 @@ def confirm_sell(app, pet):
     return d
 
 
+def confirm_order(app, pet, order):
+    d = box(app, "Customer request")
+    tk.Label(d, padx=25, pady=12, text=f"Give {pet.name}, your {pet.type_name}, to the customer\n"
+             f"for {app.game.order_pay(pet, order)} coins? It will be gone for good.").pack()
+    row = tk.Frame(d)
+    row.pack(pady=(0, 12))
+
+    def yes():
+        d.destroy()
+        app.fill_order(pet, order)
+
+    tk.Button(row, text="Deliver", width=10, command=yes).pack(side="left", padx=6)
+    tk.Button(row, text="Keep", width=10, command=d.destroy).pack(side="left", padx=6)
+    centre(app, d)
+    d.yes = yes
+    return d
+
+
 def ask_look(app, pet):
     """Sandbox: choose the colours and pattern of a fish."""
     d = box(app, f"Colours of {pet.name}")

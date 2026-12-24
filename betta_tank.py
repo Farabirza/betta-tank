@@ -26,6 +26,7 @@ import genes
 import mytank
 import paths
 import social
+import surprise
 import theme
 import win
 from bubbles import Bubbles
@@ -108,11 +109,15 @@ class App:
         self.sound_choice = tk.BooleanVar(value=self.game.sound)
         self.hostile_choice = tk.BooleanVar(value=self.game.hostile)
         self.hostile = Hostile(self)
+        self.surprise_choice = tk.BooleanVar(value=self.game.surprises)
+        self.surprises = surprise.Surprises(self)
         self.dialogs = []
         self.eyed_told = None                    # the clutch whose "eyes" we have said so about
         self.last_theme = None                   # the wallpaper the theme last asked for
         self.game_menu, self.menu_open = None, False      # the main window; is a right-click menu up?
         self.game.refresh_daily(time.time())
+        ordered = self.game.refresh_orders(time.time())
+        quested = self.game.refresh_quests(time.time())
         self.sync_fish()
         self.sync_shop()
         self.paint_daily()
@@ -121,10 +126,15 @@ class App:
         self.shell.start()
         self.shell.ready.wait(3)
         hungry = any(f.pet.wants_food() for f in self.fishes)
-        self.say(f"Hello! Press {self.hotkey_label()} to feed me." if hungry else "Hello! I'm full for now.", 5)
+        hello = f"Hello! Press {self.hotkey_label()} to feed me." if hungry else "Hello! I'm full for now."
+        news = (ordered or quested) and not self.game.sandbox
+        if news:
+            hello += "\nThere are new quests!\n(Open menu > Quests)"
+        self.say(hello, 8 if news else 5)
         if self.game.rescued:
             log(f"damaged save kept as {self.game.rescued}")
             self.say("Your save file was damaged.\nI kept a copy of it:\n" + os.path.basename(self.game.rescued), 20)
+        self.welcome_back()
         root.after(TICK_MS, self.loop)
 
     # ------------------------------------------------------------ pictures
@@ -419,7 +429,8 @@ class App:
         if self.overlay:
             self.drop(event.x_root, event.y_root)
         else:
-            self.bubbles.pop(sprite)
+            if self.bubbles.pop(sprite):
+                self.game.progress_quest("bubbles")
 
     def describe(self, fish):
         pet = fish.pet
@@ -427,8 +438,21 @@ class App:
         boosts = f"\n{pet.boosts()}" if pet.boosts() else ""
         full = 1.0 if self.game.sandbox else 0.0 if pet.sick else max(0.0, 1 - pet.hunger / g.HUNGRY)
         fry = f" ({int(pet.fry // 60) + 1} min)" if pet.fry > 0 else ""
-        self.say(f"{pet.name} {pet.sign}: {pet.mood}\n{pet.progress()}{fry}, {pet.nature.lower()}{boosts}\n{purse}",
+        bond = "" if self.game.sandbox else f"\n{self.hearts(pet)}"
+        self.say(f"{pet.name} {pet.sign}: {pet.mood}\n{pet.progress()}{fry}, {pet.nature.lower()}{boosts}{bond}\n{purse}",
                  5, fish, bar=full)
+
+    @staticmethod
+    def hearts(pet):
+        return "\u2665" * pet.hearts + "\u2661" * (g.LOVE_MAX // g.HEART - pet.hearts)
+
+    def welcome_back(self):
+        """Bonded fish come to say hello."""
+        if self.game.sandbox:
+            return
+        for fish in self.fishes:
+            if fish.pet.bonded and social.free(fish, time.time()):
+                social.welcome_back(fish, time.time())
 
     # ------------------------------------------------------------ speech bubble
     def say(self, text, seconds=3, fish=None, bar=None):
@@ -561,7 +585,7 @@ class App:
     def floor(self, sprite):
         return self.bottom - sprite.image.height() / 2
 
-    def drop_coin(self, fish, kind):
+    def drop_coin(self, fish, kind, text=None):
         rare = kind in ("gold", "diamond")
         if len(self.coins) >= max(MAX_COINS, 4 * len(self.fishes)) and not rare:  # never lose a rare one to the limit
             return
@@ -569,10 +593,18 @@ class App:
         c.kind, c.value, c.rare = kind, g.COIN_VALUE[kind], rare
         if rare:
             self.bubbles.puff(lambda: (c.x, c.y), 3, size=1, gap=3)
-            self.say("A DIAMOND!" if kind == "diamond" else "Ooh, a gold coin!", 4, fish)
+            self.say(text or ("A DIAMOND!" if kind == "diamond" else "Ooh, a gold coin!"), 4, fish)
+        elif text:
+            self.say(text, 4, fish)
         c.move(fish.x, fish.y + 10)
-        c.canvas.bind("<Button-1>", lambda e, c=c: self.collect(c))
+        c.canvas.bind("<Button-1>", lambda e, c=c: self.pick_up(c))
         self.coins.append(c)
+
+    def pick_up(self, coin):
+        """You clicked a coin."""
+        if coin in self.coins:
+            self.game.progress_quest("coins")
+            self.collect(coin)
 
     def collect(self, coin, show=True, ring=True):
         """Bank a coin, with a burst and a chime unless told otherwise."""
@@ -1133,6 +1165,7 @@ class App:
             self.collect(coin, show=False)
         self.clear_food()
         self.bubbles.clear()
+        self.surprises.clear()
         for d in self.dialogs:                   # they are about the other mode's fish
             if d.winfo_exists() and not (self.game_menu and d is self.game_menu.win):
                 d.destroy()
@@ -1290,7 +1323,7 @@ class App:
                     draw = ImageDraw.Draw(photo)
                     for x, y in self.nest.egg_spots():
                         draw.ellipse((x0 + x - 3, y0 + y - 4, x0 + x + 3, y0 + y + 4), fill="#f6ecd2", outline="#b9a878")
-            for s in self.bubbles.sprites + self.pellets + self.coins + self.effects + [f.sprite for f in self.fishes]:
+            for s in self.bubbles.sprites + self.pellets + self.coins + self.effects + self.surprises.sprites() + [f.sprite for f in self.fishes]:
                 sprite(s)
             folder = os.path.join(win.pictures_folder(), "Betta Tank")
             os.makedirs(folder, exist_ok=True)
@@ -1307,6 +1340,26 @@ class App:
                 pass
         self.say("Photo saved in\nPictures\\Betta Tank", 4)
         self.last_photo = file
+
+    def fill_order(self, pet, order):
+        value = self.game.fill_order(pet, order)
+        if value:
+            self.sync_fish()
+            self.persist()
+            self.refresh_my_fish()
+            self.chime("gold")
+            self.say(f"{pet.name} has a new home.\nThe customer paid {value} coins!", 5)
+
+    def skip_order(self, order):
+        if self.game.skip_order(order, time.time()):
+            self.persist()
+            self.refresh_my_fish()
+
+    def set_surprises(self):
+        self.game.surprises = self.surprise_choice.get()
+        if not self.game.surprises:
+            self.surprises.clear()
+        self.persist()
 
     def enter_show(self, pet, n=0):
         result = self.game.enter_show(pet, n)
@@ -1354,7 +1407,7 @@ class App:
     # ------------------------------------------------------------ showing and hiding
     def windows(self):
         items = list(self.decor.values()) + list(self.helpers.values()) + self.bubbles.sprites + self.hostile.sprites()
-        items += self.pellets + self.coins + self.effects
+        items += self.pellets + self.coins + self.effects + self.surprises.sprites()
         nest = [self.nest] if self.nest else []
         return [s.win for s in nest + items + [f.sprite for f in self.fishes]]
 
@@ -1392,6 +1445,8 @@ class App:
                 self.bubble.withdraw()
         for w in self.windows() + [d for d in self.dialogs if d.winfo_exists()]:
             w.withdraw() if hide else w.deiconify()
+        if not hide:
+            self.welcome_back()
 
     def fit_screen(self):
         """The screen or taskbar changed (another resolution, a docked laptop): move everything inside."""
@@ -1412,6 +1467,7 @@ class App:
         if self.nest:
             self.nest.place(inside(self.nest.x, 200), self.top)
         self.nest_at.clear()
+        self.surprises.clear()
         for fish in self.fishes:                      # they swim in from the old edge by themselves
             fish.target, fish.mode_until = (fish.x, fish.y), 0
             if fish.pet.sick:
@@ -1451,6 +1507,10 @@ class App:
                     self.auto_drop(swimming[pet])
             elif event in g.COIN_VALUE:
                 self.drop_coin(swimming[pet], event)
+            elif event == "gift":
+                self.drop_coin(swimming[pet], "gold", f"{pet.name} brought you a present!")
+            elif event == "find":
+                self.drop_coin(swimming[pet], "silver", f"{pet.name} found a coin!")
             elif event in ("grew", "surprise"):
                 if pet in swimming:
                     swimming[pet].grew(event == "surprise")
@@ -1467,8 +1527,19 @@ class App:
         self.check_theme(now)
         if not self.game.sandbox:
             new = self.game.discover()
-            if new:
-                self.say("New in your Collection book:\n" + ", ".join(new), 5)
+            paid = self.game.claim_rewards()
+            lines = ["New in your Collection book:\n" + ", ".join(new)] if new else []
+            if paid:
+                what = paid[0][0] if len(paid) == 1 else f"{len(paid)} milestones"
+                lines.append(f"Reward for {what}: +{sum(coins for _, coins in paid)} coins!")
+                self.persist()
+            if lines:
+                self.say("\n".join(lines), 6)
+        if self.game.finished and now >= self.bubble_until:       # let what you just did be read first
+            done, self.game.finished = self.game.finished, []
+            self.persist()
+            self.chime("gold")
+            self.say("\n".join(f"Quest done: {what}\n+{coins} coins!" for what, coins in done), 6)
         if self.game.sandbox:                         # just for fun: no reminders
             return
         if hungry:                                    # one notification, however many fish
@@ -1510,11 +1581,17 @@ class App:
                 if self.game.refresh_daily(now):
                     self.paint_daily()
                     self.persist()
+                if not self.game.sandbox:
+                    ordered, quested = self.game.refresh_orders(now), self.game.refresh_quests(now)
+                    if ordered or quested:
+                        self.persist()
+                        self.say("There are new quests!\n(Open menu > Quests)", 5)
             self.rules(now)
             if self.overlay and (win.key_down(0x1B) or now - self.feeder_clock > FEEDER_TIMEOUT):
                 self.stop_feeding()
             if not self.hidden:
                 self.hostile.tick(now)
+                self.surprises.tick(now)
                 self.move_items()
                 self.move_effects()
                 self.move_fishes(now)

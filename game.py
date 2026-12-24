@@ -75,7 +75,42 @@ ROOM_RISE = 200            # added to the price for every place bought before
 SEXES = ("male", "female")
 SIGNS = {"male": "\u2642", "female": "\u2640"}
 NAME_LIMIT = 16
-NATURES = ("Feisty", "Shy", "Zippy", "Lazy", "Curious", "Greedy")    # personalities; looks only
+NATURES = ("Feisty", "Shy", "Zippy", "Lazy", "Curious", "Greedy")    # personalities
+# the small edge each personality has, on top of how it behaves (social.py)
+PERKS = {"Feisty": {"show": 6},              # extra points in a fish show
+         "Shy": {"gift": 2.0},               # once bonded, brings presents twice as often
+         "Zippy": {"coins": 1.1},            # coins come a little faster
+         "Lazy": {"hunger": 0.8},            # gets hungry more slowly
+         "Curious": {"find": 20 * 60},       # now and then turns up a coin of its own
+         "Greedy": {"bonus_meal": 4}}        # every fourth pellet counts as one meal more
+LOVE_MAX, HEART = 100, 20   # affection, and how much of it makes one heart
+BONDED = 3 * HEART         # from here it follows your cursor more and brings presents
+LOVE_FED, LOVE_PET = 3, 2  # for a pellet you dropped, and for a click
+PET_REST = 10 * 60         # seconds before another click counts
+GIFT_EVERY = 45 * 60       # seconds of being well fed, between a bonded fish's presents
+ORDERS = 2                 # customer orders open at once; a filled one is replaced the next day
+ORDER_TYPE = 1.0           # bonus for the asked tail: this share of the type's first price
+ORDER_PATTERN = 1500       # bonus for the asked pattern: this over its chance in 100
+ORDER_BOTH = 1.5           # and both together are worth this much more
+# daily quests, things you do yourself: (what it asks, how many, coins)
+QUESTS = {"feed": ("Feed your fish {n} pellets by hand", 5, 60),
+          "algae": ("Wipe off {n} patches of algae", 2, 60),
+          "crab": ("Shoo the crab away", 1, 80),
+          "coins": ("Pick up {n} coins yourself", 15, 50),
+          "surprise": ("Open {n} surprises", 2, 80),
+          "pet": ("Pet your fish {n} times", 3, 40),
+          "bubbles": ("Pop {n} bubbles", 15, 30),
+          "show": ("Enter a fish show", 1, 50)}
+QUESTS_A_DAY = 3
+ALL_QUESTS_BONUS = 100     # for finishing all of the day's
+# collection rewards: (part of the book, how many, coins)
+MILESTONES = (("types", 5, 100), ("types", 10, 300), ("types", 15, 1000),
+              ("patterns", 4, 100), ("patterns", 8, 400), ("patterns", 11, 1000),
+              ("combos", 10, 150), ("combos", 25, 400), ("combos", 50, 1000),
+              ("combos", 100, 2500), ("combos", 165, 10000))
+SET_REWARD = 500           # for every type in one pattern, or every pattern on one type
+SURPRISES = {"bottle": (10, 40), "chest": (30, 80), "visitor": (40, 100)}     # coins inside
+CHEST_TREATS, CHEST_PIECES = 0.4, 3        # a chest may hold buff food instead
 SIZES = (0.5, 0.75, 1.0, 1.25, 1.5)
 
 # type: (name, price), cheapest first.  Colours and pattern are a surprise.
@@ -138,6 +173,22 @@ class Pet:
         self.ribbons = ribbons           # fish shows it has won
         self.parents = []                # their names, if it was bred here
         self.fry = 0.0                   # seconds left as a tiny fry, just hatched
+        self.love = 0                    # affection for you, 0 to LOVE_MAX
+        self.petted = None               # when a click last counted
+        self.gift_clock = 0.0            # towards its next present, once bonded
+        self.find_clock = 0.0            # towards the next coin a curious one turns up
+        self.nibbles = 0                 # pellets towards a greedy one's extra meal
+
+    def perk(self, key, usual):
+        return PERKS.get(self.nature, {}).get(key, usual)
+
+    @property
+    def hearts(self):
+        return self.love // HEART
+
+    @property
+    def bonded(self):
+        return self.love >= BONDED
 
     @property
     def sign(self):
@@ -264,6 +315,29 @@ def read_show(show):
             "rivals": [{"title": str(r["title"]), "score": int(r["score"])} for r in show["rivals"]]}
 
 
+def read_order(order):
+    """A saved customer order, or None if it is damaged."""
+    try:
+        kind, pattern, bonus = order["type"], order["pattern"], int(order["bonus"])
+        if (kind is None and pattern is None) or (kind is not None and kind not in FISH) \
+                or (pattern is not None and pattern not in genes.PATTERNS) or bonus < 0:
+            return None
+        return {"type": kind, "pattern": pattern, "bonus": bonus}
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return None
+
+
+def read_quest(quest):
+    """A saved daily quest, or None if it is damaged."""
+    try:
+        kind, have = quest["kind"], int(quest["have"])
+        if kind not in QUESTS:
+            return None
+        return {"kind": kind, "have": min(max(have, 0), QUESTS[kind][1])}
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return None
+
+
 def read_fish(entry, number):
     """(kind, genome) of a saved fish.  A damaged or old entry still gets a fish."""
     kind, genome = str(entry.get("kind")), genes.clean(entry.get("genes"))
@@ -303,6 +377,12 @@ class Game:
         self.packs = {}                  # buff food -> packs bought today
         self.book = {"types": set(), "patterns": set(), "extras": set(), "combos": set()}
         self.shows = []                  # today's fish shows: {"day", "theme", "rivals", "result"}
+        self.orders = []                 # customers' wishes: {"type", "pattern", "bonus"}
+        self.orders_day = self.skip_day = ""      # when orders were last filled, and one last turned down
+        self.quests, self.quests_day = [], ""     # today's: {"kind", "have"}
+        self.finished = []               # quests just done, for the app to announce: (what, coins)
+        self.claimed = set()             # collection rewards already paid
+        self.surprises = True            # bottles, chests and visitors turn up now and then
         self.theme_mode = "off"          # how wallpapers change by themselves
         self.theme_picks = {}            # "day" / "night" -> wallpaper key
         self.clutch = None               # eggs in the bubble nest: {"owner", "genes", "ready", "x"}
@@ -368,6 +448,11 @@ class Game:
         return points + SHOW_THEME * Game.fits(theme, genome)
 
     @staticmethod
+    def standing(pet, theme=None):
+        """A well-fed fish's score before the judges' taste."""
+        return Game.beauty(pet.genome, theme) + SHOW_FED + pet.perk("show", 0)
+
+    @staticmethod
     def fits(theme, genome):
         """Does this fish suit today's theme, such as ("pattern", "koi")?"""
         if not theme:
@@ -417,7 +502,7 @@ class Game:
         """Their score today.  The judges' taste is fixed by the show and the fish, so no re-rolling."""
         show = self.shows[n]
         rng = random.Random(f"{show['day']}{genes.art_id(pet.genome)}" + (f"#{n}" if n else ""))
-        return self.beauty(pet.genome, show["theme"]) + SHOW_FED + rng.randint(-SHOW_NOISE, SHOW_NOISE)
+        return self.standing(pet, show["theme"]) + rng.randint(-SHOW_NOISE, SHOW_NOISE)
 
     def enter_show(self, pet, n=0):
         """Judge this fish against a show's rivals; pays the prize.  None if it can't enter."""
@@ -427,6 +512,7 @@ class Game:
         place = 1 + sum(r["score"] > score for r in show["rivals"])
         prize = SHOW_PRIZES.get(place, 0)
         self.coins += prize
+        self.progress_quest("show")
         if place == 1:
             pet.ribbons += 1
         board = sorted([{"title": r["title"], "score": r["score"], "mine": False} for r in show["rivals"]] +
@@ -459,6 +545,186 @@ class Game:
         """How many combinations of type and pattern there are to find."""
         return len(genes.TYPES) * len(genes.PATTERNS)
 
+    def rewards(self):
+        """[(key, what, how many you have, how many it takes, coins)]: the collection's milestones."""
+        rows = [(f"{part}{need}", f"{need} {'combinations' if part == 'combos' else part}",
+                 len(self.book[part]), need, coins) for part, need, coins in MILESTONES]
+        for pattern in genes.PATTERNS:
+            have = sum(f"{kind}|{pattern}" in self.book["combos"] for kind in genes.TYPES)
+            rows.append((f"pattern:{pattern}", f"Every type in {pattern.title()}", have, len(genes.TYPES), SET_REWARD))
+        for kind in genes.TYPES:
+            have = sum(f"{kind}|{pattern}" in self.book["combos"] for pattern in genes.PATTERNS)
+            rows.append((f"type:{kind}", f"Every pattern on a {genes.TYPE_NAMES[kind]}", have,
+                         len(genes.PATTERNS), SET_REWARD))
+        return rows
+
+    def claim_rewards(self):
+        """Pay for every milestone reached and not yet paid.  Returns [(what, coins)]."""
+        if self.sandbox:
+            return []
+        paid = []
+        for key, what, have, need, coins in self.rewards():
+            if have >= need and key not in self.claimed:
+                self.claimed.add(key)
+                self.coins += coins
+                paid.append((what, coins))
+        return paid
+
+    # ------------------------------------------------------------ daily quests
+    def possible(self, kind):
+        """Could you do this today?"""
+        if kind in ("algae", "crab"):
+            return self.hostile
+        if kind == "surprise":
+            return self.surprises
+        if kind == "coins":
+            return any(p.shown and p.stage in STAGE_COIN for p in self.own)
+        if kind == "show":
+            day = self.quests_day
+            entered = len(self.shows) == SHOWS and all(s["day"] == day and s["result"] for s in self.shows)
+            return not entered and any(p.stage == "adult" for p in self.own)
+        return True
+
+    def refresh_quests(self, now):
+        """New quests each day (your PC's date); one you have switched off is swapped for another.
+        True on a new day."""
+        day = time.strftime("%Y-%m-%d", time.localtime(now))
+        new = day != self.quests_day
+        if new:
+            self.quests, self.quests_day = [], day
+        else:           # unfinished ones that a setting now rules out
+            self.quests = [q for q in self.quests if self.quest_done(q) or self.possible(q["kind"])]
+        taken = {q["kind"] for q in self.quests}
+        free = [k for k in QUESTS if k not in taken and self.possible(k)]
+        count = max(0, min(QUESTS_A_DAY - len(self.quests), len(free)))
+        self.quests += [{"kind": k, "have": 0} for k in self.rng.sample(free, count)]
+        return new
+
+    @staticmethod
+    def quest_name(quest):
+        text, need, _ = QUESTS[quest["kind"]]
+        return text.format(n=need)
+
+    @staticmethod
+    def quest_done(quest):
+        return quest["have"] >= QUESTS[quest["kind"]][1]
+
+    def progress_quest(self, kind):
+        """You did one of these.  Pays as soon as a quest is done."""
+        if self.sandbox:
+            return
+        for quest in self.quests:
+            if quest["kind"] == kind and not self.quest_done(quest):
+                quest["have"] += 1
+                if self.quest_done(quest):
+                    coins = QUESTS[kind][2]
+                    self.coins += coins
+                    self.finished.append((self.quest_name(quest), coins))
+                    if len(self.quests) == QUESTS_A_DAY and all(map(self.quest_done, self.quests)):
+                        self.coins += ALL_QUESTS_BONUS
+                        self.finished.append(("all of today's quests", ALL_QUESTS_BONUS))
+
+    # ------------------------------------------------------------ customer orders
+    def new_order(self, plain):
+        """A wish some fish could grant.  plain: ask for one thing only, else for tail and pattern."""
+        while True:
+            genome = genes.random_fish(self.rng.choice(list(FISH)), self.rng)
+            kind, pattern = genes.type_of(genome), genes.phenotype(genome)["pattern"]
+            if plain:
+                kind, pattern = (None, pattern) if pattern != "solid" and self.rng.random() < 0.5 else (kind, None)
+            elif pattern == "solid":
+                continue
+            bonus = FISH[kind][1] * ORDER_TYPE if kind else 0
+            bonus += ORDER_PATTERN / genes.RARITY[pattern] if pattern else 0
+            bonus *= ORDER_BOTH if kind and pattern else 1
+            order = {"type": kind, "pattern": pattern, "bonus": 5 * round(bonus / 5)}
+            if all((o["type"], o["pattern"]) != (kind, pattern) for o in self.orders):
+                return order
+
+    def refresh_orders(self, now):
+        """Fill empty places once a day (your PC's date).  True if a new order came in."""
+        day = time.strftime("%Y-%m-%d", time.localtime(now))
+        if day == self.orders_day:
+            return False
+        self.orders_day, before = day, len(self.orders)
+        while len(self.orders) < ORDERS:
+            easy = not any(None in (o["type"], o["pattern"]) for o in self.orders)
+            self.orders.append(self.new_order(easy))
+        return len(self.orders) > before
+
+    def can_skip(self, now):
+        return self.skip_day != time.strftime("%Y-%m-%d", time.localtime(now))
+
+    def skip_order(self, order, now):
+        """Turn one down for another, once a day.  True if it was replaced."""
+        if self.sandbox or order not in self.orders or not self.can_skip(now):
+            return False
+        at = self.orders.index(order)
+        self.orders[at] = self.new_order(None in (order["type"], order["pattern"]))
+        self.skip_day = time.strftime("%Y-%m-%d", time.localtime(now))
+        return True
+
+    @staticmethod
+    def order_name(order):
+        words = [order["pattern"].title()] if order["pattern"] else []
+        words.append(genes.TYPE_NAMES[order["type"]] if order["type"] else "fish")
+        return " ".join(words)
+
+    def matches(self, pet, order):
+        """Would the customer take this fish?  A healthy adult of your own that is what they asked for."""
+        if self.sandbox or pet not in self.own or pet.stage != "adult" or pet.sick:
+            return False
+        return (order["type"] in (None, genes.type_of(pet.genome))
+                and order["pattern"] in (None, genes.phenotype(pet.genome)["pattern"]))
+
+    def order_pay(self, pet, order):
+        return self.sell_value(pet) + order["bonus"]       # always better than selling
+
+    def fill_order(self, pet, order):
+        """Hand the fish over.  Returns the coins paid, or 0 if it can't go."""
+        if order not in self.orders or not self.matches(pet, order):
+            return 0
+        pay = self.order_pay(pet, order)
+        if not self.release(pet):
+            return 0
+        self.orders.remove(order)
+        self.coins += pay
+        return pay
+
+    # ------------------------------------------------------------ affection and surprises
+    def fed_by_hand(self, pet):
+        """A pellet you dropped.  True if that earned a new heart."""
+        self.progress_quest("feed")
+        return self._love(pet, LOVE_FED)
+
+    def pet_fish(self, pet, now):
+        """A click on the fish, which counts now and then.  True if that earned a new heart."""
+        if pet.petted is not None and now - pet.petted < PET_REST:
+            return False
+        pet.petted = now
+        self.progress_quest("pet")
+        return self._love(pet, LOVE_PET)
+
+    def _love(self, pet, amount):
+        if self.sandbox:
+            return False
+        before = pet.hearts
+        pet.love = min(LOVE_MAX, pet.love + amount)
+        return pet.hearts > before
+
+    def open_surprise(self, kind):
+        """(coins, buff food or None): what was inside."""
+        if self.sandbox or kind not in SURPRISES:
+            return 0, None
+        self.progress_quest("surprise")
+        if kind == "chest" and self.rng.random() < CHEST_TREATS:
+            treat = self.rng.choice(list(TREATS))
+            self.food[treat] = self.food.get(treat, 0) + CHEST_PIECES
+            return 0, treat
+        coins = self.rng.randint(*SURPRISES[kind])
+        self.coins += coins
+        return coins, None
+
     # ------------------------------------------------------------ time
     def tick(self, now, away=False, watched=False):
         """Advance to `now`; returns (event, pet) pairs: "hungry", "sick", or the coin dropped
@@ -478,7 +744,7 @@ class Game:
             if gone:                                    # hunger stops at "hungry"
                 pet.hunger = max(pet.hunger, min(pet.hunger + dt, HUNGRY))
             else:
-                pet.hunger += dt * (1 + MURK_RATE * self.murk)
+                pet.hunger += dt * (1 + MURK_RATE * self.murk) * pet.perk("hunger", 1)
             if "autofeeder" in self.owned and pet.wants_food() and pet.hunger >= AUTO_FEED:
                 if watched and not gone and pet.hunger < AUTO_LATE:
                     events.append(("feed", pet))
@@ -494,11 +760,13 @@ class Game:
                         pet.coin_clock += self.rng.uniform(0, pet.coin_need * 0.6)
                     fed = 1 - pet.hunger / PECKISH          # a fuller fish works faster
                     pet.coin_clock += dt * (COIN_SLOWEST + (1 - COIN_SLOWEST) * fed) * (
-                        BLOODWORM_RATE if "bloodworm" in pet.buffs else 1)
+                        BLOODWORM_RATE if "bloodworm" in pet.buffs else 1) * pet.perk("coins", 1)
                     while pet.coin_clock >= pet.coin_need:
                         pet.coin_clock -= pet.coin_need
                         pet.coin_need = self.coin_wait(pet)
                         events.append((self.drop(pet), pet))
+                if not pet.sick and pet.hunger < PECKISH:
+                    events += self.extras(pet, dt)
                 pet.buffs = {k: left - dt for k, left in pet.buffs.items() if left > dt}
                 if pet.fry > 0:
                     pet.fry = max(0.0, pet.fry - dt)
@@ -507,6 +775,24 @@ class Game:
             if pet.hunger >= HUNGRY and not pet.sick and not pet.told_hungry:
                 pet.told_hungry = True
                 events.append(("hungry", pet))
+        return events
+
+    def extras(self, pet, dt):
+        """A well-fed fish's presents and lucky finds."""
+        events = []
+        if pet.bonded:
+            pet.gift_clock += dt * pet.perk("gift", 1)
+            if pet.gift_clock >= GIFT_EVERY:
+                pet.gift_clock = 0.0
+                pet.earned += COIN_VALUE["gold"]
+                events.append(("gift", pet))
+        every = pet.perk("find", 0)
+        if every and pet.stage in STAGE_COIN:             # babies never bring coins of their own
+            pet.find_clock += dt
+            if pet.find_clock >= every:
+                pet.find_clock = 0.0
+                pet.earned += COIN_VALUE["silver"]
+                events.append(("find", pet))
         return events
 
     def auto_feed(self, pet):
@@ -546,6 +832,10 @@ class Game:
             return False
         before = pet.stage
         meals = self.pellet[3]
+        every = pet.perk("bonus_meal", 0)
+        if every:
+            pet.nibbles = (pet.nibbles + 1) % every
+            meals += not pet.nibbles
         pet.hunger = max(0.0, pet.hunger - FILLS)
         pet.xp += meals
         pet.reveal()
@@ -899,7 +1189,8 @@ class Game:
             return [{"kind": p.kind, "name": p.name, "xp": p.xp, "hunger": p.hunger,
                      "sick": p.sick, "shown": p.shown, "earned": p.earned,
                      "genes": p.genome, "nature": p.nature, "buffs": p.buffs,
-                     "sex": p.sex, "ribbons": p.ribbons, "parents": p.parents, "fry": p.fry} for p in pets]
+                     "sex": p.sex, "ribbons": p.ribbons, "parents": p.parents, "fry": p.fry, "love": p.love,
+                     "gift": p.gift_clock, "find": p.find_clock, "nibbles": p.nibbles} for p in pets]
 
         clutch = self.clutch and {**self.clutch, "keeper": self.own.index(self.keeper)
                                   if self.keeper in self.own else None}
@@ -913,6 +1204,9 @@ class Game:
                 "food": self.food, "feed": self.feed, "packs": self.packs, "rooms": self.rooms,
                 "bought": self.bought, "book": {k: sorted(v) for k, v in self.book.items()}, "shows": self.shows, "clutch": clutch,
                 "theme": {"mode": self.theme_mode, **self.theme_picks},
+                "orders": self.orders, "orders_day": self.orders_day, "skip_day": self.skip_day,
+                "quests": self.quests, "quests_day": self.quests_day,
+                "claimed": sorted(self.claimed), "surprises": self.surprises,
                 "last": self.last, "fish": entries(self.own), "sandbox": entries(self.play)}
         with open(path + ".tmp", "w", encoding="utf-8") as f:
             json.dump(data, f, indent=1)
@@ -958,6 +1252,10 @@ class Game:
                     pets[-1].ribbons = min(number(p, "ribbons", 0), 999)
                     pets[-1].parents = [clean_name(n) for n in p.get("parents") or []][:2]
                     pets[-1].fry = min(number(p, "fry", 0.0, float), FRY_TIME)
+                    pets[-1].love = min(number(p, "love", 0), LOVE_MAX)
+                    pets[-1].gift_clock = min(number(p, "gift", 0.0, float), GIFT_EVERY)
+                    pets[-1].find_clock = min(number(p, "find", 0.0, float), 24 * 60 * 60)
+                    pets[-1].nibbles = number(p, "nibbles", 0) % PERKS.get("Greedy", {}).get("bonus_meal", 4)
                     pets[-1].sex = (p["sex"] if p.get("sex") in SEXES
                                     else balance([q.sex for q in pets[:-1]]))
                     pets[-1].buffs = {k: min(number(p["buffs"], k, 0.0, float), BUFF_MAX) for k in p.get("buffs") or {}
@@ -992,6 +1290,19 @@ class Game:
                      "combos": {f"{t}|{p}" for t in genes.TYPES for p in genes.PATTERNS}}
             game.book = {k: {i for i in book.get(k, []) if i in valid[k]} for k in valid}
             game.discover()                               # an older save: your fish are the start of it
+            claimed, orders = data.get("claimed"), data.get("orders")     # damaged ones are just forgotten
+            known = {row[0] for row in game.rewards()}
+            game.claimed = {k for k in claimed if isinstance(k, str) and k in known} \
+                if isinstance(claimed, list) else set()
+            if isinstance(orders, list):
+                game.orders = [o for o in map(read_order, orders[:ORDERS]) if o]
+            game.orders_day = str(data.get("orders_day") or "")
+            game.skip_day = str(data.get("skip_day") or "")
+            quests = data.get("quests")
+            if isinstance(quests, list):
+                game.quests = [q for q in map(read_quest, quests[:QUESTS_A_DAY]) if q]
+                game.quests_day = str(data.get("quests_day") or "")
+            game.surprises = bool(data.get("surprises", True))
             theme = data.get("theme", {})
             game.theme_mode = theme.get("mode") if theme.get("mode") in THEME_MODES else "off"
             game.theme_picks = {p: theme[p] for p in ("day", "night") if theme.get(p) in BACKGROUNDS}

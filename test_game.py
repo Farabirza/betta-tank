@@ -10,6 +10,224 @@ import genes
 import social
 
 
+PERKS = g.PERKS
+
+
+def setUpModule():
+    g.PERKS = {}          # natures are random: the older rules are tested without their perks
+
+
+def tearDownModule():
+    g.PERKS = PERKS
+
+
+def adult(game, kind="halfmoon", pattern="koi", name="Kit"):
+    genome = genes.random_fish(kind, random.Random(1))
+    genome["pattern"] = [pattern, pattern]
+    genome["tail"], genome["ears"] = [genes.TYPES[kind]] * 2, [False, False]
+    pet = game.new_fish(g.BRED, genome)
+    pet.xp, pet.hunger, pet.name = 60, 0.0, name
+    return pet
+
+
+class Extras(unittest.TestCase):
+    def setUp(self):
+        g.PERKS = PERKS
+        self.addCleanup(setattr, g, "PERKS", {})
+
+    def game(self, nature="Shy", **kw):
+        game, pet = solo(**kw)
+        pet.nature = nature
+        return game, pet
+
+    def test_orders_fill_once_a_day_and_wait_for_you(self):
+        game = g.Game(0)
+        self.assertTrue(game.refresh_orders(0))
+        self.assertEqual(len(game.orders), g.ORDERS)
+        first = list(game.orders)
+        self.assertFalse(game.refresh_orders(3 * 86400))         # nothing expires
+        self.assertEqual(game.orders, first)
+
+    def test_delivering_pays_more_than_selling_and_takes_the_fish(self):
+        game = g.Game(0)
+        pet = adult(game)
+        order = {"type": "halfmoon", "pattern": "koi", "bonus": 100}
+        game.orders, game.orders_day = [order], "x"
+        value = game.sell_value(pet)
+        self.assertEqual(game.fill_order(pet, order), value + 100)
+        self.assertEqual((game.coins, pet in game.fish, game.orders), (value + 100, False, []))
+        self.assertEqual(game.fill_order(pet, order), 0)
+        game.refresh_orders(86400)
+        self.assertEqual(len(game.orders), g.ORDERS)
+
+    def test_only_a_matching_adult_and_never_the_last_fish(self):
+        game = g.Game(0)
+        pet = adult(game)
+        for order in ({"type": "plakat", "pattern": None, "bonus": 1}, {"type": None, "pattern": "alien", "bonus": 1}):
+            self.assertFalse(game.matches(pet, order))
+        order = {"type": None, "pattern": "koi", "bonus": 1}
+        pet.xp = 20
+        self.assertFalse(game.matches(pet, order))
+        pet.xp = 60
+        game.orders = [order]
+        game.release(game.fish[0])
+        self.assertEqual(game.fill_order(pet, order), 0)
+        self.assertEqual((game.fish, game.orders, game.coins), ([pet], [order], 0))
+
+    def test_one_order_a_day_can_be_turned_down(self):
+        game = g.Game(0)
+        game.refresh_orders(0)
+        self.assertTrue(game.skip_order(game.orders[0], 0))
+        self.assertFalse(game.skip_order(game.orders[0], 60))
+        self.assertTrue(game.skip_order(game.orders[0], 2 * 86400))
+
+    def test_collection_rewards_pay_once(self):
+        game = g.Game(0)
+        game.book["types"] = set(list(genes.TYPES)[:5])
+        game.book["combos"] = {f"{kind}|koi" for kind in genes.TYPES}
+        paid = dict(game.claim_rewards())
+        self.assertEqual(paid["5 types"], 100)
+        self.assertEqual(paid["Every type in Koi"], g.SET_REWARD)
+        self.assertEqual(game.coins, sum(paid.values()))
+        self.assertEqual(game.claim_rewards(), [])
+
+    def test_hand_feeding_and_petting_bond(self):
+        game, pet = self.game()
+        self.assertFalse(game.pet_fish(pet, 0))
+        self.assertEqual(pet.love, g.LOVE_PET)
+        game.pet_fish(pet, 60)                                    # too soon to count
+        self.assertEqual(pet.love, g.LOVE_PET)
+        for _ in range(40):
+            game.fed_by_hand(pet)
+        self.assertEqual((pet.love, pet.hearts, pet.bonded), (g.LOVE_MAX, 5, True))
+
+    def test_a_bonded_fish_brings_presents(self):
+        for nature, expected in (("Zippy", 1), ("Shy", 2)):
+            game, pet = self.game(nature)
+            pet.love = g.BONDED
+            events = []
+            for _ in range(g.GIFT_EVERY):                        # kept well fed the whole time
+                pet.hunger = 0.0
+                events += names(game.tick(game.last + 1))
+            self.assertEqual(events.count("gift"), expected, nature)
+
+    def test_each_personality_has_its_edge(self):
+        game, pet = self.game("Lazy")
+        run(game, 1000)
+        self.assertAlmostEqual(pet.hunger, 800)
+        game, pet = self.game("Greedy", hunger=g.HUNGRY)
+        for _ in range(4):
+            pet.hunger = g.HUNGRY
+            game.eat(pet)
+        self.assertEqual(pet.xp, 5)
+        game, pet = self.game("Feisty", xp=60)
+        self.assertEqual(game.standing(pet), game.beauty(pet.genome) + g.SHOW_FED + 6)
+        game, pet = self.game("Curious", xp=60)
+        events = []
+        for _ in range(20 * 60):
+            pet.hunger = 0.0
+            events += names(game.tick(game.last + 1))
+        self.assertEqual(events.count("find"), 1)
+        game, pet = self.game("Curious")                          # a baby finds nothing
+        self.assertNotIn("find", names(run(game, 25 * 60)))
+
+    def quests(self, *kinds):
+        game = g.Game(0)
+        game.refresh_quests(0)
+        game.quests = [{"kind": k, "have": 0} for k in kinds]
+        return game
+
+    def test_three_new_quests_a_day_that_you_can_do(self):
+        game = g.Game(0)
+        game.hostile = game.surprises = False
+        for day in range(20):
+            self.assertTrue(game.refresh_quests(day * 86400))
+            kinds = [q["kind"] for q in game.quests]
+            self.assertEqual(len(set(kinds)), g.QUESTS_A_DAY)
+            self.assertFalse({"algae", "crab", "surprise", "show"} & set(kinds))    # off, or no adult yet
+        self.assertFalse(game.refresh_quests(19 * 86400))
+
+    def test_a_quest_pays_once_and_all_three_pay_a_bonus(self):
+        game = self.quests("feed", "pet", "crab")
+        pet = game.fish[0]
+        for _ in range(8):
+            game.fed_by_hand(pet)
+        self.assertEqual(game.coins, g.QUESTS["feed"][2])
+        for click in range(5):
+            game.pet_fish(pet, click * g.PET_REST)
+        game.progress_quest("crab")
+        total = sum(g.QUESTS[k][2] for k in ("feed", "pet", "crab")) + g.ALL_QUESTS_BONUS
+        self.assertEqual((game.coins, len(game.finished)), (total, 4))
+
+    def test_no_show_quest_once_every_show_is_entered(self):
+        game = self.quests()
+        game.fish[0].xp = 60
+        self.assertTrue(game.possible("show"))
+        game.refresh_shows(0)
+        for show in game.shows:
+            show["result"] = {"place": 4}
+        self.assertFalse(game.possible("show"))
+        game.refresh_quests(86400)                    # yesterday's results don't count
+        self.assertTrue(game.possible("show"))
+
+    def test_a_switched_off_quest_is_swapped(self):
+        game = self.quests("algae", "feed", "pet")
+        game.hostile = False
+        game.refresh_quests(0)
+        kinds = [q["kind"] for q in game.quests]
+        self.assertEqual(len(kinds), 3)
+        self.assertNotIn("algae", kinds)
+
+    def test_quests_survive_a_save_and_the_sandbox_does_not_count(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = os.path.join(folder.name, "save.json")
+        game = self.quests("feed", "pet", "bubbles")
+        game.progress_quest("bubbles")
+        game.save(path)
+        self.assertEqual(g.Game.load(path, 0).quests, game.quests)
+        game.set_sandbox(True)
+        game.progress_quest("bubbles")
+        self.assertEqual(game.quests[2]["have"], 1)
+
+    def test_surprises_hold_coins_or_food(self):
+        game = g.Game(0)
+        game.rng = random.Random(3)
+        for _ in range(30):
+            before, food = game.coins, sum(game.food.values())
+            coins, treat = game.open_surprise("chest")
+            self.assertEqual(game.coins - before, coins)
+            self.assertEqual(sum(game.food.values()) - food, g.CHEST_PIECES if treat else 0)
+            self.assertTrue(treat or 30 <= coins <= 80)
+        game.set_sandbox(True)
+        self.assertEqual(game.open_surprise("bottle"), (0, None))
+
+    def test_new_things_survive_a_save_and_old_or_damaged_saves_load(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = os.path.join(folder.name, "save.json")
+        game = g.Game(0)
+        game.refresh_orders(0)
+        game.fish[0].love, game.claimed, game.surprises = 70, {"types5"}, False
+        game.save(path)
+        back = g.Game.load(path, 0)
+        self.assertEqual((back.orders, back.orders_day, back.fish[0].love, back.claimed, back.surprises),
+                         (game.orders, game.orders_day, 70, {"types5"}, False))
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        for key in ("orders", "orders_day", "skip_day", "claimed", "surprises"):
+            del data[key]
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        old = g.Game.load(path, 0)
+        self.assertEqual((old.orders, old.claimed, old.surprises, old.rescued), ([], set(), True, None))
+        data["orders"], data["claimed"] = [5, {"type": "shark", "pattern": None, "bonus": 1}], 7
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        damaged = g.Game.load(path, 0)
+        self.assertEqual((damaged.orders, damaged.claimed, damaged.rescued), ([], set(), None))
+
+
 def run(game, seconds, step=30):
     events = []
     end = game.last + seconds

@@ -15,6 +15,7 @@ GIANT = {0.5: 0.75, 0.75: 1.0, 1.0: 1.5, 1.25: 1.75, 1.5: 2.0}   # a giant's siz
 NEST_VISITS = 0.15         # share of a fed adult's new goals that are a trip to its bubble nest
 NEST_PUFFS = 5             # bubbles added per visit, one every NEST_GAP seconds
 NEST_GAP = 0.8
+BOND_VISITS = 0.25         # extra share of a bonded fish's swims that visit your cursor
 
 # Flaring at the cursor: one small picture of the open gills laid over the swimming frames.
 FLARE_WAIT, FLARE_TIME, FLARE_REST = 0.5, 3.0, 12.0      # seconds: stare, flare, then calm down
@@ -137,6 +138,8 @@ class Fish:
 
     def release(self, event):
         if self.dragging and not self.dragging[2]:
+            if self.app.game.pet_fish(self.pet, time.time()):
+                self.app.persist()
             self.app.describe(self)
             if not self.pet.sick:
                 self.app.bubbles.puff(self.mouth_point, 2)
@@ -221,7 +224,8 @@ class Fish:
                 self.mode, self.mode_until = "swim", now + 20
                 others = [f for f in app.fishes if f is not self and f.can_quarrel(now)]
                 roll = random.random()                        # its own dice, however sleepy it is
-                cursor = 1 - social.trait(self, "cursor")     # rolls above this visit it
+                # rolls above this visit it; a bonded fish does so more, even a shy one
+                cursor = 1 - social.trait(self, "cursor") - (BOND_VISITS if self.pet.bonded else 0)
                 if cursor - social.trait(self, "seek") < roll <= cursor and others and self.can_quarrel(now):      # go and find a rival
                     other = random.choice(others)
                     near = (self.half[0] + other.half[0]) * 0.8
@@ -382,8 +386,13 @@ class Fish:
         self.app.take_pellet(pellet)
         self.eat_until = now + 0.45
         secret = self.pet.hidden
-        if self.app.game.eat(self.pet, pellet.food):
+        grew = self.app.game.eat(self.pet, pellet.food)
+        by_hand = pellet.food == g.PELLET and not pellet.auto
+        closer = by_hand and self.app.game.fed_by_hand(self.pet)
+        if grew:
             self.grew(secret)
+        elif closer:
+            self.app.say(f"{self.pet.name} is getting fond of you.\n{self.app.hearts(self.pet)}", 4, self)
         self.vx += 3 * self.facing                    # the lunge
         self.app.bubbles.puff(self.mouth_point, random.randint(2, 3), gap=6)
 

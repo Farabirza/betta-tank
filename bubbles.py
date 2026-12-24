@@ -47,11 +47,14 @@ class Bubbles:
                             "life": random.randint(35, 90), "pop": 0})
 
     def pop(self, sprite):
+        """True if this burst a bubble (not one already popping)."""
         for b in self.active:
             if b["sprite"] is sprite and not b["pop"]:
                 b["pop"] = POP_TICKS
                 sprite.set_image(self.pop_picture)
                 sprite.move(sprite.x, sprite.y)
+                return True
+        return False
 
     def _park(self, b):
         self.active.remove(b)

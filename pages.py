@@ -1,4 +1,5 @@
-"""The pages of the main window that keep themselves up to date: My fish, Wallpapers, Collection, Fish show.
+"""The pages of the main window that keep themselves up to date: My fish, Quests, Wallpapers, Collection,
+Fish show.
 
 Each takes (menu, parent), fills parent, and has refresh(), called about once a second: it changes only
 what is different, so nothing flickers and lists stay where you scrolled them."""
@@ -15,9 +16,12 @@ from theme import BG, PANEL, EDGE, CREAM, DIM, GOLD, TEAL, GREY, FONT, BOLD, but
 SMALL = ("Segoe UI", 9)
 GOOD, LOW, BAD = "#5cc46a", "#e8c040", "#d8504a"
 MEDALS = {1: "#f2c14e", 2: "#c4c8d4", 3: "#cd8b55"}
-NATURE_NOTES = {"Feisty": "flares quickly and often wins face-offs", "Shy": "keeps away from others, never flares",
-                "Zippy": "swims fast and rests little", "Lazy": "swims slowly and sleeps a lot",
-                "Curious": "visits your cursor and pokes sleepers", "Greedy": "races for food"}
+NATURE_NOTES = {"Feisty": "flares quickly and often wins face-offs. Scores higher in shows",
+                "Shy": "keeps away from others, never flares. Once bonded, brings presents twice as often",
+                "Zippy": "swims fast and rests little. Makes coins a little faster",
+                "Lazy": "swims slowly and sleeps a lot. Gets hungry more slowly",
+                "Curious": "visits your cursor and pokes sleepers. Sometimes finds a coin",
+                "Greedy": "races for food. Grows a little faster"}
 
 
 def hexed(colour):
@@ -220,6 +224,8 @@ class MyFish:
         self.section("About")
         self.line("Gender", pet.sex.title())
         self.line("Personality", f"{pet.nature}: {NATURE_NOTES[pet.nature]}")
+        if not game.sandbox:
+            self.line("Bond", lambda: self.app.hearts(pet) + ("  brings presents" if pet.bonded else ""))
         if pet.parents:
             self.line("Parents", " and ".join(pet.parents))
         if not game.sandbox:
@@ -275,8 +281,88 @@ class MyFish:
             return text + "The auto feeder feeds it."
         if pet.hunger >= g.HUNGRY:
             return text + "Feed it now!"
-        pace = 1 + g.MURK_RATE * game.murk                # algae makes them hungry sooner
+        pace = (1 + g.MURK_RATE * game.murk) * pet.perk("hunger", 1)     # algae makes them hungry sooner
         return text + f"Hungry in {plural(max(1, round((g.HUNGRY - pet.hunger) / pace / 60)), 'minute')}."
+
+
+class Quests:
+    """Today's quests, and what customers are asking for."""
+
+    def __init__(self, menu, parent):
+        self.menu, self.app = menu, menu.app
+        self.app.game.refresh_orders(time.time())
+        self.app.game.refresh_quests(time.time())
+        area, self.canvas, self.body = scroller(parent)
+        area.pack(fill="both", expand=True, pady=8)
+        self.shown = None
+        self.refresh()
+
+    def refresh(self):
+        game, now = self.app.game, time.time()
+        game.refresh_quests(now)
+        matching = [[p for p in game.own if game.matches(p, o)] for o in game.orders]
+        state = (tuple((q["kind"], q["have"]) for q in game.quests), tuple(id(o) for o in game.orders), game.can_skip(now), tuple(game.helpers),
+                 tuple(tuple((id(p), p.name, game.order_pay(p, o), p.shown, len(game.tank) > 1) for p in pets)
+                       for o, pets in zip(game.orders, matching)))
+        if state == self.shown:
+            return
+        self.shown = state
+        clear(self.body)
+        self.today()
+        self.heading("Customer requests", "Deliver a healthy adult for its sell value plus a bonus. No rush: "
+                     "they wait for you.")
+        if not game.orders:
+            label(self.body, "No requests left. A new one comes tomorrow.", pady=10).pack()
+        for order, pets in zip(game.orders, matching):
+            self.card(order, pets, game.can_skip(now))
+
+    def heading(self, title, note):
+        label(self.body, title, fg=GOLD, font=BOLD, anchor="w").pack(fill="x", pady=(8, 0))
+        label(self.body, note, fg=DIM, font=SMALL, anchor="w", justify="left", wraplength=850).pack(fill="x")
+
+    def today(self):
+        game = self.app.game
+        self.heading("Today's quests", f"Paid as soon as you finish one, and {g.ALL_QUESTS_BONUS} coins more for all "
+                     f"{g.QUESTS_A_DAY}. New ones tomorrow.")
+        for quest in game.quests:
+            _, need, coins = g.QUESTS[quest["kind"]]
+            done = game.quest_done(quest)
+            box = tk.Frame(self.body, bg=PANEL, padx=14, pady=6, highlightthickness=1, highlightbackground=EDGE)
+            box.pack(fill="x", pady=3, padx=(0, 6))
+            label(box, f"+{coins}", fg=GOLD, font=BOLD, width=6, anchor="e").pack(side="right")
+            label(box, "done" if done else f"{quest['have']}/{need}", fg=GOOD if done else DIM, font=BOLD,
+                  width=6).pack(side="right")
+            label(box, game.quest_name(quest), font=BOLD, anchor="w").pack(fill="x")
+            note = "" if done else self.hint(quest["kind"])
+            if note:
+                label(box, note, fg=DIM, font=SMALL, anchor="w").pack(fill="x")
+
+    def hint(self, kind):
+        if kind in ("algae", "coins") and self.app.game.helpers:
+            return "Your coin collectors may get there first. You can put them away on the Tank page."
+        return {"pet": "Each fish counts once every 10 minutes.",
+                "crab": "Click it before your fish chase it off."}.get(kind, "")
+
+    def card(self, order, pets, can_skip):
+        game = self.app.game
+        box = tk.Frame(self.body, bg=PANEL, padx=14, pady=10, highlightthickness=1, highlightbackground=EDGE)
+        box.pack(fill="x", pady=4, padx=(0, 6))
+        button(box, "Ask for another (1 a day)", lambda: self.skip(order), can_skip, gold=False).pack(side="right",
+                                                                                                    anchor="n")
+        label(box, f"Wanted: an adult {game.order_name(order)}", font=("Segoe UI", 13, "bold"),
+              anchor="w").pack(fill="x")
+        label(box, f"Pays its sell value + {order['bonus']} coins", fg=GOLD, font=BOLD, anchor="w").pack(fill="x")
+        if not pets:
+            label(box, "None of your fish match yet. Buy or breed one, and raise it.", fg=DIM, font=SMALL,
+                  anchor="w").pack(fill="x", pady=(6, 0))
+        for pet in pets:
+            can_go = not pet.shown or len(game.tank) > 1
+            button(box, f"Deliver {pet.name} {pet.sign}  -  {game.order_pay(pet, order)} coins",
+                   lambda p=pet: mytank.confirm_order(self.app, p, order), can_go).pack(anchor="w", pady=(6, 0))
+
+    def skip(self, order):
+        self.app.skip_order(order)
+        self.refresh()
 
 
 class Wallpapers:
@@ -358,7 +444,8 @@ class Book:
         tabs = ttk.Notebook(parent)
         tabs.pack(fill="both", expand=True)
         self.pages = {}
-        for key, title in (("types", "Types"), ("patterns", "Patterns"), ("combos", "Combinations")):
+        for key, title in (("types", "Types"), ("patterns", "Patterns"), ("combos", "Combinations"),
+                           ("rewards", "Rewards")):
             self.pages[key] = tk.Frame(tabs, bg=BG, padx=8, pady=8)
             tabs.add(self.pages[key], text=title)
         self.shown = None
@@ -366,7 +453,7 @@ class Book:
 
     def refresh(self):
         book = self.app.game.book
-        state = tuple((k, tuple(sorted(v))) for k, v in sorted(book.items()))
+        state = (tuple((k, tuple(sorted(v))) for k, v in sorted(book.items())), len(self.app.game.claimed))
         if state == self.shown:
             return
         self.shown = state
@@ -378,6 +465,22 @@ class Book:
         self.types_page(book)
         self.patterns_page(book)
         self.combos_page(book)
+        self.rewards_page()
+
+    def rewards_page(self):
+        game = self.app.game
+        rows = game.rewards()
+        milestones = [r for r in rows if ":" not in r[0]]
+        # the whole rows and columns are many: show the few you are closest to
+        sets = sorted((r for r in rows if ":" in r[0]), key=lambda r: (r[0] in game.claimed, -r[2] / r[3]))[:5]
+        page = self.pages["rewards"]
+        for n, (key, what, have, need, coins) in enumerate(milestones + sets):
+            done = key in game.claimed
+            column, row = (0, n) if n < len(milestones) else (3, n - len(milestones))
+            label(page, what, font=BOLD, anchor="w").grid(row=row, column=column, sticky="w", padx=(0, 12), pady=2)
+            label(page, "paid" if done else f"{min(have, need)}/{need}", fg=GOOD if done else DIM,
+                  font=SMALL).grid(row=row, column=column + 1, padx=6)
+            label(page, f"+{coins}", fg=GOLD, font=BOLD).grid(row=row, column=column + 2, sticky="e", padx=(6, 30))
 
     def types_page(self, book):
         page = self.pages["types"]
@@ -474,7 +577,7 @@ class Show:
         game.refresh_shows(time.time())
         show = game.shows[self.n]
         pets = [p for p in game.own if game.can_enter(p, self.n)]
-        guess = {id(p): game.beauty(p.genome, show["theme"]) + g.SHOW_FED for p in pets}
+        guess = {id(p): game.standing(p, show["theme"]) for p in pets}
         pets.sort(key=lambda p: -guess[id(p)])
         if self.choice not in pets:
             self.choice = pets[0] if pets else None

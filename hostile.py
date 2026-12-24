@@ -101,6 +101,8 @@ class Hostile:
         self.refund()
         got = back + (BOUNTY if bounty else 0)
         app.game.coins += BOUNTY if bounty else 0
+        if bounty:                              # you shooed it yourself
+            app.game.progress_quest("crab")
         crab.mode, crab.goal = "flee", self.edge()
         if got and not app.hidden:
             app.burst("silver" if got > 1 else "bronze", got, crab.x, crab.y - 20)
@@ -200,6 +202,8 @@ class Hostile:
             self.app.drop(event.x_root, event.y_root)
             return
         if patch in self.algae:
+            if event is not None:               # wiped by you, not grazed by a collector
+                self.app.game.progress_quest("algae")
             self.algae.remove(patch)
             x, y = patch.x, patch.y
             patch.destroy()

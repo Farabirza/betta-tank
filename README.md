@@ -40,7 +40,7 @@ To quit, right-click the fish or its tray icon and choose **Quit**.
 | `Ctrl+Alt+F` | Feeder on: click to drop pellets. `Esc`, right-click or the shortcut again to stop. It also stops after 30 s without a click. |
 | Right-click a fish | A short menu: status and hunger, feeder, medicine, breed, **Details...**, rename, **More** (share, sell, release, put away), **Take a photo**, **Open menu...**, sandbox |
 | Right-click the tray icon or the water | Feeder, **Add a fish from a code...**, **Take a photo**, **Open menu...**, sandbox, hide tank, quit |
-| **Open menu...** | The main window, with everything in one place: My fish, Shop (Today, Fish, Food, Decor, Upgrades), Wallpapers, Collection, Fish show, and Tank settings (names, sounds, crab raids, fish size, collectors, theme, shortcut). **Take a photo** is at the bottom of the sidebar and the sandbox switch is at the top |
+| **Open menu...** | The main window, with everything in one place: My fish, Shop (Today, Fish, Food, Decor, Upgrades), Quests, Wallpapers, Collection, Fish show, and Tank settings (names, sounds, crab raids, fish size, collectors, theme, shortcut). **Take a photo** is at the bottom of the sidebar and the sandbox switch is at the top |
 | Click a coin | Collect it: it bursts into sparks with a chime (switch **Coin sounds** off in the menu) |
 | Click a bubble | Pop it |
 | Click the crab or a patch of algae | Shoo the crab (5 coin bounty), wipe the algae off |
@@ -66,6 +66,50 @@ The feeder shortcut can be changed from the menu.
 - **Show names** writes each name and gender sign above its fish. Click a fish to see how long its
   food boosts have left.
 - **Fish size** sets how big they all are: 50%, 75%, 100%, 125% or 150%.
+
+## Quests
+
+**Open menu... > Quests** has two lists.
+
+**Today's quests** are three things to do yourself, new each day. Each is paid as soon as you finish it, and
+finishing all three pays 100 coins more.
+
+| Quest | Coins |
+|---|---|
+| Feed your fish 5 pellets by hand | 60 |
+| Wipe off 2 patches of algae | 60 |
+| Shoo the crab away | 80 |
+| Pick up 15 coins yourself | 50 |
+| Open 2 surprises | 80 |
+| Pet your fish 3 times (a click counts once every 10 minutes for each fish) | 40 |
+| Pop 15 bubbles | 30 |
+| Enter a fish show | 50 |
+
+The auto feeder, coin collectors and fish that chase the crab don't count. Nothing is lost if you skip a day.
+
+**Customer requests** are up to two customers, each after a particular fish: a tail, a pattern, or both.
+
+- Deliver a healthy **adult** that matches and you get its sell value **plus a bonus** (rarer patterns and
+  pricier tails pay more). The fish is gone for good, and the last fish in the tank can't go.
+- Requests never run out of time. A filled one is replaced the next day.
+- Don't fancy one? **Ask for another**, once a day.
+
+## Bond
+
+Each fish grows fond of you: a pellet you drop yourself counts, and so does a click (once every 10 minutes).
+The hearts show when you click it, and under **Details**. From three hearts it follows your cursor more, comes
+to say hello when the tank appears, and while well fed now and then brings you a gold coin. Pellets from the
+auto feeder don't count, and affection never fades.
+
+## Surprises
+
+Every 10 to 20 minutes of tank time, something nice may turn up. Click it before it goes:
+
+- a **bottle** drifting by (10 to 40 coins)
+- a **treasure chest** sinking to the floor (30 to 80 coins, or a few pieces of buff food)
+- a **rare visitor**, a fish with a rare pattern passing through (40 to 100 coins)
+
+**Open menu... > Tank** switches them off. The sandbox never has them.
 
 ## Breeding
 
@@ -115,7 +159,9 @@ Share a fish as a line of text, like `BETTA-AEPB4-KA6DY-...`:
 
 ## Collection book
 
-**Open menu... > Collection**. It records every look you have ever owned,
+**Open menu... > Collection**. Its **Rewards** tab pays coins for milestones: 5, 10 and 15 types; 4, 8 and 11
+patterns; 10 to 165 combinations; and 500 for every type in one pattern, or every pattern on one type. It records
+every look you have ever owned,
 even after you sell the fish:
 
 - **Types:** the 15 tails, as a picture once found and a `?` until then.
@@ -199,14 +245,14 @@ Choose **Try the sandbox** at the top of the main window, or in the right-click 
 - **Personality:** every fish has one, shown when you click or right-click it. A tank gets a mix of
   them. Babies get their own, not their parents'.
 
-  | Personality | How it behaves |
-  |---|---|
-  | Feisty | flares quickly and often, picks face-offs and usually wins them |
-  | Shy | keeps away from other fish and never flares |
-  | Zippy | swims much faster and rests little |
-  | Lazy | swims slowly, rests long and sleeps a lot |
-  | Curious | visits your cursor and pokes sleeping fish |
-  | Greedy | races for food |
+  | Personality | How it behaves | Its edge |
+  |---|---|---|
+  | Feisty | flares quickly and often, picks face-offs and usually wins them | +6 points in fish shows |
+  | Shy | keeps away from other fish and never flares | once bonded, brings presents twice as often |
+  | Zippy | swims much faster and rests little | coins come 10% faster |
+  | Lazy | swims slowly, rests long and sleeps a lot | gets hungry 20% more slowly |
+  | Curious | visits your cursor and pokes sleeping fish | finds a coin every 20 minutes or so |
+  | Greedy | races for food | every fourth pellet counts as one meal more |
 - **Bubble nest:** a fed, healthy adult builds one at the top of the screen. Click it to pop it.
   It also breaks up when its builder gets hungry.
 - **Bubbles:** after eating, when it dashes or flicks its tail, and while it rests or sleeps.
@@ -370,13 +416,14 @@ moves a little either way. Once you buy it, nothing else is on sale until tomorr
 | `game.py` | Rules: timers, prices, gold and diamond chances |
 | `betta_tank.py` | The app: feeder, coins, decorations, menus |
 | `mytank.py` | The small boxes: names, confirming, colours, fish codes, the share card |
-| `pages.py` | The My fish (with details), wallpaper, collection and fish show pages |
+| `pages.py` | The My fish (with details), quests, wallpaper, collection and fish show pages |
 | `fish.py` | How one fish looks, swims and eats |
 | `sprite.py` | The small transparent window everything is drawn in |
 | `bubbles.py` | Bubble effects |
 | `social.py` | What fish do to each other, and the drop-in |
 | `nest.py` | The bubble nest and its eggs |
 | `hostile.py` | The crab raider and the algae |
+| `surprise.py` | The bottle, the treasure chest and the rare visitor |
 | `tools/card.py` | Draws the fish card on `sprites/items/card_frame.png` (Pillow, only when you open Share fish) |
 | `theme.py` | The colours and widget styles every window shares (dark purple, cream, gold) |
 | `gamemenu.py` | The main menu window (built when opened, destroyed when closed; no animation) |
