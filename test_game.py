@@ -4,6 +4,7 @@ import os
 import random
 import tempfile
 import unittest
+from unittest import mock
 
 import game as g
 import genes
@@ -268,6 +269,7 @@ class Rules(unittest.TestCase):
 
     def test_fish_do_not_drop_in_step(self):
         game = g.Game(0)
+        game.rng = random.Random(1)                     # by pure luck, some may share a second
         pets = [g.Pet("veiltail", f"F{i}", xp=50, hunger=0) for i in range(5)]
         game.fish.extend(pets)
         first = {}
@@ -599,6 +601,19 @@ class RandomFish(unittest.TestCase):
             self.assertEqual(genes.type_of(genome), kind)
 
 
+class Away(unittest.TestCase):
+    def test_a_lazy_fish_hungers_slowly_while_you_are_away_too(self):
+        with mock.patch.dict(g.PERKS, {"Lazy": {"hunger": 0.8}}), tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            for nature, hunger in (("Lazy", 800), ("Shy", 1000)):
+                game = g.Game(0)
+                game.own[:] = [g.Pet("veiltail", "a", hunger=0, nature=nature)]
+                game.save(path)
+                self.assertAlmostEqual(g.Game.load(path, 1000).own[0].hunger, hunger)      # closed
+                game.tick(1000)                                                            # asleep
+                self.assertAlmostEqual(game.own[0].hunger, hunger)
+
+
 class TankThemes(unittest.TestCase):
     NOON, MIDNIGHT = 1_800_000_000, 1_800_000_000
 
@@ -635,6 +650,25 @@ class TankThemes(unittest.TestCase):
         self.assertEqual(game.scheduled_wallpaper(noon + 600), a)
         game.set_theme_mode("nonsense")
         self.assertEqual(game.theme_mode, "daily")
+
+    def test_the_theme_chooses_once_a_day_or_time_of_day(self):
+        noon, midnight, tomorrow = self.moments()
+        game = g.Game(0)
+        game.backgrounds = {"sunlit", "reef"}
+        game.set_theme_mode("daily")
+        self.assertIsNotNone(game.theme_due(noon))
+        for key in ("ruins", "frozen", "crystal"):                   # owning more shifts the rotation...
+            game.backgrounds.add(key)
+            self.assertIsNone(game.theme_due(noon + 60))             # ...but not today's choice
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game.save(path)
+            back = g.Game.load(path, noon)
+        self.assertIsNone(back.theme_due(noon + 120))                # nor does a restart
+        self.assertIsNotNone(back.theme_due(tomorrow))
+        back.backgrounds.add("moonlit")
+        back.set_theme_mode("daynight")
+        self.assertEqual([back.theme_due(t) for t in (noon, noon + 60, midnight)], ["sunlit", None, "moonlit"])
 
     def test_the_theme_is_saved(self):
         game = g.Game(0)

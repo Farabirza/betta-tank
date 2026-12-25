@@ -158,8 +158,8 @@ def foreground_app():
 
 
 # Full-screen parts of Windows itself, which must not hide the tank.
-DESKTOP = ("Progman", "WorkerW")
-SHELL_APPS = ("searchhost.exe", "startmenuexperiencehost.exe", "shellexperiencehost.exe")
+DESKTOP = ("Progman", "WorkerW", "XamlExplorerHostIslandWindow")      # the last is Alt+Tab and Task View
+SHELL_APPS = ("searchhost.exe", "startmenuexperiencehost.exe", "shellexperiencehost.exe", "snippingtool.exe")
 
 
 def fullscreen_busy(state):

@@ -116,7 +116,6 @@ class App:
         self.surprises = surprise.Surprises(self)
         self.dialogs = []
         self.eyed_told = None                    # the clutch whose "eyes" we have said so about
-        self.last_theme = None                   # the wallpaper the theme last asked for
         self.game_menu, self.menu_open = None, False      # the main window; is a right-click menu up?
         self.game.refresh_daily(time.time())
         ordered = self.game.refresh_orders(time.time())
@@ -353,7 +352,10 @@ class App:
                 self.eyed_told = game.clutch["ready"]
                 self.say("The eggs have little eyes now:\nthey will hatch soon!", 5)
 
-    def nest_click(self):
+    def nest_click(self, event=None):
+        if event is not None and self.overlay:        # feeding: the click is for the water
+            self.drop(event.x_root, event.y_root)
+            return
         game = self.game
         if game.clutch and self.nest and self.nest.eggs:
             left = max(0, game.clutch["ready"] - time.time())
@@ -843,7 +845,7 @@ class App:
             m.add_command(label="Details...", command=lambda: self.show_game_menu("fish", fish.pet))
             m.add_command(label="Rename...", command=lambda: mytank.ask_name(self, fish.pet))
             more = tk.Menu(m, tearoff=0)
-            more.add_command(label="Share fish (card and code)...", state="disabled" if fish.pet.hidden else "normal",
+            more.add_command(label="Share fish (card and code)...", state="disabled" if fish.pet.hidden or game.sandbox else "normal",
                              command=lambda: self.share_fish(fish.pet))
             alone = "normal" if len(self.fishes) > 1 else "disabled"
             more.add_command(label="Put this fish away", state=alone,
@@ -888,6 +890,9 @@ class App:
         """The main window, on this page.  With a fish: on My fish, showing its details."""
         self.stop_feeding()
         if self.game_menu and self.game_menu.alive():
+            if self.game_menu.win.state() != "normal":    # minimised, or put away with the tank
+                self.game_menu.win.deiconify()
+                self.game_menu.refresh()
             self.game_menu.show(page, pet)
             self.game_menu.win.lift()
             self.game_menu.win.focus_force()
@@ -1114,7 +1119,7 @@ class App:
         return image, path
 
     def share_fish(self, pet):
-        if pet.hidden:
+        if pet.hidden or self.game.sandbox:           # a made-up fish would come cheap to your real tank
             return
         self.stop_feeding()
         made = self.make_card(pet)
@@ -1254,18 +1259,16 @@ class App:
             self.say("I couldn't change your wallpaper.", 4)
 
     def check_theme(self, now):
-        """Day and night, or a new wallpaper each day: change it when the theme's choice changes,
-        so a wallpaper you pick yourself stays until then."""
-        key = self.game.scheduled_wallpaper(now)
-        if key and key != self.last_theme:
-            self.last_theme = key
+        """Day and night, or a new wallpaper each day: change it when its time comes, so a
+        wallpaper you pick yourself stays until then."""
+        key = self.game.theme_due(now)
+        if key:
             if key != self.game.wallpaper and self.game.use_wallpaper(key):
                 self.apply_wallpaper()
-                self.persist()
+            self.persist()
 
     def set_theme(self, mode):
         self.game.set_theme_mode(mode)
-        self.last_theme = None
         if mode == "daynight":                        # what is on now becomes this time of day's
             self.game.pick_for_period(self.game.wallpaper, time.time())
         self.check_theme(time.time())
@@ -1427,6 +1430,7 @@ class App:
         self.stop_feeding()
         d = tk.Toplevel(self.root)
         d.title("Feeder shortcut")
+        self.dialogs.append(d)                        # above the fish, and hidden with the tank
         d.attributes("-topmost", True)
         d.resizable(False, False)
         tk.Label(d, padx=30, pady=20, text="Press the new shortcut\n"

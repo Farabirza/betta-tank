@@ -2,7 +2,7 @@
 import random
 import tkinter as tk
 
-from sprite import KEY
+from sprite import KEY, Sprite
 
 ROWS = (12, 9, 6, 3)                       # bubbles per row, from the surface down
 FULL = sum(ROWS)
@@ -25,6 +25,8 @@ class Nest:
         self.owner, self.x, self.pictures = owner, x, pictures
         self.spots, self.count, self.eggs, self.placed, self.progress = spots(), 0, False, [], 0.0
         self.win = tk.Toplevel(root)
+        if Sprite.hidden:                          # it shows up when the tank does
+            self.win.withdraw()
         self.win.overrideredirect(True)
         self.win.attributes("-topmost", True)
         self.win.attributes("-transparentcolor", KEY)
@@ -32,7 +34,7 @@ class Nest:
         self.canvas = tk.Canvas(self.win, width=WIDTH, height=HEIGHT, bg=KEY, highlightthickness=0,
                                 bd=0, cursor="hand2")
         self.canvas.pack()
-        self.canvas.bind("<Button-1>", lambda e: on_click())
+        self.canvas.bind("<Button-1>", on_click)
 
     def place(self, x, top):
         self.x = x

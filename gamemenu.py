@@ -3,7 +3,7 @@ boxes (names, confirming, fish codes) is in here.
 
 Light on purpose: built when you open it, destroyed when you close it, flat widgets, no
 animation.  It looks once a second for what changed and leaves the rest alone, and does nothing
-while the tank is hidden."""
+while the window is out of sight."""
 import os
 import time
 import tkinter as tk
@@ -155,7 +155,7 @@ class GameMenu:
     def tick(self):
         if not self.alive():
             return
-        if not self.app.hidden:
+        if self.win.winfo_viewable():        # you can open it while the tank is hidden
             self.refresh()
         self.win.after(1000, self.tick)
 

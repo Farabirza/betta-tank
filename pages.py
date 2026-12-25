@@ -145,7 +145,7 @@ class MyFish:
 
         enable(self.toggle_button, pet and game.can_toggle(pet), text="Put away" if pet and pet.shown else "Show in tank")
         enable(self.rename_button, pet)
-        enable(self.share_button, pet and not pet.hidden)
+        enable(self.share_button, pet and not pet.hidden and not game.sandbox)
         can_go = pet and (not pet.shown or len(game.tank) > 1)
         enable(self.release_button, can_go)
         if self.sell_button:

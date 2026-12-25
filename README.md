@@ -176,7 +176,7 @@ Share a fish as a line of text, like `BETTA-AEPB4-KA6DY-...`:
 
 - **Share fish (card and code)...** (right-click a fish > More) makes a card with its picture, name, type,
   personality, stage and coins earned. Copy the code, copy the card picture to paste into a chat, or save it in
-  Pictures\Betta Tank. A mystery baby has none yet.
+  Pictures\Betta Tank. A mystery baby has none yet, and sandbox fish can't be shared.
 - **Add a fish from a code...** (right-click menu) takes a pasted code, shows the fish, and adds it
   as a **baby** for 50 coins (free in the sandbox). It still has to grow up, and its gender is new.
 - The code holds the fish's colours, pattern, tail and hidden traits, so its babies come out the same
@@ -220,7 +220,7 @@ which builds the nest for you:
   - **Day and night** uses one wallpaper from 7:00 to 19:00 and another after that. At first these are
     *Sunlit Seascape* and *Moonlit Depths* if you own them. Pick one in **Open menu... > Wallpapers** and it
     becomes the one for the time of day it is now.
-  - A wallpaper you pick yourself stays until the theme next changes it.
+  - A wallpaper you buy or pick yourself stays until the next day, or time of day, also if you restart the game.
 
 ## Sandbox mode
 

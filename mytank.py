@@ -55,7 +55,10 @@ def ask_name(app, pet, title="Rename fish"):
 
 
 def forfeit(app, pet):
-    return "\nIt will drop out of its tournament." if pet is app.game.cup_pet else ""
+    """What else you lose when this fish goes."""
+    game = app.game
+    return (("\nIt will drop out of its tournament." if pet is game.cup_pet else "")
+            + ("\nIt is guarding eggs: they will be lost." if game.clutch and pet is game.keeper else ""))
 
 
 def confirm_release(app, pet):

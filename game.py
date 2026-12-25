@@ -391,6 +391,7 @@ class Game:
         self.surprises = True            # bottles, chests and visitors turn up now and then
         self.theme_mode = "off"          # how wallpapers change by themselves
         self.theme_picks = {}            # "day" / "night" -> wallpaper key
+        self.theme_done = ""             # the day, or time of day, the theme last chose for
         self.clutch = None               # eggs in the bubble nest: {"owner", "genes", "ready", "x"}
         self.keeper = None               # the fish that guards those eggs
         self.rescued = None              # where a damaged save was kept, if this one was
@@ -435,9 +436,19 @@ class Game:
             return key if key in self.backgrounds else None
         return None
 
+    def theme_due(self, now):
+        """The wallpaper to change to, once a day or time of day: until the next one, whatever you
+        buy or pick stays, also after a restart.  None for no change."""
+        key = self.scheduled_wallpaper(now)
+        turn = self.period(now) if self.theme_mode == "daynight" else time.strftime("%Y-%m-%d", time.localtime(now))
+        if not key or turn == self.theme_done:
+            return None
+        self.theme_done = turn
+        return key
+
     def set_theme_mode(self, mode):
         if mode in THEME_MODES:
-            self.theme_mode = mode
+            self.theme_mode, self.theme_done = mode, ""
 
     def pick_for_period(self, key, now):
         """Day and night: the wallpaper you choose is the one for this time of day from now on."""
@@ -748,7 +759,7 @@ class Game:
         for pet in self.tank:
             gone = away or dt > GAP
             if gone:                                    # hunger stops at "hungry"
-                pet.hunger = max(pet.hunger, min(pet.hunger + dt, HUNGRY))
+                pet.hunger = max(pet.hunger, min(pet.hunger + dt * pet.perk("hunger", 1), HUNGRY))
             else:
                 pet.hunger += dt * (1 + MURK_RATE * self.murk) * pet.perk("hunger", 1)
             if "autofeeder" in self.owned and pet.wants_food() and pet.hunger >= AUTO_FEED:
@@ -1216,7 +1227,7 @@ class Game:
                 "original_wallpaper": self.original_wallpaper,
                 "food": self.food, "feed": self.feed, "packs": self.packs, "rooms": self.rooms,
                 "bought": self.bought, "book": {k: sorted(v) for k, v in self.book.items()}, "shows": self.shows, "clutch": clutch,
-                "theme": {"mode": self.theme_mode, **self.theme_picks},
+                "theme": {"mode": self.theme_mode, "done": self.theme_done, **self.theme_picks},
                 "orders": self.orders, "orders_day": self.orders_day, "skip_day": self.skip_day,
                 "quests": self.quests, "quests_day": self.quests_day,
                 "claimed": sorted(self.claimed), "surprises": self.surprises,
@@ -1325,6 +1336,7 @@ class Game:
             game.surprises = bool(data.get("surprises", True))
             theme = data.get("theme", {})
             game.theme_mode = theme.get("mode") if theme.get("mode") in THEME_MODES else "off"
+            game.theme_done = str(theme.get("done") or "")
             game.theme_picks = {p: theme[p] for p in ("day", "night") if theme.get(p) in BACKGROUNDS}
             clutch = data.get("clutch")
             if isinstance(clutch, dict):                  # damaged eggs are just forgotten
@@ -1381,6 +1393,6 @@ class Game:
             return fresh
         away = max(0.0, now - game.last)               # closing the app never makes fish sick
         for pet in game.tank:
-            pet.hunger = max(pet.hunger, min(pet.hunger + away, HUNGRY))
+            pet.hunger = max(pet.hunger, min(pet.hunger + away * pet.perk("hunger", 1), HUNGRY))
         game.last = now
         return game

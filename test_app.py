@@ -379,6 +379,46 @@ class Eggs(AppCase):
         self.assertEqual((bool(app.game.clutch), app.game.coins), (True, 200 - g.BREED_COST))
 
 
+class NestAndShortcut(AppCase):
+    def nest(self, app):
+        return b.Nest(app.root, app.game.own[0], 500, 0, [app.picture(b.ITEMS, f"bubble_{i}.png") for i in range(3)],
+                      app.nest_click)
+
+    def test_you_are_warned_before_the_eggs_lose_their_guard(self):
+        app = self.start(100)
+        dad, mum = app.game.own[:2]
+        app.nest = self.nest(app)
+        app.nest.fill()
+        app.lay_eggs(dad, mum)
+        order = {"type": None, "pattern": None, "bonus": 5}
+        for pet, warned in ((dad, True), (mum, False)):
+            for d in (mytank.confirm_sell(app, pet), mytank.confirm_release(app, pet),
+                      mytank.confirm_order(app, pet, order)):
+                self.assertEqual("eggs" in " ".join(texts(d)), warned)
+
+    def test_the_feeder_feeds_through_a_nest(self):
+        app = self.start(100)
+        app.nest = self.nest(app)
+        event = mock.Mock(x_root=500, y_root=20)
+        app.overlay = tk.Toplevel(app.root)
+        app.nest_click(event)
+        self.assertEqual((app.nest is None, len(app.pellets)), (False, 1))
+        app.stop_feeding()
+        app.nest_click(event)
+        self.assertIsNone(app.nest)
+
+    def test_a_nest_stays_out_of_sight_with_the_tank(self):
+        app = self.start(100)
+        self.assertEqual(self.nest(app).win.state(), "withdrawn")
+        with mock.patch.object(b.Sprite, "hidden", False):
+            self.assertEqual(self.nest(app).win.state(), "normal")
+
+    def test_the_shortcut_box_is_kept_above_the_fish(self):
+        app = self.start(100)
+        app.ask_shortcut()
+        self.assertEqual([d.title() for d in app.dialogs], ["Feeder shortcut"])
+
+
 class Leaving(AppCase):
     def test_quitting_banks_the_coins_on_the_floor(self):
         app = self.start(5)
@@ -452,7 +492,33 @@ class Menu(AppCase):
         self.assertEqual((len(app.game.own), app.game.own[-1].stage, app.game.coins), (4, "baby", 150))
 
 
+    def test_sandbox_fish_cannot_be_shared(self):
+        app = self.start(100)
+        with mock.patch.object(app, "make_card", return_value=None) as made:
+            app.share_fish(app.game.own[0])
+            self.assertEqual(made.call_count, 1)
+            app.set_sandbox(True)
+            app.share_fish(app.game.play[0])
+            self.assertEqual(made.call_count, 1)
+        app.show_game_menu("fish")
+        self.assertEqual([x["state"] for x in buttons(app.game_menu.view) if x["text"] == "Share..."], ["disabled"])
+
+
 class OneWindow(AppCase):
+    def test_it_comes_back_when_minimised_or_put_away_with_the_tank(self):
+        app = self.start(100)
+        app.show_game_menu("fish")
+        window = app.game_menu.win
+        for away in (window.withdraw, window.iconify):
+            away()
+            app.root.update()
+            self.assertNotEqual(window.state(), "normal")
+            app.show_game_menu("fish")
+            app.root.update()
+            self.assertEqual(window.state(), "normal")
+        self.assertIs(app.game_menu.win, window)
+        self.assertEqual(self.errors, [])
+
     def test_every_page_opens_in_the_same_window(self):
         app = self.start(5000)
         app.game.backgrounds |= {"reef", "sunlit"}
@@ -732,6 +798,22 @@ class Screen(AppCase):
         with mock.patch.object(win, "work_area", lambda: (0, 0, 0, 0)):
             app.fit_screen()
         self.assertEqual(app.right, before)
+
+
+class Fullscreen(unittest.TestCase):
+    def test_windows_own_overlays_do_not_hide_the_tank(self):
+        def rect(hwnd, ref):                                  # covers any screen
+            ref._obj.right = ref._obj.bottom = 100_000
+
+        with mock.patch.object(win, "user32") as user32:
+            user32.IsZoomed.return_value = 0
+            user32.GetSystemMetrics.return_value = 1000
+            user32.GetWindowRect.side_effect = rect
+            for program, kind, busy in (("SnippingTool.exe", "XamlWindow", False),
+                                        ("explorer.exe", "XamlExplorerHostIslandWindow", False),
+                                        ("game.exe", "UnrealWindow", True)):
+                with mock.patch.object(win, "window_info", return_value=(1, program, kind)):
+                    self.assertEqual(win.fullscreen_busy(2), busy, program)
 
 
 class Files(AppCase):
