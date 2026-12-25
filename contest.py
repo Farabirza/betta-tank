@@ -1,0 +1,299 @@
+"""Stats, stamina, today's condition and mood, training and the tournament ladder.  Rules only.
+
+Functions take the game and its fish, so this module needs nothing from game.py and a later
+kind of contest (a race) can use the same stats, stamina and form.
+"""
+import math
+import random
+import time
+
+import genes
+
+STATS = ("strength", "agility", "toughness", "focus")
+STAT_CAP = 100             # as far as training goes
+BIRTH_CAP = 50             # and as far as anyone is born with
+INHERIT = 0.35             # share of the parents' average a baby starts with, on top of its own luck
+STAMINA = 100
+RECOVER = 8 * 60 * 60      # seconds from empty to full, game open or not
+TRAIN_COST = 20
+TRAIN_GAIN = 5             # points at the bottom, fewer near the cap
+
+# (name, what it adds to a fish's performance): rolled anew each day
+CONDITIONS = (("Poor", -0.12), ("Fair", -0.05), ("Good", 0.0), ("Great", 0.06), ("Peak", 0.12))
+MOODS = (("Gloomy", -0.08), ("Calm", 0.0), ("Cheerful", 0.04), ("Fired up", 0.09))
+CONDITION_ODDS, MOOD_ODDS = (1, 2, 4, 2, 1), (2, 4, 3, 1)
+
+# (name, stamina to enter, coins for gold, silver, bronze, the rivals' usual stat)
+LEVELS = (("Local", 50, (150, 80, 40), 19),
+          ("Regional", 60, (400, 200, 100), 40),
+          ("National", 70, (800, 400, 200), 62),
+          ("International", 80, (1500, 700, 350), 80))
+RIVAL_SPREAD = 8
+ENTRANTS = 8
+ROUNDS = ("Quarter-final", "Semi-final", "Final")
+BRONZE_MATCH = "Third-place match"
+PLACES = {1: "gold", 2: "silver", 3: "bronze"}
+
+# a flare-off leans on these; agility matters more in the races to come
+FLARE_WEIGHTS = {"strength": 0.35, "toughness": 0.25, "focus": 0.25, "agility": 0.15}
+FEISTY_EDGE, GIANT_EDGE = 4, 3
+EDGE = 2.2                 # how strongly the better fish is favoured in each exchange
+NERVE = 100
+
+
+# ------------------------------------------------------------ stats
+def clamp(value, top=STAT_CAP):
+    return min(max(int(round(value)), 1), top)
+
+
+def fresh(rng=random):
+    """The stats of a fish with no known parents."""
+    return {s: rng.randint(10, 30) for s in STATS}
+
+
+def inherit(mum, dad, rng=random):
+    """A baby's: its own luck, plus part of what its parents have become."""
+    return {s: clamp(rng.randint(5, 25) + INHERIT * (mum[s] + dad[s]) / 2 + rng.randint(-3, 3), BIRTH_CAP)
+            for s in STATS}
+
+
+def read_stats(data):
+    """Saved stats, or None if they are missing or damaged."""
+    try:
+        return {s: clamp(data[s]) for s in STATS}
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return None
+
+
+# ------------------------------------------------------------ stamina and form
+def stamina(pet, now):
+    """What it has now: it recovers by itself, whether the game is open or not."""
+    since = max(0.0, now - pet.stamina_at)
+    return min(STAMINA, pet.stamina + since * STAMINA / RECOVER)
+
+
+def spend(pet, cost, now):
+    left = stamina(pet, now)
+    if left < cost:
+        return False
+    pet.stamina, pet.stamina_at = left - cost, now
+    return True
+
+
+def full_in(pet, now):
+    """Seconds until it is rested."""
+    return max(0.0, (STAMINA - stamina(pet, now)) * RECOVER / STAMINA)
+
+
+def form(game, pet, now):
+    """(condition, mood) today, as indexes.  The day's luck belongs to the fish, so renaming it or
+    asking again changes nothing; care nudges it."""
+    day = time.strftime("%Y-%m-%d", time.localtime(now))
+    rng = random.Random(f"form{day}{genes.art_id(pet.genome)}")
+    condition = rng.choices(range(len(CONDITIONS)), CONDITION_ODDS)[0]
+    mood = rng.choices(range(len(MOODS)), MOOD_ODDS)[0]
+    if game.murk >= 3:                     # dirty water
+        condition -= 1
+    mood += pet.bonded
+    if pet.mood != "Full":                 # peckish, hungry or sick
+        mood -= 1
+    return (min(max(condition, 0), len(CONDITIONS) - 1), min(max(mood, 0), len(MOODS) - 1))
+
+
+# ------------------------------------------------------------ training
+def why_not_train(game, pet, now):
+    """"" if it can train now, else the reason."""
+    if game.sandbox or pet not in game.own:
+        return "not in the sandbox"
+    if pet.stage == "baby":
+        return "too young"
+    if pet.mood != "Full":
+        return "sick: give it medicine" if pet.sick else "feed it first"
+    if stamina(pet, now) < TRAIN_COST:
+        return "too tired"
+    return ""
+
+
+def train(game, pet, stat, now):
+    """One session.  Returns the points gained, 0 if it could not train."""
+    if stat not in STATS or why_not_train(game, pet, now) or pet.stats[stat] >= STAT_CAP:
+        return 0
+    spend(pet, TRAIN_COST, now)
+    gain = max(1, round(TRAIN_GAIN * (1 - pet.stats[stat] / 120)))
+    gain = min(gain, STAT_CAP - pet.stats[stat])
+    pet.stats[stat] += gain
+    return gain
+
+
+# ------------------------------------------------------------ a match
+def power(entrant):
+    """How hard a fish flares on the day."""
+    base = sum(entrant["stats"][s] * w for s, w in FLARE_WEIGHTS.items())
+    base += FEISTY_EDGE * (entrant["nature"] == "Feisty")
+    base += GIANT_EDGE * genes.phenotype(entrant["genes"])["giant"]
+    return (base + 20) * (1 + CONDITIONS[entrant["condition"]][1] + MOODS[entrant["mood"]][1])
+
+
+def duel(a, b, rng):
+    """(0 if a wins else 1, the exchanges as (a's nerve, b's nerve, who landed it))."""
+    strong, weak = power(a) ** EDGE, power(b) ** EDGE
+    nerve, steps = [NERVE, NERVE], []
+    while min(nerve) > 0:
+        who = 0 if rng.random() < strong / (strong + weak) else 1
+        nerve[1 - who] = max(0, nerve[1 - who] - rng.randint(12, 22))
+        steps.append((nerve[0], nerve[1], who))
+    return (0 if nerve[0] > 0 else 1), steps
+
+
+# ------------------------------------------------------------ the tournament
+def entrant(game, pet, now):
+    """Your fish as it goes in: fixed for the whole run."""
+    condition, mood = form(game, pet, now)
+    return {"name": pet.name, "genes": pet.genome, "stats": dict(pet.stats), "nature": pet.nature,
+            "condition": condition, "mood": mood}
+
+
+def rival(level, name, kinds, rng):
+    usual = LEVELS[level][3]
+    genome = genes.random_fish(rng.choice(kinds), rng)
+    return {"name": name, "genes": genome,
+            "stats": {s: clamp(usual + rng.randint(-RIVAL_SPREAD, RIVAL_SPREAD)) for s in STATS},
+            "nature": rng.choice(("Feisty", "Shy", "Zippy", "Lazy", "Curious", "Greedy")),
+            "condition": rng.choices(range(len(CONDITIONS)), CONDITION_ODDS)[0],
+            "mood": rng.choices(range(len(MOODS)), MOOD_ODDS)[0]}
+
+
+def why_not_enter(game, pet, level, now):
+    if game.sandbox or pet not in game.own:
+        return "not in the sandbox"
+    if game.cup:
+        return "a tournament is under way"
+    if pet.stage != "adult":
+        return "not grown up yet"
+    if pet.mood != "Full":
+        return "sick: give it medicine" if pet.sick else "feed it first"
+    if level > pet.rank:
+        return f"place top 3 at {LEVELS[level - 1][0]} first"
+    if stamina(pet, now) < LEVELS[level][1]:
+        return f"too tired: needs {LEVELS[level][1]} stamina"
+    return ""
+
+
+def enter(game, pet, level, kinds, names):
+    """Sign up.  The stamina is spent now.  True if it got in."""
+    now = game.last
+    if not 0 <= level < len(LEVELS) or why_not_enter(game, pet, level, now):
+        return False
+    spend(pet, LEVELS[level][1], now)
+    pool = [n for n in names if n != pet.name]
+    others = [rival(level, name, kinds, game.rng) for name in game.rng.sample(pool, ENTRANTS - 1)]
+    order = list(range(ENTRANTS))
+    game.rng.shuffle(order)
+    game.cup = {"level": level, "round": 0, "order": order, "bronze": [], "results": [],
+                "entrants": [entrant(game, pet, now)] + others}
+    game.cup_pet = pet
+    return True
+
+
+def pairs(cup):
+    """The matches of this round, as pairs of entrant numbers."""
+    order = cup["order"]
+    matches = [(order[i], order[i + 1]) for i in range(0, len(order), 2)]
+    return matches + ([tuple(cup["bronze"])] if cup["round"] == 2 and cup["bronze"] else [])
+
+
+def next_match(cup):
+    """(round name, your rival's entrant number): what you play next."""
+    for a, b in pairs(cup):
+        if 0 in (a, b):
+            name = BRONZE_MATCH if (a, b) == tuple(cup["bronze"]) else ROUNDS[cup["round"]]
+            return name, b if a == 0 else a
+    return None
+
+
+def play(game):
+    """Decide your next match, and everyone else's in that round.  The result is settled and paid
+    here; what is returned is only for watching it.  None if there is no run."""
+    cup = game.cup
+    if not cup:
+        return None
+    level, number = cup["level"], cup["round"]
+    name, foe = next_match(cup)
+    me, them = cup["entrants"][0], cup["entrants"][foe]
+    mine, winners, losers = None, [], []
+    for a, b in pairs(cup):
+        if 0 in (a, b):
+            a, b = 0, b if a == 0 else a
+        won, steps = duel(cup["entrants"][a], cup["entrants"][b], game.rng)
+        winner, loser = (a, b) if won == 0 else (b, a)
+        if a == 0:
+            mine = {"round": name, "level": level, "me": me, "them": them, "steps": steps, "won": won == 0}
+        cup["results"].append([number, a, b, winner])
+        if (a, b) != tuple(cup["bronze"]) and tuple(sorted((a, b))) != tuple(sorted(cup["bronze"])):
+            winners.append(winner)
+            losers.append(loser)
+    place = None
+    if number == 0:
+        cup["order"], done = winners, 0 not in winners
+    elif number == 1:
+        cup["order"], cup["bronze"], done = winners, losers, False
+    else:
+        done = True
+        if name == BRONZE_MATCH:
+            place = 3 if mine["won"] else None
+        else:
+            place = 1 if mine["won"] else 2
+    cup["round"] += 1
+    mine.update(done=done, place=place, prize=finish(game, place) if done else 0)
+    return mine
+
+
+def finish(game, place):
+    """End the run.  A top-three finish pays, gives a trophy and opens the next level."""
+    cup, pet = game.cup, game.cup_pet
+    game.cup = game.cup_pet = None
+    if not place:
+        return 0
+    level = cup["level"]
+    prize = LEVELS[level][2][place - 1]
+    game.coins += prize
+    key = f"{level}:{place}"
+    pet.trophies[key] = pet.trophies.get(key, 0) + 1
+    pet.rank = max(pet.rank, min(level + 1, len(LEVELS) - 1))
+    return prize
+
+
+def read_cup(data):
+    """A saved run.  Raises if it is damaged."""
+    number, level = int(data["round"]), int(data["level"])
+    entrants = []
+    for e in data["entrants"]:
+        genome, stats = genes.clean(e["genes"]), read_stats(e["stats"])
+        condition, mood = int(e["condition"]), int(e["mood"])
+        if not genome or not stats or not 0 <= condition < len(CONDITIONS) or not 0 <= mood < len(MOODS):
+            raise ValueError("entrant")
+        entrants.append({"name": str(e["name"]), "genes": genome, "stats": stats, "nature": str(e["nature"]),
+                         "condition": condition, "mood": mood})
+    order, bronze = [int(i) for i in data["order"]], [int(i) for i in data["bronze"]]
+    seeds = order + bronze
+    if (len(entrants) != ENTRANTS or not 0 <= level < len(LEVELS) or not 0 <= number < len(ROUNDS)
+            or len(order) != ENTRANTS >> number or len(bronze) != (2 if number == 2 else 0)
+            or len(set(seeds)) != len(seeds) or not all(0 <= i < ENTRANTS for i in seeds) or 0 not in seeds):
+        raise ValueError("bracket")
+    results = [[int(v) for v in r] for r in data["results"]]
+    return {"level": level, "round": number, "order": order, "bronze": bronze, "results": results,
+            "entrants": entrants}
+
+
+def read_trophies(data):
+    """{"level:place": how many} from the save."""
+    keys = {f"{level}:{place}" for level in range(len(LEVELS)) for place in PLACES}
+    if not isinstance(data, dict):
+        return {}
+    return {k: min(v, 9999) for k, v in data.items() if k in keys and type(v) is int and v > 0}
+
+
+def clock(seconds):
+    """"2h 5m" """
+    minutes = math.ceil(seconds / 60)
+    return f"{minutes // 60}h {minutes % 60}m" if minutes >= 60 else f"{minutes}m"

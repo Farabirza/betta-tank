@@ -6,6 +6,7 @@ import random
 import shutil
 import time
 
+import contest
 import genes
 
 PECKISH = 30 * 60          # seconds since full
@@ -178,6 +179,10 @@ class Pet:
         self.gift_clock = 0.0            # towards its next present, once bonded
         self.find_clock = 0.0            # towards the next coin a curious one turns up
         self.nibbles = 0                 # pellets towards a greedy one's extra meal
+        self.stats = contest.fresh()     # strength, agility and so on (contest.py)
+        self.stamina, self.stamina_at = float(contest.STAMINA), 0.0     # as of then; it recovers
+        self.rank = 0                    # the highest tournament level it may enter
+        self.trophies = {}               # "level:place" -> how many
 
     def perk(self, key, usual):
         return PERKS.get(self.nature, {}).get(key, usual)
@@ -381,6 +386,7 @@ class Game:
         self.orders_day = self.skip_day = ""      # when orders were last filled, and one last turned down
         self.quests, self.quests_day = [], ""     # today's: {"kind", "have"}
         self.finished = []               # quests just done, for the app to announce: (what, coins)
+        self.cup = self.cup_pet = None   # the tournament under way, and your fish in it
         self.claimed = set()             # collection rewards already paid
         self.surprises = True            # bottles, chests and visitors turn up now and then
         self.theme_mode = "off"          # how wallpapers change by themselves
@@ -993,6 +999,7 @@ class Game:
             return None
         self.coins -= self.breed_cost
         baby = self.new_fish(BRED, genes.breed(mum.genome, dad.genome, self.rng))
+        baby.stats = contest.inherit(mum.stats, dad.stats, self.rng)
         baby.parents = [mum.name, dad.name]
         return baby
 
@@ -1012,7 +1019,8 @@ class Game:
         self.coins -= cost
         self.keeper = owner
         self.clutch = {"owner": owner.name, "genes": genes.breed(owner.genome, partner.genome, self.rng),
-                       "ready": now + EGG_TIME, "x": int(x), "parents": [owner.name, partner.name]}
+                       "ready": now + EGG_TIME, "x": int(x), "parents": [owner.name, partner.name],
+                       "stats": contest.inherit(owner.stats, partner.stats, self.rng)}
         return self.clutch
 
     def hatch(self, now):
@@ -1021,6 +1029,7 @@ class Game:
             return None
         baby = self.new_fish(BRED, self.clutch["genes"])
         baby.fry, baby.parents = FRY_TIME, self.clutch["parents"]
+        baby.stats = self.clutch.get("stats") or baby.stats
         self.clutch = self.keeper = None
         return baby
 
@@ -1099,6 +1108,8 @@ class Game:
         if pet not in self.fish or (pet.shown and len(self.tank) <= 1):
             return False
         self.fish.remove(pet)
+        if pet is self.cup_pet:                       # gone: it can't finish its tournament
+            self.cup = self.cup_pet = None
         return True
 
     def buy(self, item):
@@ -1190,11 +1201,13 @@ class Game:
                      "sick": p.sick, "shown": p.shown, "earned": p.earned,
                      "genes": p.genome, "nature": p.nature, "buffs": p.buffs,
                      "sex": p.sex, "ribbons": p.ribbons, "parents": p.parents, "fry": p.fry, "love": p.love,
-                     "gift": p.gift_clock, "find": p.find_clock, "nibbles": p.nibbles} for p in pets]
+                     "gift": p.gift_clock, "find": p.find_clock, "nibbles": p.nibbles, "stats": p.stats,
+                     "stamina": p.stamina, "stamina_at": p.stamina_at, "rank": p.rank, "trophies": p.trophies} for p in pets]
 
         clutch = self.clutch and {**self.clutch, "keeper": self.own.index(self.keeper)
                                   if self.keeper in self.own else None}
-        data = {"version": 3, "coins": self.coins, "owned": sorted(self.owned), "decor": self.decor,
+        cup = self.cup and self.cup_pet in self.own and {**self.cup, "pet": self.own.index(self.cup_pet)}
+        data = {"version": 3, "cup": cup or None, "coins": self.coins, "owned": sorted(self.owned), "decor": self.decor,
                 "hotkey": self.hotkey, "size": self.size, "show_names": self.show_names, "sound": self.sound,
                 "hostile": self.hostile,
                 "helpers_hidden": sorted(self.helpers_hidden),
@@ -1258,6 +1271,13 @@ class Game:
                     pets[-1].nibbles = number(p, "nibbles", 0) % PERKS.get("Greedy", {}).get("bonus_meal", 4)
                     pets[-1].sex = (p["sex"] if p.get("sex") in SEXES
                                     else balance([q.sex for q in pets[:-1]]))
+                    pet = pets[-1]                    # an older save: give it stats that stay put
+                    pet.stats = (contest.read_stats(p.get("stats"))
+                                 or contest.fresh(random.Random(f"stats{genes.art_id(genome)}{len(pets)}")))
+                    pet.stamina = min(number(p, "stamina", float(contest.STAMINA), float), contest.STAMINA)
+                    pet.stamina_at = number(p, "stamina_at", 0.0, float)
+                    pet.rank = min(number(p, "rank", 0), len(contest.LEVELS) - 1)
+                    pet.trophies = contest.read_trophies(p.get("trophies"))
                     pets[-1].buffs = {k: min(number(p["buffs"], k, 0.0, float), BUFF_MAX) for k in p.get("buffs") or {}
                                       if k in TREATS and number(p["buffs"], k, 0.0, float) > 0}
                 if pets and not any(q.shown for q in pets):
@@ -1313,7 +1333,8 @@ class Game:
                     if egg:
                         game.clutch = {"owner": str(clutch["owner"]), "genes": egg,
                                        "ready": float(clutch["ready"]), "x": int(clutch["x"]),
-                                       "parents": [clean_name(n) for n in clutch.get("parents") or []][:2]}
+                                       "parents": [clean_name(n) for n in clutch.get("parents") or []][:2],
+                                       "stats": contest.read_stats(clutch.get("stats"))}
                         at, named = clutch.get("keeper"), [p for p in game.own if p.name == game.clutch["owner"]]
                         if type(at) is int and 0 <= at < len(game.own) and game.own[at] in named:
                             game.keeper = game.own[at]         # two fish may share a name
@@ -1321,6 +1342,12 @@ class Game:
                             game.keeper = named[0] if named else None
                 except (KeyError, TypeError, ValueError):
                     pass
+            try:                                          # a damaged tournament is just forgotten
+                cup = data.get("cup")
+                if cup and type(cup["pet"]) is int and 0 <= cup["pet"] < len(game.own):
+                    game.cup, game.cup_pet = contest.read_cup(cup), game.own[cup["pet"]]
+            except (KeyError, TypeError, ValueError, AttributeError, IndexError):
+                game.cup = game.cup_pet = None
             try:                                          # damaged shows are just forgotten
                 saved = data["shows"] if "shows" in data else [data["show"]] if "show" in data else []
                 game.shows = [read_show(s) for s in saved if s["theme"]][:SHOWS]

@@ -7,6 +7,7 @@ import time
 import tkinter as tk
 from tkinter import ttk
 
+import contest
 import game as g
 import genes
 import mytank
@@ -53,7 +54,7 @@ def plural(n, word):
 class MyFish:
     """Every fish you own, swimming or put away, and all there is to know about the one you pick."""
     COLUMNS = (("name", "Name", 110), ("sex", "Gender", 75), ("type", "Type", 170), ("stage", "Stage", 70),
-               ("mood", "Mood", 65), ("where", "Where", 70))
+               ("mood", "Hunger", 65), ("where", "Where", 70))
 
     def __init__(self, menu, parent):
         self.menu, self.app = menu, menu.app
@@ -234,6 +235,16 @@ class MyFish:
             self.line("Shows won", "\u2605 " * min(pet.ribbons, 5) + str(pet.ribbons) if pet.ribbons else "none yet")
         self.line("Boosts", lambda: pet.boosts("\n") or "none")
 
+        if not game.sandbox:
+            self.section("Competition")
+            for stat in contest.STATS:
+                self.line(stat.title(), lambda s=stat: str(pet.stats[s]))
+            self.line("Stamina", lambda: f"{int(contest.stamina(pet, time.time()))}/{contest.STAMINA}")
+            self.line("Condition", lambda: contest.CONDITIONS[contest.form(game, pet, time.time())[0]][0])
+            self.line("Mood", lambda: contest.MOODS[contest.form(game, pet, time.time())[1]][0])
+            self.line("Level", lambda: contest.LEVELS[pet.rank][0])
+            self.line("Trophies", lambda: self.trophies(pet))
+
         self.section("Heredity")
         if pet.hidden:
             label(self.info, "A mystery until it grows up.", fg=DIM, font=SMALL, anchor="w").pack(fill="x")
@@ -264,6 +275,11 @@ class MyFish:
         article = "an" if stage[0] in "aeiou" else "a"
         return eaten / need, (f"{now}{pet.stage.title()}: {eaten} of {need} meals eaten.\n"
                               f"{plural(need - eaten, 'more meal')} to become {article} {stage}.")
+
+    @staticmethod
+    def trophies(pet):
+        import arena                        # it builds on this module
+        return arena.trophy_text(pet) or "none yet"
 
     def fullness(self, pet):
         return 1.0 if self.app.game.sandbox else 0.0 if pet.sick else 1 - pet.hunger / g.HUNGRY

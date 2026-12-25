@@ -40,7 +40,7 @@ To quit, right-click the fish or its tray icon and choose **Quit**.
 | `Ctrl+Alt+F` | Feeder on: click to drop pellets. `Esc`, right-click or the shortcut again to stop. It also stops after 30 s without a click. |
 | Right-click a fish | A short menu: status and hunger, feeder, medicine, breed, **Details...**, rename, **More** (share, sell, release, put away), **Take a photo**, **Open menu...**, sandbox |
 | Right-click the tray icon or the water | Feeder, **Add a fish from a code...**, **Take a photo**, **Open menu...**, sandbox, hide tank, quit |
-| **Open menu...** | The main window, with everything in one place: My fish, Shop (Today, Fish, Food, Decor, Upgrades), Quests, Wallpapers, Collection, Fish show, and Tank settings (names, sounds, crab raids, fish size, collectors, theme, shortcut). **Take a photo** is at the bottom of the sidebar and the sandbox switch is at the top |
+| **Open menu...** | The main window, with everything in one place: My fish, Shop (Today, Fish, Food, Decor, Upgrades), Quests, Training, Tournament, Wallpapers, Collection, Fish show, and Tank settings (names, sounds, crab raids, fish size, collectors, theme, shortcut). **Take a photo** is at the bottom of the sidebar and the sandbox switch is at the top |
 | Click a coin | Collect it: it bursts into sparks with a chime (switch **Coin sounds** off in the menu) |
 | Click a bubble | Pop it |
 | Click the crab or a patch of algae | Shoo the crab (5 coin bounty), wipe the algae off |
@@ -110,6 +110,32 @@ Every 10 to 20 minutes of tank time, something nice may turn up. Click it before
 - a **rare visitor**, a fish with a rare pattern passing through (40 to 100 coins)
 
 **Open menu... > Tank** switches them off. The sandbox never has them.
+
+## Training and tournaments
+
+Every fish has four stats, **strength, agility, toughness and focus** (up to 100), and **stamina**.
+
+- **Open menu... > Training:** a session costs 20 stamina and raises one stat, by less as it gets higher. The fish
+  must be a fed, healthy juvenile or adult.
+- Stamina comes back by itself, from empty to full in 8 hours, also while the game is closed.
+- Each day every fish has a **condition** (Poor to Peak) and a **mood** (Gloomy to Fired up) that change how well
+  it does. A bond lifts the mood; hunger and murky water drag things down.
+- A bred baby starts with part of its parents' stats. Other fish start with random ones.
+
+**Open menu... > Tournament** is a knockout of 8 flare-offs. Nobody gets hurt. Each match opens a small window;
+strength, toughness and focus matter most (agility will matter more in later kinds of contest), Feisty fish and
+giants have a small edge, and there is some luck. Semi-final losers play for bronze. A match is settled before you
+watch it, so closing the window loses nothing.
+
+| Level | Stamina | Gold | Silver | Bronze | Rivals' stats, about |
+|---|---|---|---|---|---|
+| Local | 50 | 150 | 80 | 40 | 19 |
+| Regional | 60 | 400 | 200 | 100 | 40 |
+| National | 70 | 800 | 400 | 200 | 62 |
+| International | 80 | 1500 | 700 | 350 | 80 |
+
+A **top 3** finish wins a bronze, silver or gold trophy and lets that fish enter the next level. Selling or
+releasing a fish ends its run.
 
 ## Breeding
 
@@ -424,6 +450,8 @@ moves a little either way. Once you buy it, nothing else is on sale until tomorr
 | `nest.py` | The bubble nest and its eggs |
 | `hostile.py` | The crab raider and the algae |
 | `surprise.py` | The bottle, the treasure chest and the rare visitor |
+| `contest.py` | Stats, stamina, condition and mood, training and the tournament rules |
+| `arena.py` | The Training and Tournament pages and the match window |
 | `tools/card.py` | Draws the fish card on `sprites/items/card_frame.png` (Pillow, only when you open Share fish) |
 | `theme.py` | The colours and widget styles every window shares (dark purple, cream, gold) |
 | `gamemenu.py` | The main menu window (built when opened, destroyed when closed; no animation) |

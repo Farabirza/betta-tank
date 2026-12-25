@@ -9,6 +9,7 @@ import time
 import tkinter as tk
 from tkinter import ttk
 
+import arena
 import game as g
 import genes
 import mytank
@@ -17,10 +18,10 @@ import paths
 from theme import BG, PANEL, EDGE, CREAM, DIM, GOLD, TEAL, GREY, FONT, BOLD, button, scroller
 
 TABS = [("today", "Today"), ("fish", "Fish"), ("food", "Food"), ("decor", "Decor"), ("upgrades", "Upgrades")]
-PAGES = [("fish", "My fish"), ("shop", "Shop"), ("quests", "Quests"), ("wall", "Wallpapers"), ("book", "Collection"),
+PAGES = [("fish", "My fish"), ("shop", "Shop"), ("quests", "Quests"), ("train", "Training"), ("cup", "Tournament"), ("wall", "Wallpapers"), ("book", "Collection"),
          ("show", "Fish show"), ("tank", "Tank")]
-NOT_SANDBOX = ("shop", "quests", "show")
-CONTENT = {"fish": pages.MyFish, "quests": pages.Quests, "wall": pages.Wallpapers, "book": pages.Book, "show": pages.Show}
+NOT_SANDBOX = ("shop", "quests", "train", "cup", "show")
+CONTENT = {"fish": pages.MyFish, "quests": pages.Quests, "train": arena.Training, "cup": arena.Tournament, "wall": pages.Wallpapers, "book": pages.Book, "show": pages.Show}
 ACROSS = 3
 
 

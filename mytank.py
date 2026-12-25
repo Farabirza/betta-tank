@@ -54,10 +54,14 @@ def ask_name(app, pet, title="Rename fish"):
     return d
 
 
+def forfeit(app, pet):
+    return "\nIt will drop out of its tournament." if pet is app.game.cup_pet else ""
+
+
 def confirm_release(app, pet):
     d = box(app, "Release fish")
     tk.Label(d, padx=25, pady=12, text=f"Release {pet.name}, your {pet.type_name}?\n"
-             "This fish and its growth are gone for good.").pack()
+             "This fish and its growth are gone for good." + forfeit(app, pet)).pack()
     row = tk.Frame(d)
     row.pack(pady=(0, 12))
 
@@ -75,7 +79,7 @@ def confirm_release(app, pet):
 def confirm_sell(app, pet):
     d = box(app, "Sell fish")
     tk.Label(d, padx=25, pady=12, text=f"Sell {pet.name}, your {pet.type_name},\n"
-             f"for {app.game.sell_value(pet)} coins?").pack()
+             f"for {app.game.sell_value(pet)} coins?" + forfeit(app, pet)).pack()
     row = tk.Frame(d)
     row.pack(pady=(0, 12))
 
@@ -93,7 +97,7 @@ def confirm_sell(app, pet):
 def confirm_order(app, pet, order):
     d = box(app, "Customer request")
     tk.Label(d, padx=25, pady=12, text=f"Give {pet.name}, your {pet.type_name}, to the customer\n"
-             f"for {app.game.order_pay(pet, order)} coins? It will be gone for good.").pack()
+             f"for {app.game.order_pay(pet, order)} coins? It will be gone for good." + forfeit(app, pet)).pack()
     row = tk.Frame(d)
     row.pack(pady=(0, 12))
 

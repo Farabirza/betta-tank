@@ -16,7 +16,9 @@ from unittest import mock
 _data = tempfile.TemporaryDirectory()
 os.environ["BETTA_DATA"] = _data.name                 # before the game looks where to save
 
+import arena  # noqa: E402
 import betta_tank as b  # noqa: E402
+import contest  # noqa: E402
 import game as g  # noqa: E402
 import gamemenu  # noqa: E402
 import genes  # noqa: E402
@@ -218,6 +220,74 @@ class Quests(AppCase):
         for _ in range(3):                            # clicking it again while it bursts
             app.bubble_click(None, sprite)
         self.assertEqual(q["have"], 1)
+
+
+class Arena(AppCase):
+    def test_train_enter_and_watch_a_run_to_the_end(self):
+        app = self.start(0)
+        game = app.game
+        dad = game.own[0]
+        app.show_game_menu("train")
+        app.train(dad, "strength")
+        self.assertEqual(int(contest.stamina(dad, time.time())), contest.STAMINA - contest.TRAIN_COST)
+        dad.stats = {s: 100 for s in contest.STATS}
+        app.show_game_menu("cup")
+        app.enter_tournament(dad, 0)
+        app.game_menu.refresh(force=True)
+        app.hidden = False
+        app.play_match()
+        first = app.match
+        app.play_match()                              # one window at a time
+        self.assertIs(app.match, first)
+        first.win.destroy()                           # closed midway: the result stands
+        app.root.update()
+        while game.cup:
+            app.play_match()
+            app.match.skip()
+            self.assertTrue(app.match.done)
+            app.match.win.destroy()
+        app.hidden = True
+        app.show_game_menu("fish", dad)
+        app.root.update()
+        self.assertEqual(self.errors, [])
+
+    def test_skip_keeps_the_result_and_closing_early_still_tells_it(self):
+        app = self.start(0)
+        dad = app.game.own[0]
+        dad.stats = {s: 100 for s in contest.STATS}       # wins the first round, so there is a next one
+        with mock.patch.object(app.game.rng, "random", lambda: 0.0):
+            app.enter_tournament(dad, 0)
+            app.hidden = False
+            app.play_match()
+            first = app.match
+            first.skip()
+            end = time.time() + 0.3
+            while time.time() < end:
+                app.root.update()
+            shown = [first.canvas.itemcget(i, "text") for i in first.canvas.find_all()
+                     if first.canvas.type(i) == "text"]
+            self.assertIn(first.outcome()[0], shown)
+            app.play_match()                              # a finished window doesn't block the next
+            self.assertFalse(first.alive())
+            self.assertIsNot(app.match, first)
+            app.match.close()
+        self.assertEqual(self.said[-1], app.match.outcome()[0])
+        app.hidden = True
+        self.assertEqual(self.errors, [])
+
+    def test_the_match_animates_to_its_end(self):
+        app = self.start(0)
+        dad = app.game.own[0]
+        app.enter_tournament(dad, 0)
+        app.hidden = False
+        with mock.patch.object(arena, "FRAME_MS", 1):
+            app.play_match()
+            end = time.time() + 20
+            while not app.match.done and time.time() < end:
+                app.root.update()
+        self.assertTrue(app.match.done)
+        app.hidden = True
+        self.assertEqual(self.errors, [])
 
 
 class MainLoop(AppCase):

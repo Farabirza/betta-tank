@@ -20,6 +20,8 @@ from tkinter import colorchooser, messagebox
 import traceback
 import winsound
 
+import arena
+import contest
 import game as g
 import gamemenu
 import genes
@@ -99,6 +101,7 @@ class App:
         self.fishes = []
         self.arriving = {}                       # new pet -> where it appears (None: from the top)
         self.court = None                        # the courtship going on, if any
+        self.match = None                        # the tournament match being watched
         self.nest, self.nest_at = None, {}       # the bubble nest; where each fish likes to build
 
         self.bubbles = Bubbles(lambda image: Sprite(root, image),
@@ -229,6 +232,8 @@ class App:
         used |= {genes.art_id(o["genes"]) for o in self.game.daily}
         if self.game.clutch:
             used.add(genes.art_id(self.game.clutch["genes"]))
+        if self.game.cup:
+            used |= {genes.art_id(e["genes"]) for e in self.game.cup["entrants"]}
         for name in os.listdir(folder) if os.path.isdir(folder) else []:
             if name not in used:
                 shutil.rmtree(os.path.join(folder, name), ignore_errors=True)
@@ -1360,6 +1365,45 @@ class App:
         if not self.game.surprises:
             self.surprises.clear()
         self.persist()
+
+    # ------------------------------------------------------------ training and tournaments
+    def train(self, pet, stat):
+        gain = contest.train(self.game, pet, stat, time.time())
+        if not gain:
+            return
+        self.persist()
+        fish = next((f for f in self.fishes if f.pet is pet), None)
+        if fish:                                      # a burst of effort
+            fish.vx += 7 * fish.facing
+            self.bubbles.puff(fish.mouth_point, 4, gap=2, limit=14)
+        self.say(f"{pet.name} trained hard.\n{stat.title()} +{gain}", 3, fish)
+
+    def enter_tournament(self, pet, level):
+        if contest.enter(self.game, pet, level, list(g.FISH), g.NAMES):
+            self.persist()
+            self.paint_rival()
+
+    def paint_rival(self):
+        """Paint the next opponent ahead of the match."""
+        if self.game.cup:
+            who = self.game.cup["entrants"][contest.next_match(self.game.cup)[1]]
+            self.art_for(g.Pet(genes.type_of(who["genes"]), "", genome=who["genes"]))
+
+    def watching(self):
+        return bool(self.match and self.match.alive() and not self.match.done)
+
+    def play_match(self):
+        """Settle the next match and open the window to watch it (one at a time)."""
+        if self.match and self.match.alive():
+            if not self.match.done:                   # still on: show that one
+                self.match.win.lift()
+                return
+            self.match.win.destroy()
+        result = contest.play(self.game)
+        if result:
+            self.persist()
+            self.match = arena.Match(self, result)
+            self.paint_rival()
 
     def enter_show(self, pet, n=0):
         result = self.game.enter_show(pet, n)
