@@ -97,6 +97,30 @@ def confirm_sell(app, pet):
     return d
 
 
+def confirm_reset(app):
+    d = box(app, "Reset all progress")
+    game = app.game
+    tk.Label(d, padx=25, pady=12, justify="left", text=(
+        "Start all over with one new Veiltail?\n\n"
+        f"You lose your {game.coins} coins, all {len(game.own)} of your fish, everything you bought,\n"
+        "your wallpapers, trophies and Collection book, and your sandbox.\n\n"
+        "Your settings stay. A copy of your save is kept in the game's data folder.")).pack()
+    row = tk.Frame(d)
+    row.pack(pady=(0, 12))
+
+    def yes():
+        d.destroy()
+        app.reset()
+
+    tk.Button(row, text="Reset everything", bg="#d8504a", fg=theme.CREAM, command=yes).pack(side="left", padx=6)
+    keep = tk.Button(row, text="Keep my tank", command=d.destroy)
+    keep.pack(side="left", padx=6)
+    centre(app, d)
+    keep.focus_set()
+    d.yes = yes
+    return d
+
+
 def confirm_order(app, pet, order):
     d = box(app, "Customer request")
     tk.Label(d, padx=25, pady=12, text=f"Give {pet.name}, your {pet.type_name}, to the customer\n"

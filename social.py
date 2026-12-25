@@ -39,7 +39,7 @@ def trait(fish, key):
 
 def free(fish, now):
     """Not doing anything that matters more than being sociable."""
-    return (not fish.pet.sick and not fish.dragging and not fish.errand and not fish.rival
+    return (not fish.pet.unfit and not fish.dragging and not fish.errand and not fish.rival
             and not fish.flare_until and not fish.app.overlay and fish.mode not in ("sleep", "chase"))
 
 
@@ -220,7 +220,7 @@ def idea(fish, now):
     app = fish.app
     others = [f for f in app.fishes if f is not fish]
     if fish.pet.stage == "baby" and not trait(fish, "avoid") and fish.ready_for("tag", now) and random.random() < TAG_CHANCE:
-        adults = [f for f in others if f.pet.stage == "adult" and not f.pet.sick]
+        adults = [f for f in others if f.pet.stage == "adult" and not f.pet.unfit]
         if adults:
             tag_along(fish, min(adults, key=lambda f: math.hypot(f.x - fish.x, f.y - fish.y)), now)
             return True
@@ -234,7 +234,7 @@ def idea(fish, now):
 
 def free_to_start(fish, now):
     """Like free(), for a fish that is just waking up or finishing something."""
-    return not (fish.pet.sick or fish.dragging or fish.errand or fish.rival or fish.app.overlay)
+    return not (fish.pet.unfit or fish.dragging or fish.errand or fish.rival or fish.app.overlay)
 
 
 def tag_along(fish, leader, now):

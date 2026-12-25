@@ -8,6 +8,8 @@ import time
 
 import contest
 import genes
+import rivals
+import shows
 
 PECKISH = 30 * 60          # seconds since full
 HUNGRY = 60 * 60
@@ -30,6 +32,11 @@ STAGES = (("baby", 0), ("juvenile", 15), ("adult", 50))    # (name, meals needed
 COIN_VALUE = {"bronze": 1, "silver": 2, "gold": 10, "diamond": 100}
 STAGE_COIN = {"juvenile": "bronze", "adult": "silver"}     # babies drop nothing
 MEDICINE = 20
+# "under the weather": only rest in fish care helps
+CARE_COST, CARE_TIME = 25, 30 * 60         # coins, and seconds by the clock, game open or not
+ILL_EVERY = 40 * 60 * 60   # seconds in a tank you can see before a fish falls ill, on average
+ILL_ROLL = 60              # how often that is decided
+WELL_FOR = 12 * 60 * 60    # after fish care it stays well at least this long
 GOLD_CHANCE = {"juvenile": 0.02, "adult": 0.06}            # share of drops that are gold instead
 DIAMOND_CHANCE = 0.005     # and that are diamonds, for an adult that has earned enough
 DIAMOND_AFTER = 1000       # coins a fish must have produced before it can drop one
@@ -47,11 +54,8 @@ SELL_RIBBON, SELL_RIBBONS = 0.1, 5        # each first place adds this much to a
 SHOW_PRIZES = {1: 250, 2: 120, 3: 60}      # coins for the top three places
 SHOW_RIVALS = 5
 SHOWS = 3                                  # fish shows a day, each with its own theme and rivals
-SHOW_THEME = 25                            # points for a fish that fits the day's theme
-SHOW_FED = 10                              # points for a fish that is well fed
 EGG_TIME = 10 * 60                         # seconds from laying to hatching
 FRY_TIME = 3 * 60                          # then the hatchling is a tiny fry before it is a baby
-SHOW_NOISE = 8                             # the judges' taste: up to this many points either way
 THEME_MODES = {"off": "Off", "daily": "A different wallpaper every day", "daynight": "Day and night"}
 DAY_HOURS = (7, 19)                        # daytime, for "day and night"
 THEME_DEFAULTS = {"day": "sunlit", "night": "moonlit"}
@@ -79,7 +83,7 @@ SIGNS = {"male": "\u2642", "female": "\u2640"}
 NAME_LIMIT = 16
 NATURES = ("Feisty", "Shy", "Zippy", "Lazy", "Curious", "Greedy")    # personalities
 # the small edge each personality has, on top of how it behaves (social.py)
-PERKS = {"Feisty": {"show": 6},              # extra points in a fish show
+PERKS = {"Feisty": {"show": 6},              # tenths of a point more for its performance in a fish show
          "Shy": {"gift": 2.0},               # once bonded, brings presents twice as often
          "Zippy": {"coins": 1.1},            # coins come a little faster
          "Lazy": {"hunger": 0.8},            # gets hungry more slowly
@@ -185,6 +189,9 @@ class Pet:
         self.stamina, self.stamina_at = float(contest.STAMINA), 0.0     # as of then; it recovers
         self.rank = 0                    # the highest tournament level it may enter
         self.trophies = {}               # "level:place" -> how many
+        self.race_rank, self.race_trophies = 0, {}      # the same, for races
+        self.ill = False                 # under the weather, until it has been in fish care
+        self.care_until, self.well_until = 0.0, 0.0     # when that ends (0: not in care), and it can fall ill again
 
     def perk(self, key, usual):
         return PERKS.get(self.nature, {}).get(key, usual)
@@ -230,9 +237,18 @@ class Pet:
         return [name for name, need in STAGES if self.xp >= need][-1]
 
     @property
+    def unfit(self):
+        """Not up to anything: hungry too long, under the weather, or in fish care."""
+        return self.sick or self.ill or bool(self.care_until)
+
+    @property
     def mood(self):
+        if self.care_until:
+            return "In care"
         if self.sick:
             return "Sick"
+        if self.ill:
+            return "Unwell"
         if self.hunger >= HUNGRY:
             return "Hungry"
         return "Peckish" if self.hunger >= PECKISH else "Full"
@@ -253,7 +269,7 @@ class Pet:
         return None
 
     def wants_food(self):
-        return not self.sick and self.hunger > SATED
+        return not self.sick and not self.care_until and self.hunger > SATED
 
     def gains(self, food):
         """Would this buff food do anything for it?"""
@@ -265,7 +281,7 @@ class Pet:
         """Would it eat this?  Pellets when it has room; buff food whenever it helps, full or not."""
         if food == PELLET:
             return self.wants_food()
-        return not self.sick and self.gains(food)
+        return not self.sick and not self.care_until and self.gains(food)
 
     def boosts(self, between=", "):
         """"Bloodworm 8:42, Daphnia 1:05": the time each boost has left, or ""."""
@@ -311,15 +327,18 @@ def read_save(path):
 def read_show(show):
     """A saved fish show.  Raises if it is damaged."""
     (what, value), result = show["theme"], show.get("result")
+    saved = result
     if what not in ("pattern", "type", "trait", "colour"):
         raise ValueError(what)
     if result:
         result = {"pet": str(result["pet"]), "score": int(result["score"]), "place": int(result["place"]),
                   "prize": int(result["prize"]),
                   "board": [{"title": str(b["title"]), "score": int(b["score"]), "mine": bool(b["mine"])}
-                            for b in result["board"]]}
+                            for b in result["board"]],
+                  **({"cards": [int(c) for c in saved["cards"]], "routine": str(saved["routine"]), "slip": bool(saved["slip"])}
+                     if "cards" in saved else {})}
     return {"day": str(show["day"]), "theme": [what, str(value)], "result": result or None,
-            "rivals": [{"title": str(r["title"]), "score": int(r["score"])} for r in show["rivals"]]}
+            "rivals": [shows.read_rival(r) for r in show["rivals"]]}
 
 
 def read_order(order):
@@ -388,6 +407,8 @@ class Game:
         self.orders_day = self.skip_day = ""      # when orders were last filled, and one last turned down
         self.quests, self.quests_day = [], ""     # today's: {"kind", "have"}
         self.finished = []               # quests just done, for the app to announce: (what, coins)
+        self.rivals = {}                 # how it stands with each rival you have met (rivals.py)
+        self.races = 0                   # how many you have entered: it decides who swims in the next
         self.cup = self.cup_pet = None   # the tournament under way, and your fish in it
         self.claimed = set()             # collection rewards already paid
         self.surprises = True            # bottles, chests and visitors turn up now and then
@@ -396,6 +417,7 @@ class Game:
         self.theme_done = ""             # the day, or time of day, the theme last chose for
         self.clutch = None               # eggs in the bubble nest: {"owner", "genes", "ready", "x"}
         self.keeper = None               # the fish that guards those eggs
+        self.ill_clock = 0.0             # towards the next roll for a fish falling ill
         self.rescued = None              # where a damaged save was kept, if this one was
         self.last = now
 
@@ -420,6 +442,13 @@ class Game:
                 if f"{base} {n}" not in taken:
                     return f"{base} {n}"
             n += 1
+
+    def fresh_start(self, now):
+        """A new game with the same settings: nothing earned, bought or raised is kept."""
+        new = Game(now)
+        for setting in ("hotkey", "size", "show_names", "sound", "hostile", "surprises", "original_wallpaper"):
+            setattr(new, setting, getattr(self, setting))
+        return new
 
     # ------------------------------------------------------------ tank themes
     @staticmethod
@@ -460,16 +489,13 @@ class Game:
     # ------------------------------------------------------------ fish show
     @staticmethod
     def beauty(genome, theme=None):
-        """What the judges see in a fish, before their taste and its looks on the day."""
-        look, kind = genes.phenotype(genome), genes.type_of(genome)
-        points = round(70 / genes.RARITY[look["pattern"]] ** .5) + FISH[kind][1] // 20
-        points += 10 * look["shimmer"] + 10 * look["giant"]
-        return points + SHOW_THEME * Game.fits(theme, genome)
+        """What its looks alone are worth to the judges, before their taste (in tenths)."""
+        return sum(shows.looks(genome, Game.fits(theme, genome), FISH[genes.type_of(genome)][1]))
 
-    @staticmethod
-    def standing(pet, theme=None):
-        """A well-fed fish's score before the judges' taste."""
-        return Game.beauty(pet.genome, theme) + SHOW_FED + pet.perk("show", 0)
+    def standing(self, pet, theme=None, routine="glide"):
+        """About what it would score with this routine today, if all goes well."""
+        form = contest.form(self, pet, self.last)
+        return self.beauty(pet.genome, theme) + shows.promise(pet.stats, form, routine, pet.perk("show", 0))
 
     @staticmethod
     def fits(theme, genome):
@@ -496,16 +522,23 @@ class Game:
             rng = random.Random(f"show{day}" + (f"#{i}" if i else ""))
             theme = rng.choice(themes)
             themes.remove(theme)
-        rivals = []
-        for _ in range(SHOW_RIVALS):
+        others = []
+        for name in rng.sample(NAMES, SHOW_RIVALS - 1):
             genome = genes.random_fish(rng.choice(list(FISH)), rng)
-            score = Game.beauty(genome, theme) + SHOW_FED + rng.randint(-SHOW_NOISE, SHOW_NOISE)
-            rivals.append({"title": genes.title(genome), "score": score})
-        return {"day": day, "theme": list(theme), "rivals": rivals, "result": None}
+            others.append(shows.rival(genome, name, Game.fits(theme, genome), FISH[genes.type_of(genome)][1], rng))
+        keys = list(rivals.RIVALS)                    # and one you know
+        key = rng.choices(keys, [3 if k == "cordelia" else 1 for k in keys])[0]
+        genome = rivals.genome(key)
+        others.insert(rng.randrange(SHOW_RIVALS), shows.rival(genome, rivals.RIVALS[key]["name"], Game.fits(theme, genome),
+                                                              FISH[genes.type_of(genome)][1], rng, key))
+        return {"day": day, "theme": list(theme), "rivals": others, "result": None}
 
     def refresh_shows(self, now):
         """New shows each day (your PC's date).  True if they changed."""
         day = time.strftime("%Y-%m-%d", time.localtime(now))
+        for n, s in enumerate(self.shows):                      # still open from before there were judges
+            if s["day"] == day and not s["result"] and not all("cards" in r for r in s["rivals"]):
+                self.shows[n] = self.make_show(day, n)
         if self.shows and self.shows[0]["day"] == day and len(self.shows) == SHOWS:
             return False
         kept = [s for s in self.shows if s["day"] == day]       # a save from when there was one a day
@@ -514,20 +547,24 @@ class Game:
 
     def can_enter(self, pet, n=0):
         """Each show takes one fish of yours; the same fish may go to all of them."""
-        return (not self.sandbox and pet in self.own and pet.shown and pet.stage == "adult" and not pet.sick
+        return (not self.sandbox and pet in self.own and pet.shown and pet.stage == "adult" and not pet.unfit
                 and pet.hunger < PECKISH and n < len(self.shows) and not self.shows[n]["result"])
 
-    def entry_score(self, pet, n=0):
-        """Their score today.  The judges' taste is fixed by the show and the fish, so no re-rolling."""
-        show = self.shows[n]
-        rng = random.Random(f"{show['day']}{genes.art_id(pet.genome)}" + (f"#{n}" if n else ""))
-        return self.standing(pet, show["theme"]) + rng.randint(-SHOW_NOISE, SHOW_NOISE)
+    def look_cards(self, pet, n=0):
+        """What the first two judges give it.  Their taste is fixed by the show and the fish."""
+        show, genome = self.shows[n], pet.genome
+        return shows.looks(genome, self.fits(show["theme"], genome), FISH[genes.type_of(genome)][1],
+                           shows.tastes(f"{show['day']}{genes.art_id(genome)}#{n}"))
 
-    def enter_show(self, pet, n=0):
+    def enter_show(self, pet, n=0, routine="glide"):
         """Judge this fish against a show's rivals; pays the prize.  None if it can't enter."""
-        if not self.can_enter(pet, n):
+        if not self.can_enter(pet, n) or routine not in shows.ROUTINES:
             return None
-        show, score = self.shows[n], self.entry_score(pet, n)
+        show = self.shows[n]
+        show["rivals"] = [shows.learned(r, self) for r in show["rivals"]]
+        act, slipped = shows.perform(pet.stats, contest.form(self, pet, self.last), routine, pet.perk("show", 0), self.rng)
+        cards = [*self.look_cards(pet, n), act]
+        score = sum(cards)
         place = 1 + sum(r["score"] > score for r in show["rivals"])
         prize = SHOW_PRIZES.get(place, 0)
         self.coins += prize
@@ -537,8 +574,13 @@ class Game:
         board = sorted([{"title": r["title"], "score": r["score"], "mine": False} for r in show["rivals"]] +
                        [{"title": f"{pet.name} ({genes.title(pet.genome)})", "score": score, "mine": True}],
                        key=lambda b: (-b["score"], not b["mine"]))
-        show["result"] = {"pet": pet.name, "score": score, "place": place, "prize": prize, "board": board}
-        return show["result"]
+        show["result"] = {"pet": pet.name, "score": score, "place": place, "prize": prize, "board": board,
+                          "cards": cards, "routine": routine, "slip": slipped}
+        said = None
+        for r in show["rivals"]:
+            if r.get("rival"):
+                said = r["name"], rivals.greeting(self, r["rival"]), rivals.met(self, r["rival"], score >= r["score"])
+        return {**show["result"], "said": said, "genes": pet.genome}
 
     # ------------------------------------------------------------ collection book
     def discover(self):
@@ -697,7 +739,7 @@ class Game:
 
     def matches(self, pet, order):
         """Would the customer take this fish?  A healthy adult of your own that is what they asked for."""
-        if self.sandbox or pet not in self.own or pet.stage != "adult" or pet.sick:
+        if self.sandbox or pet not in self.own or pet.stage != "adult" or pet.unfit:
             return False
         return (order["type"] in (None, genes.type_of(pet.genome))
                 and order["pattern"] in (None, genes.phenotype(pet.genome)["pattern"]))
@@ -764,7 +806,15 @@ class Game:
             for pet in self.fish:
                 pet.hunger, pet.sick = 0.0, False
             return events
+        for pet in self.own:
+            if pet.care_until and now >= pet.care_until:
+                self.recover(pet, now)
+                events.append(("well", pet))
+        if watched and not away and dt <= GAP:
+            events += self.weather(now, dt)
         for pet in self.tank:
+            if pet.care_until:                          # looked after: everything else waits
+                continue
             gone = away or dt > GAP
             if gone:                                    # hunger stops at "hungry"
                 pet.hunger = max(pet.hunger, min(pet.hunger + dt * pet.perk("hunger", 1), HUNGRY))
@@ -779,7 +829,7 @@ class Game:
                 if not pet.sick and pet.hunger >= SICK:
                     pet.sick = True
                     events.append(("sick", pet))
-                if not pet.sick and pet.hunger < PECKISH and pet.stage in STAGE_COIN:
+                if not pet.unfit and pet.hunger < PECKISH and pet.stage in STAGE_COIN:
                     if not pet.coin_need:                   # first time: start part-way through
                         pet.coin_need = self.coin_wait(pet)
                         pet.coin_clock += self.rng.uniform(0, pet.coin_need * 0.6)
@@ -790,7 +840,7 @@ class Game:
                         pet.coin_clock -= pet.coin_need
                         pet.coin_need = self.coin_wait(pet)
                         events.append((self.drop(pet), pet))
-                if not pet.sick and pet.hunger < PECKISH:
+                if not pet.unfit and pet.hunger < PECKISH:
                     events += self.extras(pet, dt)
                 pet.buffs = {k: left - dt for k, left in pet.buffs.items() if left > dt}
                 if pet.fry > 0:
@@ -801,6 +851,45 @@ class Game:
                 pet.told_hungry = True
                 events.append(("hungry", pet))
         return events
+
+    # ------------------------------------------------------------ under the weather
+    def weather(self, now, dt):
+        """Now and then a fish falls ill, sooner in dirty water or when it is run down.  Never two at once,
+        and never one that guards eggs or is in a tournament.  Returns events."""
+        self.ill_clock += dt
+        if self.ill_clock < ILL_ROLL:
+            return []
+        self.ill_clock = 0.0
+        if any(p.ill or p.care_until for p in self.own):
+            return []
+        for pet in self.tank:
+            if (pet.unfit or pet.stage == "baby" or now < pet.well_until or pet is self.cup_pet
+                    or (self.clutch and pet is self.keeper)):
+                continue
+            condition, _ = contest.form(self, pet, now)
+            odds = (2 if self.murk >= 3 else 1) * (2 if pet.mood != "Full" else 1) * (2, 1.3, 1, .8, .5)[condition]
+            if self.rng.random() < odds * ILL_ROLL / ILL_EVERY:
+                pet.ill = True
+                return [("ill", pet)]
+        return []
+
+    def care_price(self):
+        """Fish care costs what you can afford, like medicine."""
+        return min(CARE_COST, self.coins)
+
+    def put_in_care(self, pet, now):
+        """It rests in its place in the tank until it is well."""
+        if self.sandbox or pet not in self.own or not pet.ill or pet.care_until:
+            return False
+        self.coins -= self.care_price()
+        pet.care_until = now + CARE_TIME
+        return True
+
+    def recover(self, pet, now):
+        """Rested and fed (it may have been done for a while when you come back)."""
+        pet.hunger = min(max(0.0, now - pet.care_until), float(HUNGRY))
+        pet.sick = pet.ill = pet.told_hungry = False
+        pet.care_until, pet.well_until = 0.0, now + WELL_FOR
 
     def extras(self, pet, dt):
         """A well-fed fish's presents and lucky finds."""
@@ -1029,7 +1118,7 @@ class Game:
         return 0 if self.sandbox else BREED_COST
 
     def can_parent(self, pet):
-        return pet in self.fish and pet.stage == "adult" and not pet.sick
+        return pet in self.fish and pet.stage == "adult" and not pet.unfit
 
     def partners(self, pet):
         """Who this fish can have a baby with."""
@@ -1247,12 +1336,14 @@ class Game:
                      "genes": p.genome, "nature": p.nature, "buffs": p.buffs,
                      "sex": p.sex, "ribbons": p.ribbons, "parents": p.parents, "fry": p.fry, "love": p.love,
                      "gift": p.gift_clock, "find": p.find_clock, "nibbles": p.nibbles, "stats": p.stats,
-                     "stamina": p.stamina, "stamina_at": p.stamina_at, "rank": p.rank, "trophies": p.trophies} for p in pets]
+                     "ill": p.ill, "care_until": p.care_until, "well_until": p.well_until,
+                     "stamina": p.stamina, "stamina_at": p.stamina_at, "rank": p.rank, "trophies": p.trophies,
+                     "race_rank": p.race_rank, "race_trophies": p.race_trophies} for p in pets]
 
         clutch = self.clutch and {**self.clutch, "keeper": self.own.index(self.keeper)
                                   if self.keeper in self.own else None}
         cup = self.cup and self.cup_pet in self.own and {**self.cup, "pet": self.own.index(self.cup_pet)}
-        data = {"version": 3, "cup": cup or None, "coins": self.coins, "owned": sorted(self.owned), "decor": self.decor,
+        data = {"version": 3, "cup": cup or None, "rivals": self.rivals, "races": self.races, "coins": self.coins, "owned": sorted(self.owned), "decor": self.decor,
                 "hotkey": self.hotkey, "size": self.size, "show_names": self.show_names, "sound": self.sound,
                 "hostile": self.hostile,
                 "helpers_hidden": sorted(self.helpers_hidden),
@@ -1323,6 +1414,12 @@ class Game:
                     pet.stamina_at = number(p, "stamina_at", 0.0, float)
                     pet.rank = min(number(p, "rank", 0), len(contest.LEVELS) - 1)
                     pet.trophies = contest.read_trophies(p.get("trophies"))
+                    pet.race_rank = min(number(p, "race_rank", 0), len(contest.LEVELS) - 1)
+                    pet.race_trophies = contest.read_trophies(p.get("race_trophies"))
+                    # never longer than from now: the clock may have been changed
+                    pet.care_until = min(number(p, "care_until", 0.0, float), now + CARE_TIME)
+                    pet.well_until = min(number(p, "well_until", 0.0, float), now + WELL_FOR)
+                    pet.ill = bool(p.get("ill")) or bool(pet.care_until)
                     pets[-1].buffs = {k: min(number(p["buffs"], k, 0.0, float), BUFF_MAX) for k in p.get("buffs") or {}
                                       if k in TREATS and number(p["buffs"], k, 0.0, float) > 0}
                 if pets and not any(q.shown for q in pets):
@@ -1388,6 +1485,7 @@ class Game:
                             game.keeper = named[0] if named else None
                 except (KeyError, TypeError, ValueError):
                     pass
+            game.rivals, game.races = rivals.read(data.get("rivals")), number(data, "races", 0)
             try:                                          # a damaged tournament is just forgotten
                 cup = data.get("cup")
                 if cup and type(cup["pet"]) is int and 0 <= cup["pet"] < len(game.own):
@@ -1427,6 +1525,8 @@ class Game:
             return fresh
         away = max(0.0, now - game.last)               # closing the app never makes fish sick
         for pet in game.tank:
+            if pet.care_until:                         # fed there; the first tick sees whether it is done
+                continue
             pet.hunger = max(pet.hunger, min(pet.hunger + away * pet.perk("hunger", 1), HUNGRY))
         game.last = now
         return game

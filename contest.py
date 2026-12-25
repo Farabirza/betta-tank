@@ -8,6 +8,7 @@ import random
 import time
 
 import genes
+import rivals
 
 STATS = ("strength", "agility", "toughness", "focus")
 STAT_CAP = 100             # as far as training goes
@@ -17,6 +18,12 @@ STAMINA = 100
 RECOVER = 8 * 60 * 60      # seconds from empty to full, game open or not
 TRAIN_COST = 20
 TRAIN_GAIN = 5             # points at the bottom, fewer near the cap
+TRAIN_COINS = 10           # and coins: this, plus half the stat it has reached
+# the chance that a session that goes well turns into a breakthrough, and what it multiplies the gain by
+BREAKTHROUGHS = ((0.02, 3), (0.08, 2))
+# the chance that a session fails, by today's condition and mood: none for a fish in good shape
+CONDITION_RISK, MOOD_RISK = (0.35, 0.15, 0.0, -0.05, -0.10), (0.10, 0.0, -0.04, -0.08)
+UNFIT = 1                  # failing in this condition (Fair) or worse makes it unwell; else it just learns nothing
 
 # (name, what it adds to a fish's performance): rolled anew each day
 CONDITIONS = (("Poor", -0.12), ("Fair", -0.05), ("Good", 0.0), ("Great", 0.06), ("Peak", 0.12))
@@ -29,6 +36,7 @@ LEVELS = (("Local", 50, (150, 80, 40), 19),
           ("National", 70, (800, 400, 200), 62),
           ("International", 80, (1500, 700, 350), 80))
 RIVAL_SPREAD = 8
+RIVALS_IN = 2              # named ones in every tournament (rivals.py)
 ENTRANTS = 8
 ROUNDS = ("Quarter-final", "Semi-final", "Final")
 BRONZE_MATCH = "Third-place match"
@@ -101,30 +109,69 @@ def form(game, pet, now):
 
 
 # ------------------------------------------------------------ training
+def unfit(pet):
+    """Why a fish can't take part in anything, or ""."""
+    return ("in fish care" if pet.care_until else "unwell: take it to fish care" if pet.ill
+            else "sick: give it medicine" if pet.sick else "")
+
+
+def train_price(pet, stat):
+    return TRAIN_COINS + pet.stats[stat] // 2
+
+
+def train_risk(condition, mood):
+    """The chance (0 to 1) that a session fails today."""
+    return max(0.0, CONDITION_RISK[condition] + MOOD_RISK[mood])
+
+
 def why_not_train(game, pet, now):
     """"" if it can train now, else the reason."""
     if game.sandbox or pet not in game.own:
         return "not in the sandbox"
+    if unfit(pet):
+        return unfit(pet)
+    if pet is game.cup_pet:                # it might fall ill, and could not go on
+        return "in a tournament: finish that first"
+    if game.clutch and pet is game.keeper:
+        return "guarding eggs"
     if pet.stage == "baby":
         return "too young"
     if not pet.shown:                      # put away it never gets hungry: no training for free
         return "put away: show it in the tank first"
     if pet.mood != "Full":
-        return "sick: give it medicine" if pet.sick else "feed it first"
+        return "feed it first"
     if stamina(pet, now) < TRAIN_COST:
         return "too tired"
     return ""
 
 
 def train(game, pet, stat, now):
-    """One session.  Returns the points gained, 0 if it could not train."""
+    """One session, settled and paid for here; the window only shows it.  None if it could not train."""
     if stat not in STATS or why_not_train(game, pet, now) or pet.stats[stat] >= STAT_CAP:
-        return 0
+        return None
+    before, cost = pet.stats[stat], train_price(pet, stat)
+    if game.coins < cost:
+        return None
+    game.coins -= cost
     spend(pet, TRAIN_COST, now)
-    gain = max(1, round(TRAIN_GAIN * (1 - pet.stats[stat] / 120)))
-    gain = min(gain, STAT_CAP - pet.stats[stat])
-    pet.stats[stat] += gain
-    return gain
+    condition, mood = form(game, pet, now)
+    failed = game.rng.random() < train_risk(condition, mood)
+    gain, boost = 0, 1
+    if not failed:                         # a fish in form learns more
+        shape = 1 + 2 * (CONDITIONS[condition][1] + MOODS[mood][1])
+        usual, room = max(1, round(TRAIN_GAIN * (1 - before / 120) * shape)), STAT_CAP - before
+        luck = game.rng.random()
+        for chance, times in BREAKTHROUGHS:
+            if luck < chance and usual < room:         # not when it is all but at its best anyway
+                boost = times
+                break
+            luck -= chance
+        gain = min(usual * boost, room)
+        pet.stats[stat] += gain
+    elif condition <= UNFIT:
+        pet.ill = True
+    return {"stat": stat, "before": before, "gain": gain, "cost": cost, "failed": failed, "boost": boost,
+            "unwell": pet.ill}
 
 
 # ------------------------------------------------------------ a match
@@ -155,8 +202,8 @@ def entrant(game, pet, now):
             "condition": condition, "mood": mood}
 
 
-def rival(level, name, kinds, rng):
-    usual = LEVELS[level][3]
+def stranger(usual, name, kinds, rng):
+    """Someone to compete with, whose stats are about `usual`."""
     genome = genes.random_fish(rng.choice(kinds), rng)
     return {"name": name, "genes": genome,
             "stats": {s: clamp(usual + rng.randint(-RIVAL_SPREAD, RIVAL_SPREAD)) for s in STATS},
@@ -165,17 +212,34 @@ def rival(level, name, kinds, rng):
             "mood": rng.choices(range(len(MOODS)), MOOD_ODDS)[0]}
 
 
-def why_not_enter(game, pet, level, now):
+def known_rival(game, key, usual, rng):
+    """One of the named ones."""
+    who = rivals.RIVALS[key]
+    return {**stranger(usual, who["name"], ["veiltail"], rng), "genes": rivals.genome(key), "rival": key,
+            "stats": rivals.stats(game, key, usual, rng), "nature": who["nature"]}
+
+
+def why_not_compete(game, pet):
+    """What keeps a fish out of tournaments and races alike, or ""."""
     if game.sandbox or pet not in game.own:
         return "not in the sandbox"
-    if game.cup:
-        return "a tournament is under way"
+    if unfit(pet):
+        return unfit(pet)
     if pet.stage != "adult":
         return "not grown up yet"
     if not pet.shown:
         return "put away: show it in the tank first"
     if pet.mood != "Full":
-        return "sick: give it medicine" if pet.sick else "feed it first"
+        return "feed it first"
+    return ""
+
+
+def why_not_enter(game, pet, level, now):
+    why = why_not_compete(game, pet)
+    if why:
+        return why
+    if game.cup:
+        return "a tournament is under way"
     if level > pet.rank:
         return f"place top 3 at {LEVELS[level - 1][0]} first"
     if stamina(pet, now) < LEVELS[level][1]:
@@ -189,8 +253,9 @@ def enter(game, pet, level, kinds, names):
     if not 0 <= level < len(LEVELS) or why_not_enter(game, pet, level, now):
         return False
     spend(pet, LEVELS[level][1], now)
-    pool = [n for n in names if n != pet.name]
-    others = [rival(level, name, kinds, game.rng) for name in game.rng.sample(pool, ENTRANTS - 1)]
+    pool, usual = [n for n in names if n != pet.name], LEVELS[level][3]
+    others = [known_rival(game, key, usual, game.rng) for key in rivals.pick(game, game.rng, RIVALS_IN)]
+    others += [stranger(usual, name, kinds, game.rng) for name in game.rng.sample(pool, ENTRANTS - 1 - len(others))]
     order = list(range(ENTRANTS))
     game.rng.shuffle(order)
     game.cup = {"level": level, "round": 0, "order": order, "bronze": [], "results": [],
@@ -224,14 +289,16 @@ def play(game):
     level, number = cup["level"], cup["round"]
     name, foe = next_match(cup)
     me, them = cup["entrants"][0], cup["entrants"][foe]
-    mine, winners, losers = None, [], []
+    mine, winners, losers, said = None, [], [], None
     for a, b in pairs(cup):
         if 0 in (a, b):
             a, b = 0, b if a == 0 else a
         won, steps = duel(cup["entrants"][a], cup["entrants"][b], game.rng)
         winner, loser = (a, b) if won == 0 else (b, a)
         if a == 0:
-            mine = {"round": name, "level": level, "me": me, "them": them, "steps": steps, "won": won == 0}
+            if them.get("rival"):
+                said = rivals.greeting(game, them["rival"]), rivals.met(game, them["rival"], won == 0)
+            mine = {"said": said, "round": name, "level": level, "me": me, "them": them, "steps": steps, "won": won == 0}
         cup["results"].append([number, a, b, winner])
         if (a, b) != tuple(cup["bronze"]) and tuple(sorted((a, b))) != tuple(sorted(cup["bronze"])):
             winners.append(winner)
@@ -278,6 +345,8 @@ def read_cup(data):
             raise ValueError("entrant")
         entrants.append({"name": str(e["name"]), "genes": genome, "stats": stats, "nature": str(e["nature"]),
                          "condition": condition, "mood": mood})
+        if e.get("rival") in rivals.RIVALS:
+            entrants[-1]["rival"] = e["rival"]
     order, bronze = [int(i) for i in data["order"]], [int(i) for i in data["bronze"]]
     seeds = order + bronze
     if (len(entrants) != ENTRANTS or not 0 <= level < len(LEVELS) or not 0 <= number < len(ROUNDS)

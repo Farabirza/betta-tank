@@ -24,8 +24,9 @@ FACING = ("chase", "flare", "look")          # modes that choose which way to fa
 FAST = ("chase", "flare", "enter")           # modes that beat their fins quickly
 
 
-def load_frames(root, folder, mouth, size, flare=None):
-    """(frames by animation and facing, half size, mouth position) at `size` times the art."""
+def load_frames(root, folder, mouth, size, flare=None, ahead=False):
+    """(frames by animation and facing, half size, mouth position) at `size` times the art.
+    ahead: only what it takes to swim to the right."""
     ratio = Fraction(size).limit_denominator(8)
 
     def load(name):
@@ -43,10 +44,10 @@ def load_frames(root, folder, mouth, size, flare=None):
         return flipped
 
     frames = {}
-    for anim, count in (("swim", 16), ("turn", 2), ("sick", 2)):
+    for anim, count in (("swim", 16), ("turn", 2), ("sick", 2))[:1 if ahead else 3]:
         right = [load(f"{anim}_{i}.png") for i in range(count)]
-        frames[anim] = {1: right, -1: [mirrored(i) for i in right]}
-    if flare:                                  # the open-gill head and its corner, each way
+        frames[anim] = {1: right, -1: [] if ahead else [mirrored(i) for i in right]}
+    if flare and not ahead:                                  # the open-gill head and its corner, each way
         head, x, y = load("flare.png"), int(flare[0] * ratio), int(flare[1] * ratio)
         frames["flare"] = {1: (head, x, y),
                            -1: (mirrored(head), right[0].width() - x - head.width(), y)}
@@ -88,7 +89,27 @@ class Fish:
 
     def label(self):
         """The name, if the settings say.  Boost countdowns show only when the fish is clicked."""
-        self.sprite.set_label(f"{self.pet.name} {self.pet.sign}" if self.app.game.show_names else None)
+        text = f"{self.pet.name} {self.pet.sign}" if self.app.game.show_names else None
+        self.rest_shown = self.app.care_left(self.pet) if self.pet.care_until else None
+        if self.pet.care_until:
+            text = f"{text or self.pet.name}: {self.rest_shown}"
+        self.sprite.set_label(text)
+        self.draw_care()
+
+    def draw_care(self):
+        """The big bubble a fish rests in while it is in fish care, with a little red cross."""
+        canvas = self.sprite.canvas
+        canvas.delete("care")
+        if not self.pet.care_until:
+            return
+        (left, top), (w, h) = canvas.coords(self.sprite.item), self.sprite.size
+        canvas.create_oval(left + 1, top + 1, left + w - 2, top + h - 2, outline="#bfe8ff", width=2, tags="care")
+        canvas.create_arc(left + 6, top + 5, left + w - 7, top + h - 6, start=110, extent=45, style="arc",
+                          outline="#ffffff", width=2, tags="care")
+        x, y = left + w / 2, top + h - 10
+        canvas.create_oval(x - 9, y - 9, x + 9, y + 9, fill="#fff8e6", outline="#2a1a36", tags="care")
+        for a, b in ((6, 2), (2, 6)):
+            canvas.create_rectangle(x - a, y - b, x + a, y + b, fill="#d8504a", outline="", tags="care")
 
     @property
     def x(self):
@@ -141,7 +162,7 @@ class Fish:
             if self.app.game.pet_fish(self.pet, time.time()):
                 self.app.persist()
             self.app.describe(self)
-            if not self.pet.sick:
+            if not self.pet.unfit:
                 self.app.bubbles.puff(self.mouth_point, 2)
         self.dragging = None
         self.vx = self.vy = 0
@@ -170,6 +191,10 @@ class Fish:
             if abs(x - self.target[0]) < 5 or self.mode != "sick":
                 self.mode, self.target = "sick", (random.uniform(lo_x, hi_x), hi_y)
             return self.target, 0.6
+        if self.pet.care_until:                       # resting on the floor, in its care bubble
+            self.calm(now)
+            self.mode, self.prey = "sick", None
+            return (min(max(x, lo_x), hi_x), hi_y), 0.6
         self.prey = None
         if self.errand and self.errand[2]:            # urgent: not even food interrupts
             goal = self.follow(now)
@@ -273,7 +298,7 @@ class Fish:
         self.ready[name] = now + seconds
 
     def can_quarrel(self, now):
-        return (social.trait(self, "flare") and not self.pet.sick and self.pet.stage != "baby" and not self.dragging and not self.app.overlay
+        return (social.trait(self, "flare") and not self.pet.unfit and self.pet.stage != "baby" and not self.dragging and not self.app.overlay
                 and not self.errand
                 and self.mode not in ("sleep", "chase", "flare") and now >= self.rival_ready)
 
@@ -331,7 +356,7 @@ class Fish:
                 return True
             self.flare_until, self.flare_ready = 0.0, now + FLARE_REST * social.trait(self, "calm")
             return False
-        if not social.trait(self, "flare") or now < self.flare_ready or self.app.overlay or self.pet.stage == "baby" or self.mode == "sleep":
+        if not social.trait(self, "flare") or self.pet.unfit or now < self.flare_ready or self.app.overlay or self.pet.stage == "baby" or self.mode == "sleep":
             self.stare_since = 0.0
             return False
         px, py = self.app.root.winfo_pointerxy()
@@ -383,6 +408,7 @@ class Fish:
                     and other.ready_for("snatch", now) and "baby" not in (self.pet.stage, other.pet.stage)
                     and math.dist(other.mouth_point(), (pellet.x, pellet.y)) < 90 * other.scale):
                 social.glare(other, self, now)
+        self.app.savour(pellet, self)
         self.app.take_pellet(pellet)
         self.eat_until = now + 0.45
         secret = self.pet.hidden
@@ -415,6 +441,8 @@ class Fish:
             speed *= social.trait(self, "speed")
         if "daphnia" in self.pet.buffs and self.mode != "enter":
             speed *= 1.5
+        if self.pet.ill and self.mode != "enter":     # not itself today
+            speed *= 0.5
         dx, dy = tx - self.x, ty - self.y
         dist = math.hypot(dx, dy) or 1
         # ease off gently, but not so much while hunting that a sinking pellet stays out of reach
@@ -433,7 +461,7 @@ class Fish:
             self.turn_queue = [t[self.facing][0], t[self.facing][1], t[way][1], t[way][0]]
             self.turn_clock = 0
             self.facing = way
-            if not self.pet.sick and random.random() < 0.4:      # flick of the tail
+            if not self.pet.unfit and random.random() < 0.4:      # flick of the tail
                 self.app.bubbles.puff(self.tail_point, random.randint(1, 2))
         hx, hy = self.half
         app = self.app
@@ -456,7 +484,7 @@ class Fish:
                 self.turn_clock = 0
                 self.turn_queue.pop(0)
             return
-        if self.pet.sick:
+        if self.pet.unfit:
             anim, step = "sick", 0.6
         else:
             fast = now < self.eat_until or self.mode in FAST or self.dragging
@@ -467,7 +495,7 @@ class Fish:
 
     def breathe(self, now, crowd):
         """Bubbles that follow what the fish is doing; a fuller tank blows each one less often."""
-        if self.pet.sick:
+        if self.pet.unfit:
             return
         bubbles = self.app.bubbles
         speed = math.hypot(self.vx, self.vy)

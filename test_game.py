@@ -9,6 +9,8 @@ from unittest import mock
 import contest
 import game as g
 import genes
+import rivals
+import shows
 import social
 
 
@@ -123,7 +125,7 @@ class Extras(unittest.TestCase):
             game.eat(pet)
         self.assertEqual(pet.xp, 5)
         game, pet = self.game("Feisty", xp=60)
-        self.assertEqual(game.standing(pet), game.beauty(pet.genome) + g.SHOW_FED + 6)
+        self.assertEqual(game.standing(pet) - game.beauty(pet.genome), shows.promise(pet.stats, contest.form(game, pet, game.last), "glide", 6))
         game, pet = self.game("Curious", xp=60)
         events = []
         for _ in range(20 * 60):
@@ -833,7 +835,7 @@ class FishShows(unittest.TestCase):
         plain = genes.plain("veiltail")
         koi = genes.plain("halfmoon")
         koi["pattern"] = ["koi", "koi"]
-        self.assertGreater(g.Game.beauty(koi, theme), g.Game.beauty(plain, theme) + g.SHOW_THEME)
+        self.assertGreater(g.Game.beauty(koi, theme), g.Game.beauty(plain, theme) + shows.THEME)
         self.assertTrue(g.Game.fits(theme, koi) and not g.Game.fits(theme, plain))
         self.assertEqual(g.Game.beauty(koi) , g.Game.beauty(koi, ("pattern", "ombre")))
 
@@ -854,7 +856,7 @@ class FishShows(unittest.TestCase):
         game = g.Game(0)
         game.refresh_shows(1_800_000_000)
         pet = self.adult(game, genes.plain("rosetail"))
-        self.assertEqual(len({(game.rename(pet, f"N{i}"), game.entry_score(pet)) for i in range(30)}), 1)
+        self.assertEqual(len({(game.rename(pet, f"N{i}"), tuple(game.look_cards(pet))) for i in range(30)}), 1)
 
     def test_three_shows_a_day_each_judged_apart(self):
         for day in range(40):
@@ -883,6 +885,69 @@ class FishShows(unittest.TestCase):
         self.assertTrue(back.refresh_shows(now))
         self.assertEqual((back.shows[0], len(back.shows)), (first, g.SHOWS))
         self.assertTrue(back.shows[0]["result"] and not back.shows[1]["result"])
+
+    def test_the_judges_cards_make_the_score_and_are_saved(self):
+        game = g.Game(0)
+        game.refresh_shows(1_800_000_000)
+        pet = self.adult(game, genes.plain("rosetail"))
+        result = game.enter_show(pet, 1, "spin")
+        self.assertEqual((sum(result["cards"]), len(result["cards"]), result["routine"]), (result["score"], 3, "spin"))
+        self.assertTrue(all(10 <= c <= shows.TOP for r in game.shows[1]["rivals"] for c in r["cards"]))
+        self.assertTrue(all(sum(r["cards"]) == r["score"] for r in game.shows[1]["rivals"]))
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game.save(path)
+            self.assertEqual(g.Game.load(path, 0).shows, game.shows)
+        self.assertIsNone(game.enter_show(pet, 2, "somersault"))
+
+    def test_a_named_rival_enters_every_show_and_remembers(self):
+        for day in range(30):
+            game = g.Game(0)
+            game.refresh_shows(86400 * day + 50_000)
+            self.assertEqual([sum("rival" in r for r in s["rivals"]) for s in game.shows], [1] * g.SHOWS)
+        key = next(r["rival"] for r in game.shows[0]["rivals"] if "rival" in r)
+        before = next(r["cards"][2] for r in game.shows[0]["rivals"] if "rival" in r)
+        game.rivals[key] = {"grow": 6, "beaten": 1, "lost": 0, "last": "beaten"}
+        said = game.enter_show(self.adult(game, genes.plain("rosetail")))["said"]
+        self.assertEqual(said[:2], (rivals.RIVALS[key]["name"], rivals.RIVALS[key]["lines"][rivals.REMATCH]))
+        self.assertEqual(game.rivals[key]["beaten"] + game.rivals[key]["lost"], 2)
+        after = next(r["cards"][2] for r in game.shows[0]["rivals"] if "rival" in r)
+        self.assertEqual(after, min(shows.TOP, before + 6))
+
+    def test_cordelia_is_the_one_to_beat(self):
+        for grown in (0, rivals.GROW_MOST):
+            total = {}
+            for key in rivals.RIVALS:
+                genome = rivals.genome(key)
+                looks = shows.looks(genome, False, g.FISH[genes.type_of(genome)][1])
+                total[key] = sum(looks) + min(shows.TOP, shows.NAMED_ACT[key] + grown)
+            self.assertEqual(max(total, key=total.get), "cordelia", total)
+
+    def test_training_pays_off_and_only_the_glide_is_safe(self):
+        low, high = ({s: v for s in contest.STATS} for v in (10, 90))
+        for routine in shows.ROUTINES:
+            self.assertGreater(shows.promise(high, (2, 1), routine), shows.promise(low, (2, 1), routine) + 20)
+            self.assertLessEqual(shows.risk(high, (2, 1), routine), shows.risk(low, (2, 1), routine))
+        rng = random.Random(3)
+        slips = {r: sum(shows.perform(low, (2, 1), r, 0, rng)[1] for _ in range(500)) for r in shows.ROUTINES}
+        self.assertEqual(slips["glide"], 0)
+        self.assertTrue(0 < slips["flare"] < slips["spin"])
+
+    def test_a_show_from_before_there_were_judges(self):
+        game = g.Game(0)
+        game.refresh_shows(1_800_000_000)
+        old = [{"title": "Koi Halfmoon", "score": 70}] * g.SHOW_RIVALS
+        for show in game.shows:
+            show["rivals"] = old
+        game.shows[0]["result"] = {"pet": "Dad", "score": 80, "place": 1, "prize": 250,
+                                   "board": [{"title": "Dad", "score": 80, "mine": True}]}
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game.save(path)
+            back = g.Game.load(path, 0)
+        back.refresh_shows(1_800_000_000)
+        self.assertEqual(back.shows[0], game.shows[0])            # judged already: kept as it was
+        self.assertTrue(all("cards" in r for s in back.shows[1:] for r in s["rivals"]))
 
     def test_losing_pays_nothing(self):
         game = g.Game(0)
@@ -1669,6 +1734,69 @@ class Stages(unittest.TestCase):
             path = os.path.join(folder, "save.json")
             game.save(path)
             self.assertEqual(g.Game.load(path, 0).fish[-1].fry, 100.0)
+
+
+class UnderTheWeather(unittest.TestCase):
+    def setUp(self):
+        self.game = g.Game(1000)
+        self.game.rng = random.Random(4)
+        self.game.coins = 100
+        self.dad, self.mum = [g.Pet("veiltail", n, xp=60, hunger=0, sex=s, nature="Lazy")
+                              for n, s in (("Dad", "male"), ("Mum", "female"))]
+        self.game.own[:] = [self.dad, self.mum]
+
+    def test_an_unwell_fish_takes_part_in_nothing(self):
+        game, dad = self.game, self.dad
+
+        def able():
+            return [bool(x) for x in (dad in game.partners(self.mum), game.can_enter(dad, 0), not contest.why_not_train(game, dad, 1000),
+                                      not contest.why_not_enter(game, dad, 0, 1000))]
+
+        game.refresh_shows(1000)
+        self.assertEqual(able(), [True] * 4)
+        dad.ill = True
+        self.assertEqual(able(), [False] * 4)
+        self.assertTrue(game.put_in_care(dad, 1000))
+        self.assertFalse(game.put_in_care(dad, 1000))                # paid once
+        self.assertEqual((able(), game.coins), ([False] * 4, 100 - g.CARE_COST))
+
+    def test_care_ends_by_the_clock_also_while_the_game_is_closed(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = os.path.join(folder.name, "save.json")
+        self.dad.ill = True
+        self.dad.hunger = 5000.0
+        self.game.put_in_care(self.dad, 1000)
+        self.game.save(path)
+        soon = g.Game.load(path, 1100)
+        soon.tick(1101)
+        self.assertEqual((soon.own[0].mood, soon.own[0].care_until), ("In care", 1000 + g.CARE_TIME))
+        late = g.Game.load(path, 1000 + g.CARE_TIME + 60)
+        events = late.tick(1000 + g.CARE_TIME + 61)
+        self.assertIn(("well", late.own[0]), events)
+        self.assertEqual((late.own[0].unfit, late.own[0].mood), (False, "Full"))
+        self.assertEqual(g.Game.load(path, 0).own[0].care_until, g.CARE_TIME)       # the clock went back
+
+    def test_care_is_never_out_of_reach_and_not_for_healthy_fish(self):
+        self.game.coins = 3
+        self.assertFalse(self.game.put_in_care(self.dad, 1000))
+        self.dad.ill = True
+        self.assertTrue(self.game.put_in_care(self.dad, 1000))
+        self.assertEqual(self.game.coins, 0)
+
+    @mock.patch.object(g, "ILL_EVERY", 5 * 60 * 60)
+    def test_fish_fall_ill_seldom_one_at_a_time_and_not_right_after_care(self):
+        game, ill = self.game, 0
+        for minute in range(60 * 150):                                # 150 hours in front of you
+            for event, pet in game.weather(1000, g.ILL_ROLL):
+                self.assertEqual(event, "ill")
+                self.assertEqual(game.weather(1000, g.ILL_ROLL), [])
+                ill += 1
+                pet.ill = False
+        self.assertTrue(25 < ill < 130, ill)                          # two fish, about once in 5 hours each
+        for pet in game.own:
+            pet.well_until = 2000
+        self.assertFalse(any(game.weather(1000, g.ILL_ROLL) for _ in range(60 * 150)))
 
 
 if __name__ == "__main__":

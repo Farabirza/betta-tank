@@ -16,13 +16,16 @@ from unittest import mock
 _data = tempfile.TemporaryDirectory()
 os.environ["BETTA_DATA"] = _data.name                 # before the game looks where to save
 
-import arena  # noqa: E402
 import betta_tank as b  # noqa: E402
 import contest  # noqa: E402
 import game as g  # noqa: E402
 import gamemenu  # noqa: E402
 import genes  # noqa: E402
 import mytank  # noqa: E402
+import races  # noqa: E402
+import rivals  # noqa: E402
+import shows  # noqa: E402
+import stage  # noqa: E402
 import win  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -96,6 +99,7 @@ class AppCase(unittest.TestCase):
     def setUp(self):
         self.said, self.errors, self.app = [], [], None
         for target, name, new in ((win, "Shell", Shell), (b.App, "paint", lambda *_: None),
+                                  (b.App, "play", lambda *_: None), (g, "ILL_EVERY", float("inf")),
                                   (b.App, "chime", lambda *_: None), (b.App, "loop", lambda *_: None),
                                   (b.App, "apply_wallpaper", lambda *_: None),
                                   (b.App, "say", lambda _, text, *a, **k: self.said.append(text)),
@@ -230,13 +234,13 @@ class Quests(AppCase):
 
 class Arena(AppCase):
     def test_train_enter_and_watch_a_run_to_the_end(self):
-        app = self.start(0)
+        app = self.start(100)
         game = app.game
         dad = game.own[0]
         app.show_game_menu("train")
         app.train(dad, "strength")
         self.assertEqual(int(contest.stamina(dad, time.time())), contest.STAMINA - contest.TRAIN_COST)
-        dad.stats = {s: 100 for s in contest.STATS}
+        dad.stats, dad.ill = {s: 100 for s in contest.STATS}, False      # a session can make it ill, by chance
         app.show_game_menu("cup")
         app.enter_tournament(dad, 0)
         app.game_menu.refresh(force=True)
@@ -281,17 +285,261 @@ class Arena(AppCase):
         app.hidden = True
         self.assertEqual(self.errors, [])
 
+    def test_the_page_never_says_an_unfit_fish_is_ready(self):
+        app = self.start(100)
+        with mock.patch.object(contest, "form", lambda *_: (4, 3)):
+            app.show_game_menu("train")
+            ready = lambda: sum("Ready to train" in t for t in texts(app.game_menu.view))
+            self.assertEqual(ready(), 3)
+            app.game.own[0].ill = True
+            app.game_menu.refresh()
+            self.assertEqual(ready(), 2)
+
+    def test_nothing_in_a_window_jumps_from_place_to_place(self):
+        app = self.start(9000)
+        app.hidden = False
+        dad = app.game.own[0]
+
+        def farthest(window, where, every):
+            """The most any part of the way moves in one short step, leaving out where it turns round."""
+            most, last = 0, None
+            for n in range(round(window.end / every)):
+                window.t = n * every
+                x, y, way = where()
+                if last and last[2] == way:
+                    most = max(most, abs(x - last[0]), abs(y - last[1]))
+                last = x, y, way
+            return most
+
+        def swimmer(side):
+            duel = app.match
+            duel.landed = sum(duel.t >= at + long * duel.HIT for at, long in duel.times)
+            return duel.place(side)[:3]
+
+        with mock.patch.object(stage.Stage, "tick", lambda *_: None):
+            for seed in range(6):
+                dad.stamina, app.game.cup, app.game.cup_pet = 100.0, None, None
+                app.game.rng.seed(seed)
+                app.enter_tournament(dad, 0)
+                app.play_match()
+                app.match.done = True
+                for side in (0, 1):
+                    self.assertLess(farthest(app.match, lambda: swimmer(side), .002), 8, (seed, side))
+            app.game.cup = app.game.cup_pet = None
+            for stat in contest.STATS:
+                for luck in (0.0, .99):
+                    dad.stamina, dad.ill = 100.0, False
+                    with mock.patch.object(contest, "form", lambda *_: (0, 0)), \
+                            mock.patch.object(app.game.rng, "random", lambda: luck):
+                        app.train(dad, stat)
+                    gym = app.workout
+                    self.assertLess(farthest(gym, lambda: (*getattr(gym, stat)(*gym.go())[:2], 1), .005), 16, (stat, luck))
+                    gym.win.destroy()
+        app.hidden = True
+
+    def test_a_breakthrough_is_shown_in_the_last_go(self):
+        app = self.start(1000)
+        dad = app.game.own[0]
+        app.hidden = False
+        with mock.patch.object(stage.Stage, "tick", lambda *_: None), \
+                mock.patch.object(contest, "form", lambda *_: (2, 1)), \
+                mock.patch.object(app.game.rng, "random", lambda: 0.0):
+            for stat in contest.STATS:
+                dad.stamina = 100.0
+                app.train(dad, stat)
+                gym = app.workout
+                caption = lambda: gym.canvas.itemcget(gym.items["caption", ""], "text") if ("caption", "") in gym.items else ""
+                while gym.t < 3:
+                    gym.step(.05)
+                self.assertEqual(caption(), "")               # no hint before it happens
+                self.assertLess(gym.bar, gym.session["before"] + gym.session["gain"] / 3 + .1)
+                while gym.t < 4:
+                    gym.step(.05)
+                self.assertEqual(caption(), "FIRED UP!")
+                while not gym.done:
+                    gym.step(.05)
+                self.assertIn("Breakthrough!", caption())
+                self.assertIn("Breakthrough!", app.trained)
+        app.hidden = True
+        self.assertEqual(self.errors, [])
+
+    def test_every_exercise_plays_through_and_is_charged_once(self):
+        app = self.start(1000)
+        app.show_game_menu("train")
+        app.hidden = False
+        dad = app.game.own[0]
+        for stat, luck, form in (("strength", .99, (2, 1)), ("agility", .99, (4, 3)), ("toughness", 0.0, (2, 0)),
+                                 ("focus", 0.0, (0, 0))):
+            dad.stamina, coins, price = 100.0, app.game.coins, contest.train_price(dad, stat)
+            before = dad.stats[stat]
+            with mock.patch.object(stage, "SPEED", 12), mock.patch.object(contest, "form", lambda *_: form), \
+                    mock.patch.object(app.game.rng, "random", lambda: luck):
+                app.train(dad, stat)
+                window = app.workout
+                app.train(dad, stat)                      # a double click
+                self.assertIs(app.workout, window)
+                self.assertEqual(app.game.coins, coins - price)
+                app.game_menu.refresh()                   # the page does not give the ending away
+                self.assertIn("A session is on...", list(texts(app.game_menu.view)))
+                end = time.time() + 10
+                while not window.done and time.time() < end:
+                    app.root.update()
+            self.assertTrue(window.done)
+            self.assertEqual(dad.stats[stat] > before, luck > 0)
+            app.game_menu.refresh()
+            self.assertIn(app.trained, list(texts(app.game_menu.view)))
+        self.assertTrue(dad.ill)
+        fish_care, = [x for x in buttons(window.win) if x["text"] == "Fish care"]
+        fish_care.invoke()
+        self.assertEqual(app.game_menu.page, "care")
+        app.hidden = True
+        self.assertEqual(self.errors, [])
+
     def test_the_match_animates_to_its_end(self):
         app = self.start(0)
         dad = app.game.own[0]
         app.enter_tournament(dad, 0)
         app.hidden = False
-        with mock.patch.object(arena, "FRAME_MS", 1):
+        with mock.patch.object(stage, "SPEED", 12):
             app.play_match()
             end = time.time() + 20
             while not app.match.done and time.time() < end:
                 app.root.update()
         self.assertTrue(app.match.done)
+        app.hidden = True
+        self.assertEqual(self.errors, [])
+
+
+class Racing(AppCase):
+    def test_a_race_is_charged_once_and_watched_to_the_end(self):
+        app = self.start(0)
+        game, dad = app.game, app.game.own[0]
+        app.show_game_menu("race")
+        page = " ".join(texts(app.game_menu.view))
+        for swimmer in races.field(game, 0, list(g.FISH), g.NAMES):       # the ones it says are the ones you meet
+            self.assertIn(swimmer["name"], page)
+        app.hidden = False
+        dad.stats = {s: 100 for s in contest.STATS}
+        with mock.patch.object(stage, "SPEED", 12):
+            app.race(dad, 0)
+            window = app.heat
+            app.race(dad, 0)
+            self.assertIs(app.heat, window)
+            self.assertEqual((game.races, int(contest.stamina(dad, time.time()))), (1, 100 - races.LEVELS[0][1]))
+            app.game_menu.refresh()
+            self.assertIn("A race is on...", list(texts(app.game_menu.view)))
+            self.assertGreater(window.result["prize"], 0)
+            self.assertEqual(app.game_menu.coins["text"], "0 coins")      # the prize is not shown before its time
+            app.show_game_menu("rivals")
+            self.assertIn("A race is on...", list(texts(app.game_menu.view)))
+            app.show_game_menu("race")
+            end = time.time() + 15
+            while not window.done and time.time() < end:
+                app.root.update()
+        self.assertTrue(window.done)
+        self.assertEqual(window.standing([window.swum(n, window.t) for n in range(6)]), window.result["place"])
+        app.game_menu.refresh()
+        self.assertIn(app.raced, list(texts(app.game_menu.view)))
+        self.assertEqual(app.game_menu.coins["text"], f"{game.coins} coins")
+        app.show_game_menu("rivals")
+        self.assertEqual(sum("beat it" in t for t in texts(app.game_menu.view)), 2)
+        app.show_game_menu("fish", dad)
+        app.race(dad, 0)
+        app.heat.skip()
+        shown = [app.heat.canvas.itemcget(i, "text") for i in app.heat.canvas.find_all() if app.heat.canvas.type(i) == "text"]
+        self.assertIn(app.heat.outcome()[0], shown)
+        app.race(dad, 0)
+        app.heat.close()
+        self.assertEqual(self.said[-1], app.heat.outcome()[0])
+        app.drop_unused_art()
+        app.hidden = True
+        self.assertEqual(self.errors, [])
+
+    def test_the_picture_agrees_with_the_result_and_nobody_jumps(self):
+        app = self.start(0)
+        app.hidden = False
+        dad = app.game.own[0]
+        with mock.patch.object(stage.Stage, "tick", lambda *_: None):
+            for seed in range(4):
+                app.game.rng.seed(seed)
+                dad.stamina, dad.race_rank = 100.0, 3
+                app.race(dad, seed)
+                heat = app.heat
+                heat.done = True
+                for n in range(races.SWIMMERS):
+                    way = [heat.swum(n, t * .005) for t in range(round(heat.end * 200))]
+                    self.assertLess(max(abs(b - a) for a, b in zip(way, way[1:])), 5)
+                    self.assertAlmostEqual(heat.swum(n, heat.home[n]), heat.length, delta=2)
+                self.assertEqual(sorted(range(races.SWIMMERS), key=heat.home.__getitem__), heat.result["order"])
+                for later in (0, .5, 2, 8):                       # and they stay in that order
+                    at = heat.end + later
+                    self.assertEqual(sorted(range(races.SWIMMERS), key=lambda n: -heat.swum(n, at)), heat.result["order"])
+        app.hidden = True
+
+    def test_a_rival_speaks_up_in_a_match(self):
+        app = self.start(0)
+        dad = app.game.own[0]
+        app.hidden = False
+        app.enter_tournament(dad, 0)
+        cup = app.game.cup
+        foe = contest.next_match(cup)[1]
+        cup["entrants"][foe] = contest.known_rival(app.game, "zip", 19, app.game.rng)
+        app.show_game_menu("cup")
+        self.assertTrue(any("Zip, the Quick" in t for t in texts(app.game_menu.view)))
+        with mock.patch.object(stage.Stage, "tick", lambda *_: None):
+            app.play_match()
+            duel = app.match
+            line = lambda: duel.canvas.itemcget(duel.items["line"], "text")
+            while duel.t < 1:
+                duel.step(.05)
+            self.assertIn(rivals.RIVALS["zip"]["lines"][rivals.FIRST], line())
+            while not duel.done:
+                duel.step(.05)
+            self.assertIn(duel.result["said"][1], line())
+        app.hidden = True
+        self.assertEqual(self.errors, [])
+
+
+class Care(AppCase):
+    def test_an_unwell_fish_rests_in_its_place_and_comes_back(self):
+        app = self.start(100)
+        dad, fish, now = app.game.own[0], app.fishes[0], time.time()
+        dad.ill = True
+        app.show_game_menu("care")
+        self.assertIn("(1)", app.game_menu.nav["care"]["text"])
+        put, = [x for x in buttons(app.game_menu.view) if x["text"].startswith("Put in care")]
+        put.invoke()
+        self.assertEqual((app.game.coins, dad.mood, fish.rest_shown), (100 - g.CARE_COST, "In care", "30m of care left"))
+        self.assertTrue(fish.sprite.canvas.find_withtag("care"))
+        self.assertIn(fish, app.fishes)
+        for page, _ in gamemenu.PAGES:
+            app.show_game_menu(page, dad if page == "fish" else None)
+        fish.sprite.move(400, 200)
+        app.spawn_pellet(400, 200, g.PELLET)
+        for _ in range(30):
+            app.move_fishes(now)
+        self.assertEqual((len(app.pellets), fish.mode), (1, "sick"))      # it is fed there, and lies still
+        with mock.patch.object(b.time, "time", lambda: now + g.CARE_TIME + 5):
+            app.game.last = now + g.CARE_TIME + 4
+            app.rules(now + g.CARE_TIME + 5)
+        self.assertEqual((dad.mood, dad.ill, fish.sprite.canvas.find_withtag("care")), ("Full", False, ()))
+        self.assertIn("Dad is well again!", self.said)
+        self.assertEqual(self.errors, [])
+
+    def test_the_only_fish_can_go_too_and_reset_closes_the_gym(self):
+        app = self.start(500)
+        for pet in app.game.own[1:]:
+            app.release(pet)
+        pet, = app.game.own
+        app.hidden = False
+        app.train(pet, "focus")
+        pet.ill = True
+        app.put_in_care(pet)
+        app.say("still talking")
+        app.reset()
+        self.addCleanup(os.remove, b.SAVE + ".bak")
+        self.assertIsNone(app.workout)
+        app.root.update()
         app.hidden = True
         self.assertEqual(self.errors, [])
 
@@ -423,6 +671,124 @@ class NestAndShortcut(AppCase):
         app = self.start(100)
         app.ask_shortcut()
         self.assertEqual([d.title() for d in app.dialogs], ["Feeder shortcut"])
+
+
+class FoodEffects(AppCase):
+    def test_a_better_pellet_puts_on_a_better_show(self):
+        app = self.start(100)
+        app.hidden = False
+        fish = app.fishes[0]
+        for tier, shows in ((None, []), ("premium", ["bite_premium"]), ("protein", ["bite_protein"]),
+                            ("gourmet", ["bite_gourmet", "cloud_gourmet"]), ("royal", ["bite_royal", "cloud_royal"])):
+            if tier:
+                app.game.owned.add(tier)
+            fish.pet.hunger = g.PECKISH
+            app.spawn_pellet(fish.x, app.bottom - 6, g.PELLET)
+            self.assertEqual(app.floor(app.pellets[0]), app.bottom - 6)
+            for app.ticks in range(30):                      # every picture of the trail is there
+                app.move_items()
+            self.assertEqual(app.floor(app.pellets[0]), app.bottom - 6)      # still lies on the floor
+            fish.eat(app.pellets[0], time.time())
+            self.assertEqual([s.name for s in app.sparkles], shows)
+            for _ in range(60):
+                app.move_sparkles()
+            self.assertEqual(app.sparkles, [])
+
+    def test_a_fish_dragged_by_its_glitter_is_let_go(self):
+        app = self.start(100)
+        app.hidden = False
+        app.game.owned |= {"premium", "protein", "gourmet"}
+        fish = app.fishes[0]
+        app.spawn_pellet(fish.x, fish.y, g.PELLET)
+        app.savour(app.pellets[0], fish)
+        cloud = app.sparkles[-1]
+        fish.press(mock.Mock(x_root=fish.x, y_root=fish.y))
+        for _ in range(12):
+            app.savour(app.pellets[0], app.fishes[1])         # crowding it out must not end it either
+        for _ in range(80):
+            app.move_sparkles()
+        self.assertEqual(app.sparkles, [cloud])
+        fish.release(None)
+        app.move_sparkles()
+        self.assertEqual((app.sparkles, fish.dragging), ([], None))
+
+    def test_effects_stay_few_and_leave_with_their_fish(self):
+        app = self.start(100)
+        app.hidden = False
+        app.game.owned |= {"premium", "protein", "gourmet", "royal"}
+        fish = app.fishes[0]
+        for _ in range(30):
+            fish.pet.hunger = g.PECKISH
+            app.spawn_pellet(fish.x, fish.y, g.PELLET)
+            fish.eat(app.pellets[0], time.time())
+        self.assertLessEqual(len(app.sparkles), b.MAX_SPARKLES)
+        self.assertEqual(sum(s.fish is fish for s in app.sparkles), 1)
+        app.set_shown(fish.pet, False)
+        app.move_sparkles()
+        self.assertFalse([s for s in app.sparkles if s.fish])
+        app.spawn_pellet(300, 300, "daphnia")                 # buff food has no tier
+        self.assertIsNone(app.pellets[-1].tier)
+
+
+class Reset(AppCase):
+    def busy(self):
+        app = self.start(900)
+        game = app.game
+        game.owned |= {"royal", "castle", "snail"}
+        game.backgrounds, game.wallpaper, game.original_wallpaper = {"reef"}, "reef", "C:/mine.jpg"
+        game.size, game.sound, game.rooms = 0.5, False, 3
+        app.sync_shop()
+        app.breed(*game.own[:2])
+        app.born()
+        app.drop_coin(app.fishes[0], "gold")
+        app.set_sandbox(True)
+        app.show_game_menu("tank")
+        return app
+
+    def test_it_asks_first_and_then_starts_over(self):
+        app = self.busy()
+        press, = [x for x in buttons(app.game_menu.view) if x["text"].startswith("Reset")]
+        with mock.patch.object(app, "reset") as reset:
+            press.invoke()
+            d = app.dialogs[-1]
+            self.assertEqual((d.title(), reset.called), ("Reset all progress", False))
+            keep, = [x for x in buttons(d) if x["text"].startswith("Keep")]
+            keep.invoke()
+            self.assertEqual((d.winfo_exists(), reset.called), (0, False))
+        mytank.confirm_reset(app).yes()
+        kept = b.SAVE + ".bak"
+        self.addCleanup(os.remove, kept)
+        for game in (app.game, g.Game.load(b.SAVE, time.time())):
+            self.assertEqual((game.coins, len(game.own), game.own[0].stage, game.owned, game.play, game.clutch, game.rooms,
+                              game.backgrounds, game.wallpaper, game.sandbox),
+                             (0, 1, "juvenile", set(), [], None, 0, set(), "", False))
+            self.assertEqual((game.size, game.sound, game.original_wallpaper), (0.5, False, "C:/mine.jpg"))
+        self.assertEqual(([f.pet for f in app.fishes], app.decor, app.helpers, app.nest, app.coins),
+                         (app.game.own, {}, {}, None, []))
+        old = g.Game.load(kept, time.time())                  # the way back
+        self.assertEqual((old.coins, len(old.own)), (900 - g.BREED_COST + 10, 3))
+        app.move_fishes(time.time())
+        app.rules(time.time())
+        app.game_menu.refresh()
+        self.assertEqual(self.errors, [])
+
+    def test_your_own_wallpaper_is_only_put_back_over_the_games(self):
+        for wallpaper, times in (("reef", 1), ("", 0)):
+            app = self.busy()
+            app.game.wallpaper = wallpaper
+            with mock.patch.object(app, "apply_wallpaper") as apply:
+                app.reset()
+            self.assertEqual(apply.call_count, times)
+            os.remove(b.SAVE + ".bak")
+            self.close()
+            os.remove(b.SAVE)
+
+    def test_without_a_copy_nothing_is_reset(self):
+        app = self.busy()
+        before = app.game
+        with mock.patch.object(b.shutil, "copyfile", side_effect=OSError), mock.patch.object(b, "log"):
+            self.assertFalse(app.reset())
+        self.assertIs(app.game, before)
 
 
 class Leaving(AppCase):
@@ -623,11 +989,65 @@ class OneWindow(AppCase):
         for n in range(g.SHOWS):
             page.go(n)
             page.choose(app.game.own[1])
-            page.enter_button.invoke()
-            self.assertEqual(app.game.shows[n]["result"]["pet"], "Mum")
+            page.pick("flare")
+            page.enter_button.invoke()                              # hidden: settled without a window
+            self.assertEqual((app.game.shows[n]["result"]["pet"], app.game.shows[n]["result"]["routine"]), ("Mum", "flare"))
             self.assertIsNone(page.enter_button)
         app.root.update()
         self.assertEqual(self.errors, [])
+
+    def test_a_show_is_watched_to_the_end_and_gives_nothing_away(self):
+        app = self.start(0)
+        app.hidden = False
+        dad = app.game.own[0]
+        dad.stats = {s: 100 for s in contest.STATS}
+        app.game.refresh_shows(time.time())
+        for n, routine in enumerate(shows.ROUTINES):
+            coins = app.game.coins
+            app.game.quests = []
+            for r in app.game.shows[n]["rivals"]:                   # so there is a prize to give away
+                r["score"], r["cards"] = 90, [30, 30, 30]
+            app.show_game_menu("show")
+            page = app.game_menu.content
+            page.go(n)
+            page.pick(routine)
+            with mock.patch.object(stage.Stage, "tick", lambda s: None):
+                page.enter_button.invoke()
+                window = app.pageant
+                self.assertTrue(app.showing())
+                app.game_menu.refresh()
+                self.assertIn("A show is on...", list(texts(app.game_menu.view)))
+                self.assertEqual(app.game_menu.coins["text"], f"{coins} coins")
+                self.assertIsNone(app.enter_show(dad, (n + 1) % 3))      # one at a time
+                self.assertEqual((window.result["place"], app.ribbons(dad)), (1, dad.ribbons - 1))
+                for slip in (False, True):
+                    window.result["slip"] = slip
+                    window.t = 0.0
+                    while window.t < window.end - .2:
+                        window.step(.09)
+                window.skip()
+                self.assertEqual(window.result["place"], window.order.index(window.me) + 1)
+                self.assertTrue(window.done)
+                window.step(.05)
+            self.assertFalse(app.showing())
+            self.assertEqual(app.ribbons(dad), dad.ribbons)
+            app.game_menu.refresh()
+            self.assertEqual(app.game_menu.coins["text"], f"{app.game.coins} coins")
+            self.assertTrue(any("Madame Pearl" in s for s in texts(app.game_menu.view)))
+        self.assertEqual(self.errors, [])
+
+    def test_skipping_a_show_goes_to_your_fish_first(self):
+        app = self.start(0)
+        app.hidden = False
+        app.game.refresh_shows(time.time())
+        with mock.patch.object(stage.Stage, "tick", lambda s: None):
+            app.enter_show(app.game.own[0])
+            window = app.pageant
+            window.skip()
+            self.assertEqual((window.t, window.done), (window.mine, False))
+            window.close()
+        self.assertTrue(any("Dad came" in s for s in self.said))
+        self.assertFalse(app.showing())
 
     def test_the_show_says_why_nobody_can_enter(self):
         app = self.start(100)

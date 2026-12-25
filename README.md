@@ -40,7 +40,7 @@ To quit, right-click the fish or its tray icon and choose **Quit**.
 | `Ctrl+Alt+F` | Feeder on: click to drop pellets. `Esc`, right-click or the shortcut again to stop. It also stops after 30 s without a click. |
 | Right-click a fish | A short menu: status and hunger, feeder, medicine, breed, **Details...**, rename, **More** (share, sell, release, put away), **Take a photo**, **Open menu...**, sandbox |
 | Right-click the tray icon or the water | Feeder, **Add a fish from a code...**, **Take a photo**, **Open menu...**, sandbox, hide tank, quit |
-| **Open menu...** | The main window, with everything in one place: My fish, Shop (Today, Fish, Made to order, Food, Decor, Upgrades), Quests, Training, Tournament, Wallpapers, Collection, Fish show, and Tank settings (names, sounds, crab raids, fish size, collectors, theme, shortcut). **Take a photo** is at the bottom of the sidebar and the sandbox switch is at the top |
+| **Open menu...** | The main window, with everything in one place: My fish, Shop (Today, Fish, Made to order, Food, Decor, Upgrades), Quests, Training, Tournament, Races, Rivals, Fish care, Wallpapers, Collection, Fish show, and Tank settings (names, sounds, crab raids, fish size, collectors, theme, shortcut). **Take a photo** is at the bottom of the sidebar and the sandbox switch is at the top |
 | Click a coin | Collect it: it bursts into sparks with a chime (switch **Coin sounds** off in the menu) |
 | Click a bubble | Pop it |
 | Click the crab or a patch of algae | Shoo the crab (5 coin bounty), wipe the algae off |
@@ -116,16 +116,23 @@ Every 10 to 20 minutes of tank time, something nice may turn up. Click it before
 
 Every fish has four stats, **strength, agility, toughness and focus** (up to 100), and **stamina**.
 
-- **Open menu... > Training:** a session costs 20 stamina and raises one stat, by less as it gets higher. The fish
-  must be a fed, healthy juvenile or adult that swims in the tank, not one that is put away.
+- **Open menu... > Training:** a session costs 20 stamina and coins (10, plus half of the stat it has reached) and
+  raises one stat, by less as it gets higher. A small window shows it at work: ramming a bag (strength), swimming
+  through hoops (agility), holding against a current (toughness) or watching a pearl (focus). The fish must be a fed,
+  healthy juvenile or adult that swims in the tank, not one that is put away, guarding eggs or in a tournament.
+- **Breakthroughs:** a session that goes well has a small chance to be a fired-up one, for double (8%) or triple (2%)
+  the usual gain.
+- **How it feels today matters.** In good condition and mood it learns more. In Fair or Poor condition a session can
+  fail (up to 45% with a gloomy mood) and leave the fish unwell; in Good condition with a gloomy mood it can only fail
+  to learn. The page shows the risk before you pay. The coins and stamina are spent either way.
 - Stamina comes back by itself, from empty to full in 8 hours, also while the game is closed.
 - Each day every fish has a **condition** (Poor to Peak) and a **mood** (Gloomy to Fired up) that change how well
   it does. A bond lifts the mood; hunger and murky water drag things down.
 - A bred baby starts with part of its parents' stats. Other fish start with random ones.
 
-**Open menu... > Tournament** is a knockout of 8 flare-offs. Nobody gets hurt. Each match opens a small window;
-strength, toughness and focus matter most (agility will matter more in later kinds of contest), Feisty fish and
-giants have a small edge, and there is some luck. Semi-final losers play for bronze. A match is settled before you
+**Open menu... > Tournament** is a knockout of 8 flare-offs. Nobody gets hurt. Each match opens a small window,
+in an arena that gets grander with the level; strength, toughness and focus matter most (agility counts in races),
+Feisty fish and giants have a small edge, and there is some luck. Semi-final losers play for bronze. A match is settled before you
 watch it, so closing the window loses nothing.
 
 | Level | Stamina | Gold | Silver | Bronze | Rivals' stats, about |
@@ -137,6 +144,23 @@ watch it, so closing the window loses nothing.
 
 A **top 3** finish wins a bronze, silver or gold trophy and lets that fish enter the next level. Selling or
 releasing a fish ends its run.
+
+**Open menu... > Races** are for six fish over five legs, in one go. Sprints ask for agility and a little strength,
+hoops for agility and focus (a fish without focus bumps into them), currents for toughness, strength and agility. Zippy
+fish have a small edge and giants a small drag. Races share stamina with training and tournaments, but have levels and
+trophies of their own. The page shows the course and who swims in the next race.
+
+| Level | Stamina | 1st | 2nd | 3rd | The others' stats, about |
+|---|---|---|---|---|---|
+| Creek | 25 | 60 | 35 | 20 | 19 |
+| Reef | 30 | 160 | 90 | 45 | 40 |
+| Ruins | 35 | 320 | 180 | 90 | 62 |
+| Moonlight | 40 | 500 | 270 | 130 | 80 |
+
+**Rivals** are six named fish, always with the same look and character: Brutus, Zip, Cordelia, Old Barnacle, Kage and
+Vesper. Two of them turn up in every tournament and race, the ones you have met more often, and one in every fish
+show. They compete at your level, remember who won last time, and get better with every meeting, up to a point.
+**Open menu... > Rivals** keeps the score.
 
 ## Breeding
 
@@ -161,11 +185,22 @@ plain red fish of its type.
 
 **Open menu... > Fish show**. There are three shows a day (your PC's date), each with its own
 theme such as *Best Koi pattern*, *Best Halfmoon*, *Best Giant* or *Best Blue fish*, and five rival fish.
-Pick a show, then one of your fish, and enter it; the judges score everyone and you see the whole table:
+Pick a show, one of your fish and a routine, and enter it. A window shows the whole evening: the others take their
+turns, yours goes on last under the spotlight, the judges hold up their cards, and the first three go on the podium.
+**Skip** jumps to your fish and then to the end; closing the window loses nothing.
 
-- **Score:** the pattern's rarity (rarer is more), the tail's price, +10 for shimmer, +10 for a giant,
-  +10 for a well-fed fish and +25 if it fits the theme, plus or minus up to 8 for the judges' taste.
-  The taste is fixed by the show and the fish, so entering again or renaming can't re-roll it.
+- **Three judges** give up to 10.0 each. Madame Pearl looks at colour and pattern (rarer is more, and shimmer
+  helps), Professor Finley at fins and shape (pricier tails, and giants), Maestro Bubbles at the routine. Fitting
+  the theme adds 0.8 with each of the first two. Their taste adds or takes up to 0.4, fixed by the show and the fish.
+- **The routine** is where training counts, and mood and condition too. Feisty fish get 0.6 more for it.
+
+| Routine | Leans on | Chance of a slip | |
+|---|---|---|---|
+| Elegant glide | Focus | none | Safe, but tops out lowest |
+| Power flare | Strength | 12% untrained, 4% at 100 | In between |
+| Daring spin | Agility | 34% untrained, 10% at 100 | The highest scores, and the worst falls |
+
+- **A named rival** enters every show, Cordelia most often. Each remembers you, and performs better every time you meet.
 - **Who can enter:** a healthy, fed adult swimming in your real tank (not put away). Each show takes one fish, and the same fish may enter
   all three. If nobody can enter, the page says why. Not in the sandbox.
 - **Prizes** (for each show): 1st 250 coins and a ribbon, 2nd 120, 3rd 60. Each ribbon adds 10% to that fish's sell
@@ -242,6 +277,11 @@ Choose **Try the sandbox** at the top of the main window, or in the right-click 
 
 - **Hunger:** peckish 30 minutes after being full, hungry after 1 hour (you get a notification),
   sick after 4 hours. Medicine costs up to 20 coins, so you are never stuck.
+- **Under the weather:** now and then (about once in 40 hours of tank time for each fish, sooner in murky water, when
+  hungry or in low condition) a fish falls ill, one at a time; failed training can do it too. It makes no coins and
+  can't train, compete, breed or be delivered until it has been in **Open menu... > Fish care** (or right-click it):
+  30 minutes, also while the game is closed, for up to 25 coins. It is fed there and rests in a bubble in its place in
+  the tank. After that no bad luck strikes it for 12 hours.
 - **No deaths:** it can't get sick while the app is closed, the PC is asleep, or a fullscreen app
   is hiding the tank.
 - **Coins:** a well-fed fish drops one about every minute (an adult) or a bit over a minute (a juvenile). Each fish's
@@ -274,7 +314,7 @@ Choose **Try the sandbox** at the top of the main window, or in the right-click 
 
   | Personality | How it behaves | Its edge |
   |---|---|---|
-  | Feisty | flares quickly and often, picks face-offs and usually wins them | +6 points in fish shows |
+  | Feisty | flares quickly and often, picks face-offs and usually wins them | +0.6 for its routine in fish shows |
   | Shy | keeps away from other fish and never flares | once bonded, brings presents twice as often |
   | Zippy | swims much faster and rests little | coins come 10% faster |
   | Lazy | swims slowly, rests long and sleeps a lot | gets hungry 20% more slowly |
@@ -357,7 +397,9 @@ The feeder drops free pellets. **Shop > Upgrades** sells better ones, bought onc
 | Gourmet | 800 | 4 |
 | Royal | 2000 | 5 |
 
-Every pellet fills a fish by the same 20 minutes; the better ones only make it grow sooner.
+Every pellet fills a fish by the same 20 minutes; the better ones only make it grow sooner. They are also more fun to
+watch: Premium throws a few sparks, Protein more of them with a ring, Gourmet bursts into gold glitter, and Royal
+trails stardust and leaves it twinkling round the fish.
 
 **Shop > Food** sells buff food in packs:
 
@@ -437,6 +479,9 @@ moves a little either way. Once you buy it, nothing else is on sale until tomorr
   test, 20 fish used about a third of a core and 40 about half.
 - Coins still on the floor are banked when you quit.
 - If the save file is damaged, the game keeps a copy beside it (`save.json.bak`) and tells you.
+- **Open menu... > Tank > Reset all progress...** starts over with one new fish, after asking. Your settings stay, and
+  the old save is kept beside the new one (`save.json.bak`, then `save.json.2.bak`...). To go back, quit the game,
+  delete the new `save.json` and give that copy its name.
 - Progress is saved in `%APPDATA%\BettaTank\save.json`, with your painted fish beside it. Problems are
   written to `error.log` there. An older save next to the program is copied over the first time.
 
@@ -456,7 +501,13 @@ moves a little either way. Once you buy it, nothing else is on sale until tomorr
 | `hostile.py` | The crab raider and the algae |
 | `surprise.py` | The bottle, the treasure chest and the rare visitor |
 | `contest.py` | Stats, stamina, condition and mood, training and the tournament rules |
-| `arena.py` | The Training and Tournament pages and the match window |
+| `arena.py` | The Training and Tournament pages |
+| `stage.py` | The windows a match and a training session are watched in |
+| `raceway.py` | The window a race is watched in |
+| `races.py` | The rules of the races |
+| `shows.py` | How a fish show is judged: the judges' cards and the routines |
+| `pageant.py` | The window a fish show is watched in |
+| `rivals.py` | The named rivals: who they are and what they remember |
 | `tools/card.py` | Draws the fish card on `sprites/items/card_frame.png` (Pillow, only when you open Share fish) |
 | `theme.py` | The colours and widget styles every window shares (dark purple, cream, gold) |
 | `gamemenu.py` | The main menu window (built when opened, destroyed when closed; no animation) |
@@ -480,6 +531,8 @@ The coin collectors are cut from `source/snail.webp`, `source/hermit.webp` and `
 `tools/slice_sheets.py`. All fish share `source/baby.webp` for their baby stage, tinted with their
 colours, and `source/fry.webp` for the fry stage before it (`tools/add_fry.py` adds it to the
 ready-made types; `tools/bred_art.py` paints it for bred fish).
+The trails and bursts of the better pellets are drawn by `tools/food_effects.py`,
+the arenas, the gym and the sounds of a match by `tools/arena_art.py` (into `sprites/arena`).
 The coins and diamond are cut from `source/coins.png`; `tools/make_items.py` also draws the pickup
 burst and writes the chimes. The crab, algae (`source/algae.webp`), foods and decorations are drawn pictures in `source/crab.webp`,
 `source/items_pests.webp` and `source/items_goods.webp`, cut and shrunk by `tools/slice_items.py`

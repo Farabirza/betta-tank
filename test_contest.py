@@ -4,9 +4,12 @@ import os
 import random
 import tempfile
 import unittest
+from unittest import mock
 
 import contest as c
 import game as g
+import races as r
+import rivals
 
 KINDS = list(g.FISH)
 
@@ -56,12 +59,59 @@ class Stats(unittest.TestCase):
 
     def test_training_costs_stamina_and_needs_a_fed_fish(self):
         game, pet = champion(20)
-        self.assertGreater(c.train(game, pet, "agility", 1000), 0)
-        self.assertEqual(c.stamina(pet, 1000), c.STAMINA - c.TRAIN_COST)
+        self.assertIsNone(c.train(game, pet, "agility", 1000))       # no coins
+        game.coins = 100
+        with mock.patch.object(c, "form", lambda *_: (2, 1)):
+            self.assertGreater(c.train(game, pet, "agility", 1000)["gain"], 0)
+        self.assertEqual((c.stamina(pet, 1000), game.coins), (c.STAMINA - c.TRAIN_COST, 80))
         pet.hunger = g.HUNGRY
-        self.assertEqual(c.train(game, pet, "agility", 1000), 0)
+        self.assertIsNone(c.train(game, pet, "agility", 1000))
         pet.hunger, pet.stats["focus"] = 0.0, c.STAT_CAP
-        self.assertEqual(c.train(game, pet, "focus", 1000), 0)
+        self.assertIsNone(c.train(game, pet, "focus", 1000))
+        self.assertEqual(game.coins, 80)
+
+    def test_a_breakthrough_is_rare_and_multiplies_the_gain(self):
+        game, pet = champion(20)
+        seen, gains = {1: 0, 2: 0, 3: 0}, {}
+        with mock.patch.object(c, "form", lambda *_: (2, 1)):
+            for _ in range(6000):
+                pet.stats["focus"], pet.stamina, game.coins = 20, 100.0, 20
+                session = c.train(game, pet, "focus", 1000)
+                self.assertEqual((game.coins, pet.stats["focus"]), (0, 20 + session["gain"]))      # the price is the same
+                seen[session["boost"]] += 1
+                gains[session["boost"]] = session["gain"]
+            self.assertEqual(gains, {1: gains[1], 2: gains[1] * 2, 3: gains[1] * 3})
+            self.assertAlmostEqual(seen[2] / 6000, .08, delta=.015)
+            self.assertAlmostEqual(seen[3] / 6000, .02, delta=.01)
+            with mock.patch.object(game.rng, "random", lambda: 0.0):
+                pet.stats["focus"], pet.stamina, game.coins = 98, 100.0, 100
+                self.assertEqual(c.train(game, pet, "focus", 1000)["gain"], 2)              # never past the cap
+                pet.stats["focus"], pet.stamina, game.coins = 99, 100.0, 100
+                self.assertEqual(c.train(game, pet, "focus", 1000)["boost"], 1)
+        with mock.patch.object(c, "form", lambda *_: (0, 0)), mock.patch.object(game.rng, "random", lambda: 0.0):
+            pet.stats["focus"], pet.stamina, game.coins = 20, 100.0, 100
+            session = c.train(game, pet, "focus", 1000)
+            self.assertEqual((session["failed"], session["boost"], session["gain"]), (True, 1, 0))
+
+    def test_only_a_fish_out_of_shape_can_fail_and_fall_ill(self):
+        def sessions(form):
+            results = []
+            for _ in range(400):
+                pet.stats["focus"], pet.stamina, pet.ill, game.coins = 20, 100.0, False, 100
+                with mock.patch.object(c, "form", lambda *_: form):
+                    results.append(c.train(game, pet, "focus", 1000))
+            return [sum(r[k] for r in results) / 400 for k in ("failed", "unwell", "gain")]
+
+        game, pet = champion(20)
+        failed, unwell, best = sessions((4, 3))
+        self.assertEqual((failed, unwell), (0, 0))
+        self.assertEqual(sessions((2, 1))[:2], [0, 0])
+        failed, unwell, _ = sessions((2, 0))                          # only its mood is low: it learns nothing
+        self.assertTrue(failed > 0 and unwell == 0)
+        failed, unwell, worst = sessions((0, 0))
+        self.assertAlmostEqual(failed, .45, delta=.1)
+        self.assertEqual(failed, unwell)
+        self.assertGreater(best, worst * 1.5)
 
     def test_form_is_fixed_for_the_day_and_changes_between_days(self):
         game, pet = champion()
@@ -104,6 +154,33 @@ class Tournament(unittest.TestCase):
         self.assertIn((3, "Final", 2), seen)
         self.assertIn((1, "Quarter-final", None), seen)
 
+    def test_rivals_look_the_same_grow_and_remember(self):
+        game, pet = champion()
+        for key in rivals.RIVALS:
+            self.assertEqual(rivals.genome(key), rivals.genome(key))
+            self.assertNotIn(rivals.RIVALS[key]["name"], g.NAMES)
+        self.assertEqual(rivals.greeting(game, "zip"), rivals.RIVALS["zip"]["lines"][rivals.FIRST])
+        before = sum(rivals.stats(game, "zip", 62, random.Random(1)).values())
+        self.assertEqual(rivals.met(game, "zip", True), rivals.RIVALS["zip"]["lines"][rivals.BEATEN])
+        self.assertEqual(rivals.greeting(game, "zip"), rivals.RIVALS["zip"]["lines"][rivals.REMATCH])
+        self.assertGreater(sum(rivals.stats(game, "zip", 62, random.Random(1)).values()), before)
+        for _ in range(30):
+            rivals.met(game, "zip", False)
+        self.assertEqual((rivals.record(game, "zip")["grow"], rivals.greeting(game, "zip")),
+                         (rivals.GROW_MOST, rivals.RIVALS["zip"]["lines"][rivals.AGAIN]))
+        self.assertLess(rivals.stats(game, "zip", 19, random.Random(1))["focus"], 19 + 8)       # easy on beginners
+
+    def test_two_rivals_are_in_every_run_and_the_score_is_kept(self):
+        game, pet = champion()
+        met = 0
+        for _ in range(20):
+            pet.stamina = 100.0
+            c.enter(game, pet, 0, KINDS, g.NAMES)
+            self.assertEqual(sum(bool(e.get("rival")) for e in game.cup["entrants"]), 2)
+            met += sum(bool(x["said"]) for x in finish(game))
+        self.assertGreater(met, 5)
+        self.assertEqual(sum(v["beaten"] + v["lost"] for v in game.rivals.values()), met)
+
     def test_a_run_survives_a_save_and_a_damaged_one_is_forgotten(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -137,6 +214,58 @@ class Tournament(unittest.TestCase):
         c.enter(game, pet, 0, KINDS, g.NAMES)
         game.sell(pet)
         self.assertEqual((game.cup, game.cup_pet), (None, None))
+
+
+class Races(unittest.TestCase):
+    def test_a_race_pays_the_first_three_and_opens_the_next_level(self):
+        game, pet = champion()
+        self.assertIn("first", r.why_not_race(game, pet, 1, 1000))
+        for _ in range(12):
+            pet.stamina, coins = 100.0, game.coins
+            field = r.field(game, 0, KINDS, g.NAMES)
+            race = r.race(game, pet, 0, KINDS, g.NAMES)
+            self.assertEqual(race["swimmers"][1:], field)               # as it was announced
+            self.assertEqual(game.coins - coins, race["prize"])
+            self.assertEqual(race["order"][race["place"] - 1], 0)
+            self.assertEqual(len(race["said"]), 2)
+            self.assertEqual(c.stamina(pet, 1000), 100 - r.LEVELS[0][1])
+        self.assertEqual(pet.race_rank, 1)
+        self.assertEqual((pet.rank, pet.trophies), (0, {}))             # tournaments are another matter
+        self.assertGreater(pet.race_trophies["0:1"], 6)
+        pet.ill = True
+        self.assertIsNone(r.race(game, pet, 0, KINDS, g.NAMES))
+
+    def test_agility_counts_most_on_every_course(self):
+        for level in range(len(r.LEVELS)):
+            shares = r.shares(level)
+            self.assertEqual(next(iter(shares)), "agility")
+            self.assertAlmostEqual(sum(shares.values()), 1)
+
+    def test_focus_keeps_a_fish_off_the_hoops(self):
+        rng, fish = random.Random(1), {"genes": g.Pet("veiltail", "A").genome, "nature": "Shy", "condition": 2, "mood": 1}
+        bumps = [sum(sum(r.swim({**fish, "stats": {**dict.fromkeys(c.STATS, 50), "focus": focus}}, ("hoops",) * 5, rng)[1])
+                     for _ in range(200)) for focus in (5, 100)]
+        self.assertGreater(bumps[0], bumps[1] * 3)
+
+    def test_rivals_and_races_survive_a_save(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = os.path.join(folder.name, "save.json")
+        game, pet = champion()
+        r.race(game, pet, 0, KINDS, g.NAMES)
+        c.enter(game, pet, 0, KINDS, g.NAMES)
+        game.save(path)
+        back = g.Game.load(path, 1000)
+        self.assertEqual((back.rivals, back.races), (game.rivals, 1))
+        self.assertEqual((back.own[0].race_rank, back.own[0].race_trophies), (pet.race_rank, pet.race_trophies))
+        self.assertEqual([e.get("rival") for e in back.cup["entrants"]], [e.get("rival") for e in game.cup["entrants"]])
+        self.assertEqual(r.field(back, 0, KINDS, g.NAMES), r.field(game, 0, KINDS, g.NAMES))
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        data["rivals"] = {"zip": {"grow": "x"}, "nobody": {}, "kage": {"grow": 99, "beaten": 1, "lost": 0, "last": "beaten"}}
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        self.assertEqual(g.Game.load(path, 1000).rivals, {"kage": {"grow": 10, "beaten": 1, "lost": 0, "last": "beaten"}})
 
 
 if __name__ == "__main__":

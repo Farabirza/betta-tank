@@ -12,6 +12,8 @@ import game as g
 import genes
 import mytank
 import paths
+import races
+import shows
 from theme import BG, PANEL, EDGE, CREAM, DIM, GOLD, TEAL, GREY, FONT, BOLD, button, scroller
 
 SMALL = ("Segoe UI", 9)
@@ -54,7 +56,7 @@ def plural(n, word):
 class MyFish:
     """Every fish you own, swimming or put away, and all there is to know about the one you pick."""
     COLUMNS = (("name", "Name", 110), ("sex", "Gender", 75), ("type", "Type", 170), ("stage", "Stage", 70),
-               ("mood", "Hunger", 65), ("where", "Where", 70))
+               ("mood", "State", 65), ("where", "Where", 70))
 
     def __init__(self, menu, parent):
         self.menu, self.app = menu, menu.app
@@ -165,7 +167,7 @@ class MyFish:
             return
         picture = self.menu.thumb(pet, 190, 130)
         drawn = (id(pet), pet.name, pet.sex, pet.stage, pet.fry > 0, pet.hidden, pet.painted, tuple(pet.genome["giant"]),
-                 pet.ribbons, str(picture))
+                 self.app.ribbons(pet), str(picture))
         if drawn != self.drawn:
             same = self.drawn and self.drawn[0] == drawn[0]
             self.drawn, self.live = drawn, []
@@ -232,7 +234,8 @@ class MyFish:
         if not game.sandbox:
             self.line("Coins made", lambda: str(pet.earned))
             self.line("Sells for", lambda: plural(game.sell_value(pet), "coin"))
-            self.line("Shows won", "\u2605 " * min(pet.ribbons, 5) + str(pet.ribbons) if pet.ribbons else "none yet")
+            won = self.app.ribbons(pet)
+            self.line("Shows won", "\u2605 " * min(won, 5) + str(won) if won else "none yet")
         self.line("Boosts", lambda: pet.boosts("\n") or "none")
 
         if not game.sandbox:
@@ -242,7 +245,7 @@ class MyFish:
             self.line("Stamina", lambda: f"{int(contest.stamina(pet, time.time()))}/{contest.STAMINA}")
             self.line("Condition", lambda: contest.CONDITIONS[contest.form(game, pet, time.time())[0]][0])
             self.line("Mood", lambda: contest.MOODS[contest.form(game, pet, time.time())[1]][0])
-            self.line("Level", lambda: contest.LEVELS[pet.rank][0])
+            self.line("Level", lambda: f"{contest.LEVELS[pet.rank][0]}, races: {races.LEVELS[pet.race_rank][0]}")
             self.line("Trophies", lambda: self.trophies(pet))
 
         self.section("Heredity")
@@ -282,14 +285,18 @@ class MyFish:
         return arena.trophy_text(pet) or "none yet"
 
     def fullness(self, pet):
-        return 1.0 if self.app.game.sandbox else 0.0 if pet.sick else 1 - pet.hunger / g.HUNGRY
+        return 1.0 if self.app.game.sandbox else 1.0 if pet.care_until else 0.0 if pet.sick else 1 - pet.hunger / g.HUNGRY
 
     def hunger(self, pet):
         game = self.app.game
         if game.sandbox:
             return "Never hungry in the sandbox"
+        if pet.care_until:
+            return f"In fish care: it is fed there. {self.app.care_left(pet).capitalize()}."
         if pet.sick:
             return "Sick: it needs medicine before it can eat"
+        if pet.ill:
+            return f"Unwell: take it to fish care. {round(100 * max(0.0, self.fullness(pet)))}% full."
         text = f"{pet.mood}, {round(100 * max(0.0, self.fullness(pet)))}% full. "
         if not pet.shown:
             return text + "Paused while it is put away."
@@ -299,6 +306,45 @@ class MyFish:
             return text + "Feed it now!"
         pace = (1 + g.MURK_RATE * game.murk) * pet.perk("hunger", 1)     # algae makes them hungry sooner
         return text + f"Hungry in {plural(max(1, round((g.HUNGRY - pet.hunger) / pace / 60)), 'minute')}."
+
+
+class FishCare:
+    """Where fish that are under the weather rest until they are well."""
+
+    def __init__(self, menu, parent):
+        self.menu, self.app = menu, menu.app
+        label(parent, "Now and then a fish is under the weather: by bad luck, more often in murky water or when it goes "
+              "hungry, or from training when its condition is low. It makes no coins and can't train, compete, breed or "
+              f"be sold to a customer until it has rested here for {contest.clock(g.CARE_TIME)}, also while the game is "
+              "closed. It is fed here, and stays in its place in your tank.",
+              fg=DIM, anchor="w", justify="left", wraplength=850).pack(fill="x")
+        area, self.canvas, self.body = scroller(parent)
+        area.pack(fill="both", expand=True, pady=8)
+        self.shown = None
+        self.refresh()
+
+    def refresh(self):
+        game = self.app.game
+        pets = sorted((p for p in game.own if p.ill or p.care_until), key=lambda p: bool(p.care_until))
+        thumbs = [self.menu.thumb(p, 110, 64) for p in pets]
+        state = (game.care_price(), [(id(p), p.name, p.care_until, self.app.care_left(p) if p.care_until else "", str(t))
+                                     for p, t in zip(pets, thumbs)])
+        if state == self.shown:
+            return
+        self.shown = state
+        clear(self.body)
+        if not pets:
+            label(self.body, "All your fish are well.", font=BOLD, fg=TEAL, pady=30).pack()
+        for pet, picture in zip(pets, thumbs):
+            box = tk.Frame(self.body, bg=PANEL, padx=12, pady=8, highlightthickness=1, highlightbackground=EDGE)
+            box.pack(fill="x", pady=3, padx=(0, 6))
+            tk.Label(box, bg=PANEL, **({"image": picture} if picture else {})).pack(side="left", padx=(0, 12))
+            if not pet.care_until:
+                button(box, f"Put in care  ({game.care_price()} coins)",
+                       lambda p=pet: self.app.put_in_care(p)).pack(side="right")
+            label(box, f"{pet.name} {pet.sign}", font=BOLD, anchor="w").pack(fill="x")
+            label(box, f"Resting: {self.app.care_left(pet)}" if pet.care_until else "Under the weather: it needs rest",
+                  fg=TEAL if pet.care_until else LOW, font=SMALL, anchor="w").pack(fill="x")
 
 
 class Quests:
@@ -579,28 +625,38 @@ class Show:
         self.top = tk.Frame(parent, bg=BG)
         self.top.pack(fill="x")
         label(parent, f"1st wins {g.SHOW_PRIZES[1]} coins and a ribbon (+{round(g.SELL_RIBBON * 100)}% sell value), 2nd "
-              f"{g.SHOW_PRIZES[2]}, 3rd {g.SHOW_PRIZES[3]}.  Fitting the theme gives +{g.SHOW_THEME} points; rare patterns, "
-              "pricier tails, shimmer and giants help too.", fg=DIM, font=SMALL, anchor="w", justify="left",
+              f"{g.SHOW_PRIZES[2]}, 3rd {g.SHOW_PRIZES[3]}.  Three judges give up to 10 each: for colour and pattern, for fins and "
+              "shape (fitting the theme pleases both), and for the routine, where training, mood and condition count.", fg=DIM, font=SMALL, anchor="w", justify="left",
               wraplength=850).pack(fill="x", pady=8)
         self.body = tk.Frame(parent, bg=BG)
         self.body.pack(fill="both", expand=True)
         shows = self.app.game.shows
         self.n = next((n for n, s in enumerate(shows) if not s["result"]), 0)      # the first still open
-        self.choice, self.shown, self.enter_button = None, None, None
+        self.choice, self.shown, self.enter_button, self.routine = None, None, None, "glide"
+        for show in shows[self.n:] + shows[:self.n]:       # so they are painted by the time they go on
+            if not show["result"]:
+                self.app.paint_field([r for r in show["rivals"] if "genes" in r])
         self.refresh()
 
     def refresh(self):
         game = self.app.game
         game.refresh_shows(time.time())
+        if self.app.showing():                   # it would tell you how that ends
+            if self.shown != "busy":
+                self.shown, self.enter_button = "busy", None
+                clear(self.top)
+                clear(self.body)
+                label(self.body, "A show is on...", pady=30).pack()
+            return
         show = game.shows[self.n]
         pets = [p for p in game.own if game.can_enter(p, self.n)]
-        guess = {id(p): game.standing(p, show["theme"]) for p in pets}
+        guess = {id(p): game.standing(p, show["theme"], self.routine) for p in pets}
         pets.sort(key=lambda p: -guess[id(p)])
         if self.choice not in pets:
             self.choice = pets[0] if pets else None
         thumbs = [self.menu.thumb(p, 80, 44) for p in pets]
         cannot = [] if pets else [(f"{p.name} {p.sign}", self.why_not(p)) for p in game.own]
-        state = (show["day"], self.n, id(self.choice), [bool(s["result"]) for s in game.shows], cannot,
+        state = (show["day"], self.n, id(self.choice), self.routine, [guess[id(p)] for p in pets], [bool(s["result"]) for s in game.shows], cannot,
                  [(id(p), p.name, str(t)) for p, t in zip(pets, thumbs)])
         if state == self.shown:
             return
@@ -622,7 +678,7 @@ class Show:
             return f"still a {pet.stage}: {plural(g.STAGES[-1][1] - pet.xp, 'more meal')} to grow up"
         if not pet.shown:
             return "put away: show it in the tank first"
-        return "sick: give it medicine, then feed it" if pet.sick else f"{pet.mood.lower()}: feed it first"
+        return contest.unfit(pet) or f"{pet.mood.lower()}: feed it first"
 
     def panel(self, title):
         box = tk.Frame(self.body, bg=PANEL, padx=12, pady=10, highlightthickness=1, highlightbackground=EDGE, width=100)
@@ -661,7 +717,11 @@ class Show:
         if result:
             place = result["place"]
             label(box, ordinal(place), fg=MEDALS.get(place, DIM), font=("Segoe UI", 34, "bold")).pack(pady=(24, 0))
-            label(box, f"{result['pet']}, {result['score']} points", font=("Segoe UI", 12, "bold")).pack()
+            label(box, f"{result['pet']}, {self.points(result, result['score'])} points", font=("Segoe UI", 12, "bold")).pack()
+            if "cards" in result:
+                for (judge, what), points in zip(shows.JUDGES, result["cards"]):
+                    label(box, f"{judge}: {shows.told(points)} for {what}", fg=DIM).pack()
+                label(box, shows.ROUTINES[result["routine"]][0] + (", with a slip" if result["slip"] else ""), fg=DIM).pack()
             label(box, f"You won {result['prize']} coins" + (" and a ribbon!" if place == 1 else ".")
                   if result["prize"] else "No prize this time.").pack(pady=4)
             left = any(not s["result"] for s in self.app.game.shows)
@@ -677,6 +737,7 @@ class Show:
             return
         self.enter_button = button(box, f"Enter {self.choice.name}", self.enter)
         self.enter_button.pack(side="bottom", fill="x", pady=(8, 0))
+        self.routines(box)
         area, _, rows = scroller(box, PANEL)
         area.pack(fill="both", expand=True)
         for pet, picture in zip(pets, thumbs):
@@ -685,12 +746,42 @@ class Show:
                            highlightbackground=TEAL if on else EDGE)
             row.pack(fill="x", pady=2, padx=(0, 4))
             tk.Label(row, bg=row["bg"], **({"image": picture} if picture else {"text": "..."})).pack(side="left", padx=(0, 8))
-            label(row, f"about {guess[id(pet)]}", fg=GOLD, font=BOLD).pack(side="right")
+            label(row, f"about {shows.told(guess[id(pet)])}", fg=GOLD, font=BOLD).pack(side="right")
             label(row, f"{pet.name} {pet.sign}", font=BOLD, anchor="w").pack(fill="x")
             suits = self.app.game.fits(show["theme"], pet.genome)
             label(row, "\u2605 fits the theme" if suits else genes.title(pet.genome), fg=TEAL if suits else DIM,
                   font=SMALL, anchor="w").pack(fill="x")
             self.clickable(row, lambda p=pet: self.choose(p))
+
+    def routines(self, box):
+        """What it will perform, and what could go wrong."""
+        game, pet = self.app.game, self.choice
+        form = contest.form(game, pet, game.last)
+        frame = tk.Frame(box, bg=PANEL)
+        frame.pack(side="bottom", fill="x", pady=(8, 0))
+        self.picks = {}
+        for n, (key, act) in enumerate(shows.ROUTINES.items()):
+            on = key == self.routine
+            cell = tk.Frame(frame, bg=EDGE if on else PANEL, padx=6, pady=5, highlightthickness=1,
+                            highlightbackground=TEAL if on else EDGE)
+            cell.grid(row=0, column=n, sticky="nsew", padx=(0, 4 if n < 2 else 0))
+            frame.columnconfigure(n, weight=1, uniform="routine")
+            risk = round(100 * shows.risk(pet.stats, form, key))
+            label(cell, act[0], font=BOLD).pack()
+            label(cell, f"{act[1].title()} {pet.stats[act[1]]}", fg=DIM, font=SMALL).pack()
+            label(cell, f"about {shows.told(shows.promise(pet.stats, form, key, pet.perk('show', 0)))}", fg=GOLD, font=SMALL).pack()
+            label(cell, f"{risk}% slip" if risk else "never slips", fg=BAD if risk >= 20 else DIM, font=SMALL).pack()
+            self.clickable(cell, lambda k=key: self.pick(k))
+            self.picks[key] = cell
+
+    def pick(self, routine):
+        self.routine = routine
+        self.refresh()
+
+    @staticmethod
+    def points(result, score):
+        """One from before there were judges was in whole points."""
+        return shows.told(score) if "cards" in result else score
 
     def board(self, box, show):
         result = show["result"]
@@ -702,12 +793,14 @@ class Show:
             medal = result and n in MEDALS
             tk.Label(row, text=n if result else "-", width=3, font=BOLD, bg=MEDALS[n] if medal else row["bg"],
                      fg=BG if medal else DIM).pack(side="left", padx=(0, 10))
-            label(row, r["score"], font=BOLD, fg=GOLD if result else DIM).pack(side="right")
+            label(row, self.points(result, r["score"]) if result else "?", font=BOLD, fg=GOLD if result else DIM).pack(side="right")
+            if not result and r.get("rival"):
+                label(row, "RIVAL", font=SMALL, fg=BAD).pack(side="right", padx=8)
             label(row, r["title"], font=BOLD if r["mine"] else FONT, anchor="w").pack(side="left", fill="x")
         if not result:
-            label(box, "Their scores are shown once you enter.", fg=DIM, font=SMALL, anchor="w").pack(fill="x", pady=6)
+            label(box, "They go on first, and your fish last.", fg=DIM, font=SMALL, anchor="w").pack(fill="x", pady=6)
 
     def enter(self):
         if self.choice:
-            self.app.enter_show(self.choice, self.n)
+            self.app.enter_show(self.choice, self.n, self.routine)
             self.refresh()

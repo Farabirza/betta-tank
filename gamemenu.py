@@ -18,10 +18,11 @@ import paths
 from theme import BG, PANEL, EDGE, CREAM, DIM, GOLD, TEAL, GREY, FONT, BOLD, button, scroller
 
 TABS = [("today", "Today"), ("fish", "Fish"), ("wish", "Made to order"), ("food", "Food"), ("decor", "Decor"), ("upgrades", "Upgrades")]
-PAGES = [("fish", "My fish"), ("shop", "Shop"), ("quests", "Quests"), ("train", "Training"), ("cup", "Tournament"), ("wall", "Wallpapers"), ("book", "Collection"),
+PAGES = [("fish", "My fish"), ("shop", "Shop"), ("quests", "Quests"), ("train", "Training"), ("cup", "Tournament"), ("race", "Races"), ("rivals", "Rivals"), ("care", "Fish care"), ("wall", "Wallpapers"), ("book", "Collection"),
          ("show", "Fish show"), ("tank", "Tank")]
-NOT_SANDBOX = ("shop", "quests", "train", "cup", "show")
-CONTENT = {"fish": pages.MyFish, "quests": pages.Quests, "train": arena.Training, "cup": arena.Tournament, "wall": pages.Wallpapers, "book": pages.Book, "show": pages.Show}
+NOT_SANDBOX = ("shop", "quests", "train", "cup", "race", "rivals", "care", "show")
+CONTENT = {"fish": pages.MyFish, "quests": pages.Quests, "train": arena.Training, "cup": arena.Tournament, "race": arena.Races, "rivals": arena.Rivals,
+           "care": pages.FishCare, "wall": pages.Wallpapers, "book": pages.Book, "show": pages.Show}
 ACROSS = 3
 
 
@@ -117,8 +118,11 @@ class GameMenu:
         game.refresh_daily(time.time())
         if game.sandbox and self.page in NOT_SANDBOX:        # nothing is for sale there, and no shows
             self.page = "fish"
-        self.coins.config(text="Sandbox" if game.sandbox else f"{game.coins} coins")
+        self.coins.config(text="Sandbox" if game.sandbox else f"{game.coins - self.app.unseen_prize()} coins")
         self.sandbox.config(text="Back to my tank" if game.sandbox else "Try the sandbox")
+        waiting = 0 if game.sandbox else sum(p.ill and not p.care_until for p in game.own)
+        if not self.app.training():                          # it would give away how the session ends
+            self.nav["care"].config(text=f"Fish care  ({waiting})" if waiting else "Fish care")
         sig = self.state()
         if sig != self.sig or force:
             self.sig = sig
@@ -423,3 +427,4 @@ class GameMenu:
         row.pack(fill="x", pady=10)
         tk.Label(row, text=f"Feeder shortcut: {app.hotkey_label()}", bg=BG, fg=DIM, font=FONT).pack(side="left")
         button(row, "Change...", app.ask_shortcut, gold=False).pack(side="left", padx=8)
+        button(row, "Reset all progress...", lambda: mytank.confirm_reset(app), gold=False).pack(side="right")

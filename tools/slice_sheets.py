@@ -1,4 +1,4 @@
-"""Cuts the sheets in source/ (green screen, transparent or white) into game sprites.
+"""Cuts the sheets in source/ (green or magenta screen, transparent or white) into game sprites.
 
 Run:  python tools/slice_sheets.py      (needs Pillow and numpy, only to build)
 
@@ -52,6 +52,20 @@ def key_out(cell):
     return rgb.astype(np.uint8), solid
 
 
+def key_out_magenta(cell):
+    """The same for a magenta screen, for art with green in it."""
+    rgb = cell.astype(np.int16)
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    solid = ~((np.minimum(r, b) - g > 70) & (np.minimum(r, b) > 130))
+    edge = ~solid
+    for _ in range(3):
+        edge = neighbours(edge)
+    spill = np.where(solid & edge, np.maximum(np.minimum(r, b) - g, 0), 0)
+    r -= spill
+    b -= spill
+    return rgb.astype(np.uint8), solid
+
+
 def cut_out(cell):
     """RGBA cell -> (rgb, solid mask), whatever kind of background the sheet has."""
     rgb, alpha = cell[..., :3], cell[..., 3]
@@ -60,6 +74,8 @@ def cut_out(cell):
     r, g, b = (int(v) for v in rgb[2, 2])
     if g - max(r, b) > 70:
         return key_out(rgb)
+    if min(r, b) - g > 70:
+        return key_out_magenta(rgb)
     # white or a painted-on checkerboard: bright greys, plus the pale rim they leave
     backdrop = (rgb.min(-1) > 205) & (rgb.max(-1) - rgb.min(-1) < 20)
     return rgb.copy(), ~neighbours(backdrop)
