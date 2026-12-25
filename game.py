@@ -37,6 +37,7 @@ BREED_COST = 50
 BRED = "bred"              # the kind of a fish born here; its looks come from its genes
 MYSTERY = "mystery"        # a baby that shows what it is when it grows up
 MYSTERY_PRICE = 250        # never goes up
+WISH_PATTERN = 8000        # a fish made to order: its type's first price, and this over the pattern's chance in 100
 PRICE_RISE = 0.25          # each one bought adds this share of the first price to its type
 SELL = {"juvenile": 0.25, "adult": 0.6}    # share of the type's first price
 SELL_BABY = 10             # flat, so breeding and selling babies loses money
@@ -104,6 +105,7 @@ QUESTS = {"feed": ("Feed your fish {n} pellets by hand", 5, 60),
           "show": ("Enter a fish show", 1, 50)}
 QUESTS_A_DAY = 3
 ALL_QUESTS_BONUS = 100     # for finishing all of the day's
+QUEST_SCALE = 10           # quests pay this many times as much at most: once for each adult in the tank
 # collection rewards: (part of the book, how many, coins)
 MILESTONES = (("types", 5, 100), ("types", 10, 300), ("types", 15, 1000),
               ("patterns", 4, 100), ("patterns", 8, 400), ("patterns", 11, 1000),
@@ -460,7 +462,7 @@ class Game:
     def beauty(genome, theme=None):
         """What the judges see in a fish, before their taste and its looks on the day."""
         look, kind = genes.phenotype(genome), genes.type_of(genome)
-        points = min(30, round(70 / genes.RARITY[look["pattern"]] ** .5)) + FISH[kind][1] // 20
+        points = round(70 / genes.RARITY[look["pattern"]] ** .5) + FISH[kind][1] // 20
         points += 10 * look["shimmer"] + 10 * look["giant"]
         return points + SHOW_THEME * Game.fits(theme, genome)
 
@@ -512,7 +514,7 @@ class Game:
 
     def can_enter(self, pet, n=0):
         """Each show takes one fish of yours; the same fish may go to all of them."""
-        return (not self.sandbox and pet in self.own and pet.stage == "adult" and not pet.sick
+        return (not self.sandbox and pet in self.own and pet.shown and pet.stage == "adult" and not pet.sick
                 and pet.hunger < PECKISH and n < len(self.shows) and not self.shows[n]["result"])
 
     def entry_score(self, pet, n=0):
@@ -626,6 +628,11 @@ class Game:
     def quest_done(quest):
         return quest["have"] >= QUESTS[quest["kind"]][1]
 
+    @property
+    def quest_scale(self):
+        """How many times their first pay quests are worth now, so they keep up with what your fish earn."""
+        return min(max(1, sum(p.shown and p.stage == "adult" for p in self.own)), QUEST_SCALE)
+
     def progress_quest(self, kind):
         """You did one of these.  Pays as soon as a quest is done."""
         if self.sandbox:
@@ -634,12 +641,13 @@ class Game:
             if quest["kind"] == kind and not self.quest_done(quest):
                 quest["have"] += 1
                 if self.quest_done(quest):
-                    coins = QUESTS[kind][2]
+                    coins = QUESTS[kind][2] * self.quest_scale
                     self.coins += coins
                     self.finished.append((self.quest_name(quest), coins))
                     if len(self.quests) == QUESTS_A_DAY and all(map(self.quest_done, self.quests)):
-                        self.coins += ALL_QUESTS_BONUS
-                        self.finished.append(("all of today's quests", ALL_QUESTS_BONUS))
+                        bonus = ALL_QUESTS_BONUS * self.quest_scale
+                        self.coins += bonus
+                        self.finished.append(("all of today's quests", bonus))
 
     # ------------------------------------------------------------ customer orders
     def new_order(self, plain):
@@ -954,13 +962,38 @@ class Game:
         pet.xp = dict(STAGES)["juvenile"]                 # shop fish arrive half grown
         return pet
 
+    # ------------------------------------------------------------ fish made to order
+    @staticmethod
+    def wish_price(kind, pattern):
+        """Rare ones cost more than any customer pays for them: they are for keeping."""
+        return 5 * round((FISH[kind][1] + WISH_PATTERN / genes.RARITY[pattern]) / 5)
+
+    def next_wish(self):
+        """The cheapest (type, pattern) your Collection book still misses, or None if it is full."""
+        missing = [(k, p) for k in FISH for p in genes.PATTERNS if f"{k}|{p}" not in self.book["combos"]]
+        return min(missing, key=lambda wish: self.wish_price(*wish), default=None)
+
+    def buy_wish(self, kind, pattern):
+        """A juvenile of exactly this type and pattern.  None if you can't afford it."""
+        price = self.wish_price(kind, pattern)
+        if self.sandbox or self.coins < price:
+            return None
+        self.coins -= price
+        pet = self.new_fish(kind, genes.random_fish(kind, self.rng, pattern))
+        pet.xp = dict(STAGES)["juvenile"]
+        return pet
+
+    @staticmethod
+    def worth(genome):
+        """What a fish with these looks is worth: its type's first price, and more for rare traits."""
+        look = genes.phenotype(genome)
+        value = FISH[genes.type_of(genome)][1] * SELL_BONUS.get(look["pattern"], 1)
+        return value * (SELL_SHIMMER if look["shimmer"] else 1) * (SELL_GIANT if look["giant"] else 1)
+
     def sell_value(self, pet):
         if pet.stage == "baby":                # also keeps a mystery fish's secret
             return SELL_BABY
-        look = genes.phenotype(pet.genome)
-        value = FISH[genes.type_of(pet.genome)][1] * SELL[pet.stage]
-        value *= SELL_BONUS.get(look["pattern"], 1) * (SELL_SHIMMER if look["shimmer"] else 1)
-        value *= SELL_GIANT if look["giant"] else 1
+        value = self.worth(pet.genome) * SELL[pet.stage]
         value *= 1 + SELL_RIBBON * min(pet.ribbons, SELL_RIBBONS)
         return round(value)
 
@@ -1014,11 +1047,15 @@ class Game:
         baby.parents = [mum.name, dad.name]
         return baby
 
+    def code_price(self, genome):
+        """A fish from a code costs what it is worth, so copies can't be sold on at a profit."""
+        return 0 if self.sandbox else 5 * round(self.worth(genome) / 5)
+
     def adopt(self, genome):
         """A fish from a shared code, as a baby.  None if you can't afford it (free in the sandbox)."""
-        if not genome or self.coins < self.breed_cost:
+        if not genome or self.coins < self.code_price(genome):
             return None
-        self.coins -= self.breed_cost
+        self.coins -= self.code_price(genome)
         return self.new_fish(BRED, genome)
 
     def lay(self, owner, partner, now, x, cost=0):
@@ -1160,10 +1197,7 @@ class Game:
     def offer(self):
         genome = genes.random_fish(self.rng.choice(list(FISH)), self.rng)
         stage = self.rng.choice(list(DAILY_STAGES))
-        look = genes.phenotype(genome)
-        price = FISH[genes.type_of(genome)][1] * DAILY_STAGES[stage]
-        price *= SELL_BONUS.get(look["pattern"], 1) * (SELL_SHIMMER if look["shimmer"] else 1)
-        price *= (SELL_GIANT if look["giant"] else 1) * self.rng.uniform(1 - DAILY_HAGGLE, 1 + DAILY_HAGGLE)
+        price = self.worth(genome) * DAILY_STAGES[stage] * self.rng.uniform(1 - DAILY_HAGGLE, 1 + DAILY_HAGGLE)
         return {"genes": genome, "stage": stage, "price": 5 * round(price / 5),
                 "sex": self.rng.choice(SEXES)}
 

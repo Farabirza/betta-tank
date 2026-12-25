@@ -40,7 +40,7 @@ To quit, right-click the fish or its tray icon and choose **Quit**.
 | `Ctrl+Alt+F` | Feeder on: click to drop pellets. `Esc`, right-click or the shortcut again to stop. It also stops after 30 s without a click. |
 | Right-click a fish | A short menu: status and hunger, feeder, medicine, breed, **Details...**, rename, **More** (share, sell, release, put away), **Take a photo**, **Open menu...**, sandbox |
 | Right-click the tray icon or the water | Feeder, **Add a fish from a code...**, **Take a photo**, **Open menu...**, sandbox, hide tank, quit |
-| **Open menu...** | The main window, with everything in one place: My fish, Shop (Today, Fish, Food, Decor, Upgrades), Quests, Training, Tournament, Wallpapers, Collection, Fish show, and Tank settings (names, sounds, crab raids, fish size, collectors, theme, shortcut). **Take a photo** is at the bottom of the sidebar and the sandbox switch is at the top |
+| **Open menu...** | The main window, with everything in one place: My fish, Shop (Today, Fish, Made to order, Food, Decor, Upgrades), Quests, Training, Tournament, Wallpapers, Collection, Fish show, and Tank settings (names, sounds, crab raids, fish size, collectors, theme, shortcut). **Take a photo** is at the bottom of the sidebar and the sandbox switch is at the top |
 | Click a coin | Collect it: it bursts into sparks with a chime (switch **Coin sounds** off in the menu) |
 | Click a bubble | Pop it |
 | Click the crab or a patch of algae | Shoo the crab (5 coin bounty), wipe the algae off |
@@ -85,7 +85,8 @@ finishing all three pays 100 coins more.
 | Pop 15 bubbles | 30 |
 | Enter a fish show | 50 |
 
-The auto feeder, coin collectors and fish that chase the crab don't count. Nothing is lost if you skip a day.
+The pay is multiplied by the number of adults in your tank (up to 10 times), and so is the bonus. The auto
+feeder, coin collectors and fish that chase the crab don't count. Nothing is lost if you skip a day.
 
 **Customer requests** are up to two customers, each after a particular fish: a tail, a pattern, or both.
 
@@ -116,7 +117,7 @@ Every 10 to 20 minutes of tank time, something nice may turn up. Click it before
 Every fish has four stats, **strength, agility, toughness and focus** (up to 100), and **stamina**.
 
 - **Open menu... > Training:** a session costs 20 stamina and raises one stat, by less as it gets higher. The fish
-  must be a fed, healthy juvenile or adult.
+  must be a fed, healthy juvenile or adult that swims in the tank, not one that is put away.
 - Stamina comes back by itself, from empty to full in 8 hours, also while the game is closed.
 - Each day every fish has a **condition** (Poor to Peak) and a **mood** (Gloomy to Fired up) that change how well
   it does. A bond lifts the mood; hunger and murky water drag things down.
@@ -165,7 +166,7 @@ Pick a show, then one of your fish, and enter it; the judges score everyone and 
 - **Score:** the pattern's rarity (rarer is more), the tail's price, +10 for shimmer, +10 for a giant,
   +10 for a well-fed fish and +25 if it fits the theme, plus or minus up to 8 for the judges' taste.
   The taste is fixed by the show and the fish, so entering again or renaming can't re-roll it.
-- **Who can enter:** a healthy, fed adult in your real tank. Each show takes one fish, and the same fish may enter
+- **Who can enter:** a healthy, fed adult swimming in your real tank (not put away). Each show takes one fish, and the same fish may enter
   all three. If nobody can enter, the page says why. Not in the sandbox.
 - **Prizes** (for each show): 1st 250 coins and a ribbon, 2nd 120, 3rd 60. Each ribbon adds 10% to that fish's sell
   value (up to 5), and its details show how many it has won.
@@ -178,7 +179,7 @@ Share a fish as a line of text, like `BETTA-AEPB4-KA6DY-...`:
   personality, stage and coins earned. Copy the code, copy the card picture to paste into a chat, or save it in
   Pictures\Betta Tank. A mystery baby has none yet, and sandbox fish can't be shared.
 - **Add a fish from a code...** (right-click menu) takes a pasted code, shows the fish, and adds it
-  as a **baby** for 50 coins (free in the sandbox). It still has to grow up, and its gender is new.
+  as a **baby** for what its type and rare traits are worth (free in the sandbox). It still has to grow up, and its gender is new.
 - The code holds the fish's colours, pattern, tail and hidden traits, so its babies come out the same
   as the original's. A mistyped or cut-off code is refused. Codes keep working in later versions:
   new patterns and tails are only ever added to the end of the lists in `genes.py`.
@@ -321,6 +322,10 @@ About 3 in 100 are **giants**: the adult is half as big again. It is a hidden tr
 
 Each fish you buy makes the **next one of that type** dearer, by a quarter of its first price: a
 Plakat costs 150, then 188, then 225. Selling does not bring the price down.
+
+**Shop > Made to order** gets you a juvenile of exactly the type and pattern you choose, for example to fill a gap in
+your Collection book. It costs the type's first price plus 8000 divided by the pattern's chance in 100: a Solid
+Veiltail is 365 coins, an Alien Dumbo 4600.
 
 **Mystery Fish** (250 coins, never dearer) is a dusky purple baby. When it grows into a juvenile it shows
 which type and colours it is.

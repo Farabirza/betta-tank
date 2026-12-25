@@ -107,6 +107,8 @@ def why_not_train(game, pet, now):
         return "not in the sandbox"
     if pet.stage == "baby":
         return "too young"
+    if not pet.shown:                      # put away it never gets hungry: no training for free
+        return "put away: show it in the tank first"
     if pet.mood != "Full":
         return "sick: give it medicine" if pet.sick else "feed it first"
     if stamina(pet, now) < TRAIN_COST:
@@ -170,6 +172,8 @@ def why_not_enter(game, pet, level, now):
         return "a tournament is under way"
     if pet.stage != "adult":
         return "not grown up yet"
+    if not pet.shown:
+        return "put away: show it in the tank first"
     if pet.mood != "Full":
         return "sick: give it medicine" if pet.sick else "feed it first"
     if level > pet.rank:

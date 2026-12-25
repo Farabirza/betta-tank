@@ -165,9 +165,9 @@ def ask_look(app, pet):
 def ask_code(app):
     """Paste a friend's fish code to get that fish as a baby."""
     d = box(app, "Add a fish from a code")
-    price = app.game.breed_cost
     tk.Label(d, padx=20, pady=8, justify="left", text="Paste a fish code (it starts with BETTA-).\n"
-             "The fish arrives as a baby, " + (f"for {price} coins." if price else "free in the sandbox.")).pack()
+             "The fish arrives as a baby" + (", free in the sandbox." if app.game.sandbox
+                                              else ".  A rarer one costs more.")).pack()
     entry = tk.Entry(d, width=76)
     entry.pack(padx=20)
     shown = tk.Label(d, pady=6, justify="left")
@@ -183,9 +183,10 @@ def ask_code(app):
         found["genome"] = genome
         for child in swatches.winfo_children():
             child.destroy()
+        price = app.game.code_price(genome) if genome else 0
         if genome:
             look = genes.phenotype(genome)
-            shown.config(text=genes.title(genome), font=("Segoe UI", 10, "bold"), fg=theme.CREAM)
+            shown.config(text=genes.title(genome) + (f"  -  {price} coins" if price else ""), font=("Segoe UI", 10, "bold"), fg=theme.CREAM)
             for part in ("body", "fin", "accent"):
                 tk.Label(swatches, width=2, bg="#%02x%02x%02x" % tuple(look[part]), relief="solid", bd=1).pack(
                     side="left", padx=2)
@@ -204,7 +205,7 @@ def ask_code(app):
         check()
 
     def done(event=None):
-        if found.get("genome") and app.game.coins >= price:
+        if found.get("genome") and app.game.coins >= app.game.code_price(found["genome"]):
             d.destroy()
             app.adopt(found["genome"])
 

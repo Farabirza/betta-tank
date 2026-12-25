@@ -681,7 +681,7 @@ class App:
                 s.move(x, self.floor(s))
                 s.canvas.config(cursor="sb_h_double_arrow")
                 s.canvas.bind("<B1-Motion>", lambda e, s=s, k=kind: self.drag_decor(e, s, k))
-                s.canvas.bind("<Button-3>", lambda e: self.menu())
+                s.canvas.bind("<Button-3>", lambda e: self.right_click())
                 self.decor[kind] = s
         self.sync_helpers()
 
@@ -801,6 +801,10 @@ class App:
             self.move_helper(helper)
 
     # ------------------------------------------------------------ menu and shop
+    def right_click(self):
+        """On something in the water: with the feeder on it stops that, like anywhere else."""
+        self.stop_feeding() if self.overlay else self.menu()
+
     def menu(self, fish=None, helper=None):
         """The right-click menu: short.  Everything else is in the main window ("Open menu...")."""
         m = tk.Menu(self.root, tearoff=0)
@@ -868,8 +872,7 @@ class App:
                 add.add_command(label=label, command=lambda k=key: self.add_free(k))
             m.add_cascade(label=f"Add a fish  ({len(self.fishes)}/{game.capacity})", menu=add,
                           state="normal" if len(self.fishes) < game.capacity else "disabled")
-        price = f"{game.breed_cost} coins" if game.breed_cost else "free"
-        m.add_command(label=f"Add a fish from a code...  ({price})", command=self.ask_code)
+        m.add_command(label="Add a fish from a code...", command=self.ask_code)
         m.add_separator()
         m.add_command(label="Take a photo", command=self.take_photo,
                       state="disabled" if self.user_hidden else "normal")     # a hidden tank would come out empty
@@ -1068,6 +1071,11 @@ class App:
 
     def buy_fish(self, kind):
         pet = self.game.buy_fish(kind)
+        if pet:
+            self.welcome(pet)
+
+    def buy_wish(self, kind, pattern):
+        pet = self.game.buy_wish(kind, pattern)
         if pet:
             self.welcome(pet)
 

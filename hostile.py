@@ -82,7 +82,7 @@ class Hostile:
         crab.mode, crab.loot, crab.pause, crab.goal, crab.defender, crab.stride = "raid", [], 0, None, None, 0
         crab.move(app.left - 50 if side < 0 else app.right + 50, app.floor(crab))
         crab.canvas.bind("<Button-1>", self.click)
-        crab.canvas.bind("<Button-3>", lambda e: app.menu())
+        crab.canvas.bind("<Button-3>", lambda e: app.right_click())
         self.crab, self.stay = crab, CRAB_STAY
         app.say("A crab is sneaking in!\nClick it to shoo it away.", 5)
 
@@ -187,7 +187,7 @@ class Hostile:
         patch = Sprite(app.root, app.picture(ITEMS, "algae_0.png"))
         patch.bites = 0
         patch.canvas.bind("<Button-1>", lambda e, p=patch: self.wipe(p, e))
-        patch.canvas.bind("<Button-3>", lambda e: app.menu())
+        patch.canvas.bind("<Button-3>", lambda e: app.right_click())
         taken = [p.x for p in self.algae]
         x = max(range(app.left + 60, app.right - 60, 40), key=lambda c: min([abs(c - t) for t in taken] or [999]) + random.random() * 80)
         patch.move(x, app.floor(patch))

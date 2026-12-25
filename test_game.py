@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+import contest
 import game as g
 import genes
 import social
@@ -601,6 +602,58 @@ class RandomFish(unittest.TestCase):
             self.assertEqual(genes.type_of(genome), kind)
 
 
+class MadeToOrder(unittest.TestCase):
+    def test_you_get_exactly_what_you_asked_for(self):
+        game = g.Game(0)
+        for kind in g.FISH:
+            for pattern in genes.PATTERNS:
+                game.coins = game.wish_price(kind, pattern) - 1
+                self.assertIsNone(game.buy_wish(kind, pattern))
+                game.coins += 1
+                pet = game.buy_wish(kind, pattern)
+                self.assertEqual((genes.type_of(pet.genome), genes.phenotype(pet.genome)["pattern"], pet.stage, game.coins),
+                                 (kind, pattern, "juvenile", 0))
+        self.assertIsNotNone(game.next_wish())
+        game.discover()
+        self.assertIsNone(game.next_wish())                 # the book is full
+
+    def test_a_rare_one_costs_more_than_a_customer_pays(self):
+        for kind, (_, first) in g.FISH.items():
+            for pattern in genes.PATTERNS[1:]:
+                sold = first * g.SELL["adult"] * g.SELL_BONUS.get(pattern, 1)
+                bonus = (first * g.ORDER_TYPE + g.ORDER_PATTERN / genes.RARITY[pattern]) * g.ORDER_BOTH
+                if genes.RARITY[pattern] <= 3:
+                    self.assertGreater(g.Game.wish_price(kind, pattern), sold + bonus)
+
+
+class Balance(unittest.TestCase):
+    def test_quests_pay_for_every_adult_in_the_tank(self):
+        game = g.Game(0)
+        self.assertEqual(game.quest_scale, 1)               # a lone juvenile
+        game.own[:] = [g.Pet("veiltail", str(i), xp=50, shown=i < 3) for i in range(5)]
+        game.quests = [{"kind": "crab", "have": 0}]
+        game.progress_quest("crab")
+        self.assertEqual(game.coins, 3 * g.QUESTS["crab"][2])
+        game.own[:] = [g.Pet("veiltail", str(i), xp=50) for i in range(40)]
+        self.assertEqual(game.quest_scale, g.QUEST_SCALE)
+
+    def test_a_fish_that_is_put_away_does_not_compete(self):
+        game = g.Game(0)
+        game.refresh_shows(0)
+        pet = adult(game)
+        self.assertTrue(game.can_enter(pet))
+        self.assertEqual((contest.why_not_train(game, pet, 0), contest.why_not_enter(game, pet, 0, 0)), ("", ""))
+        pet.shown = False
+        self.assertFalse(game.can_enter(pet))
+        self.assertIn("put away", contest.why_not_train(game, pet, 0))
+        self.assertIn("put away", contest.why_not_enter(game, pet, 0, 0))
+
+    def test_the_rarest_patterns_score_highest(self):
+        score = {p: g.Game.beauty(genes.random_fish("comb", random.Random(1), p)) for p in ("koi", "samurai", "alien")}
+        self.assertLess(score["koi"], score["samurai"])
+        self.assertLess(score["samurai"], score["alien"])
+
+
 class Away(unittest.TestCase):
     def test_a_lazy_fish_hungers_slowly_while_you_are_away_too(self):
         with mock.patch.dict(g.PERKS, {"Lazy": {"hunger": 0.8}}), tempfile.TemporaryDirectory() as folder:
@@ -913,9 +966,12 @@ class FishCodes(unittest.TestCase):
         game = g.Game(0)
         fish = genes.random_fish("comb", random.Random(2))
         self.assertIsNone(game.adopt(fish))                         # no coins
-        game.coins = 100
+        price = game.code_price(fish)
+        game.coins = price + 7
         pet = game.adopt(fish)
-        self.assertEqual((pet.stage, pet.genome, game.coins), ("baby", fish, 100 - g.BREED_COST))
+        self.assertEqual((pet.stage, pet.genome, game.coins), ("baby", fish, 7))
+        pet.xp = 50
+        self.assertLess(game.sell_value(pet), price)                # no money in copying a fish
         game.set_sandbox(True)
         before = game.coins
         self.assertTrue(game.adopt(fish))

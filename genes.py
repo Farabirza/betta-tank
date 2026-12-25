@@ -95,9 +95,10 @@ def plain(kind):
     return _genome(SCARLET, SCARLET, ORANGE, "solid", TYPES[kind], ears=kind == "dumbo")
 
 
-def random_fish(kind, rng=random):
-    """A shop fish of this type: random colours, and now and then a trait it hides."""
-    pattern = rng.choices(PATTERNS, [RARITY[p] for p in PATTERNS])[0]
+def random_fish(kind, rng=random, pattern=None):
+    """A shop fish of this type: random colours, and now and then a trait it hides.
+    pattern: the one it must show, else a random one."""
+    pattern = pattern or rng.choices(PATTERNS, [RARITY[p] for p in PATTERNS])[0]
     body, fin, accent = (_jitter(c, rng) for c in rng.choice(SCHEMES[pattern]))
     genome = _genome(body, fin, accent, pattern, TYPES[kind], ears=kind == "dumbo")
 

@@ -105,7 +105,7 @@ class Surprises:
     def put(self, thing):
         app = self.app
         thing.canvas.bind("<Button-1>", self.click)
-        thing.canvas.bind("<Button-3>", lambda e: app.menu())
+        thing.canvas.bind("<Button-3>", lambda e: app.right_click())
         self.thing = thing
         app.say(HELLO[thing.kind], 6)
 

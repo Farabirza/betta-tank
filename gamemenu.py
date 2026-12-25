@@ -17,7 +17,7 @@ import pages
 import paths
 from theme import BG, PANEL, EDGE, CREAM, DIM, GOLD, TEAL, GREY, FONT, BOLD, button, scroller
 
-TABS = [("today", "Today"), ("fish", "Fish"), ("food", "Food"), ("decor", "Decor"), ("upgrades", "Upgrades")]
+TABS = [("today", "Today"), ("fish", "Fish"), ("wish", "Made to order"), ("food", "Food"), ("decor", "Decor"), ("upgrades", "Upgrades")]
 PAGES = [("fish", "My fish"), ("shop", "Shop"), ("quests", "Quests"), ("train", "Training"), ("cup", "Tournament"), ("wall", "Wallpapers"), ("book", "Collection"),
          ("show", "Fish show"), ("tank", "Tank")]
 NOT_SANDBOX = ("shop", "quests", "train", "cup", "show")
@@ -29,6 +29,7 @@ class GameMenu:
     def __init__(self, app, page="shop", pet=None):
         self.app = app
         self.page, self.tab = page, "today"
+        self.wish = None                     # the (type, pattern) picked under Made to order
         self.sig = self.content = None
         self.pending = []                    # (label, fish, stage) still being painted
         self.canvas = self.drawn = None      # the scrolling cards, and which page and tab they are
@@ -104,8 +105,9 @@ class GameMenu:
             return self.page, game.sandbox
         prices = [o["price"] for o in game.daily] + [game.price(k) for k in (*g.FISH, g.MYSTERY)]
         prices += [t[1] for t in g.TREATS.values()] + [c[1] for c in g.CATALOG.values()] + [game.room_price]
+        prices += [game.wish_price(*self.wish)] if self.wish else []
         afford = sum(game.coins >= p for p in prices)      # a coin more only matters if it buys something
-        return (self.page, self.tab, game.sandbox, afford, tuple(sorted(game.bought.items())), len(game.fish), game.capacity,
+        return (self.page, self.tab, self.wish, len(game.book["combos"]), game.sandbox, afford, tuple(sorted(game.bought.items())), len(game.fish), game.capacity,
                 tuple(sorted(game.owned)), tuple(sorted(game.food.items())), tuple(sorted(game.packs.items())), tuple(id(o) for o in game.daily),
                 (game.daily_background or {}).get("key"), game.size, game.hostile, game.sound, game.hotkey,
                 game.show_names, game.surprises, tuple(sorted(game.helpers)), game.theme_mode, len(game.backgrounds))
@@ -261,6 +263,9 @@ class GameMenu:
             tk.Button(bar, text=label, relief="flat", bd=0, font=BOLD, padx=12, pady=4,
                       bg=TEAL if on else PANEL, fg=BG if on else CREAM, activebackground=TEAL,
                       command=lambda k=key: self.pick_tab(k)).pack(side="left", padx=(0, 4))
+        if self.tab == "wish":
+            self.wish_page()
+            return
         coins = game.coins
         items = []
         if self.tab == "today":
@@ -329,6 +334,44 @@ class GameMenu:
                                                                       "swim_0.png")) if key in g.HELPERS
                               else self.item_art(art)))
         self.cards(items, 4 if self.tab == "fish" else ACROSS)
+
+    def wish_page(self):
+        """Any type in any pattern, for a price: something to save up for."""
+        app, game = self.app, self.app.game
+        self.wish = self.wish or game.next_wish() or (g.START, "solid")
+        kind, pattern = self.wish
+        price = game.wish_price(kind, pattern)
+        box = tk.Frame(self.view, bg=PANEL, padx=20, pady=16, highlightthickness=1, highlightbackground=EDGE)
+        box.pack(fill="x", pady=6)
+
+        def line(text, fg=CREAM, font=FONT, **kw):
+            tk.Label(box, text=text, bg=PANEL, fg=fg, font=font, anchor="w", justify="left").pack(fill="x", **kw)
+
+        line("Choose the type and the pattern. It arrives as a juvenile; its exact colours are a surprise.", DIM)
+        holder = tk.Frame(box, bg=EDGE, width=190, height=90)
+        holder.pack(anchor="w", pady=10)
+        holder.pack_propagate(False)
+        tk.Label(holder, image=self.type_art(kind), bg=EDGE).pack(expand=True)
+        row = tk.Frame(box, bg=PANEL)
+        row.pack(fill="x")
+        kinds = {genes.TYPE_NAMES[k]: k for k in g.FISH}
+        patterns = {p.title(): p for p in genes.PATTERNS}
+        for names, now, pick in ((kinds, genes.TYPE_NAMES[kind], lambda n: self.pick_wish(kinds[n], pattern)),
+                                 (patterns, pattern.title(), lambda n: self.pick_wish(kind, patterns[n]))):
+            choice = tk.OptionMenu(row, tk.StringVar(self.win, value=now), *names, command=pick)
+            choice.config(text=now, textvariable="", width=14)
+            choice.pack(side="left", padx=(0, 8))
+        missing = game.next_wish()
+        if missing and missing != self.wish:
+            button(row, "Cheapest one I miss", lambda: self.pick_wish(*missing), gold=False).pack(side="left")
+        new = f"{kind}|{pattern}" not in game.book["combos"]
+        line("New for your Collection book!" if new else "Already in your Collection book.", TEAL if new else DIM,
+             pady=(10, 4))
+        button(box, f"Order  -  {price} coins", lambda: app.buy_wish(kind, pattern), game.coins >= price).pack(anchor="w")
+
+    def pick_wish(self, kind, pattern):
+        self.wish = kind, pattern
+        self.refresh(force=True)
 
     # ------------------------------------------------------------ tank page
     def check(self, parent, text, var, command):

@@ -317,7 +317,7 @@ class Quests:
         game, now = self.app.game, time.time()
         game.refresh_quests(now)
         matching = [[p for p in game.own if game.matches(p, o)] for o in game.orders]
-        state = (tuple((q["kind"], q["have"]) for q in game.quests), tuple(id(o) for o in game.orders), game.can_skip(now), tuple(game.helpers),
+        state = (game.quest_scale, tuple((q["kind"], q["have"]) for q in game.quests), tuple(id(o) for o in game.orders), game.can_skip(now), tuple(game.helpers),
                  tuple(tuple((id(p), p.name, game.order_pay(p, o), p.shown, len(game.tank) > 1) for p in pets)
                        for o, pets in zip(game.orders, matching)))
         if state == self.shown:
@@ -338,14 +338,15 @@ class Quests:
 
     def today(self):
         game = self.app.game
-        self.heading("Today's quests", f"Paid as soon as you finish one, and {g.ALL_QUESTS_BONUS} coins more for all "
-                     f"{g.QUESTS_A_DAY}. New ones tomorrow.")
+        self.heading("Today's quests", f"Paid as soon as you finish one, and {g.ALL_QUESTS_BONUS * game.quest_scale} "
+                     f"coins more for all {g.QUESTS_A_DAY}. Every adult in your tank raises the pay, up to "
+                     f"{g.QUEST_SCALE} times. New ones tomorrow.")
         for quest in game.quests:
             _, need, coins = g.QUESTS[quest["kind"]]
             done = game.quest_done(quest)
             box = tk.Frame(self.body, bg=PANEL, padx=14, pady=6, highlightthickness=1, highlightbackground=EDGE)
             box.pack(fill="x", pady=3, padx=(0, 6))
-            label(box, f"+{coins}", fg=GOLD, font=BOLD, width=6, anchor="e").pack(side="right")
+            label(box, "" if done else f"+{coins * game.quest_scale}", fg=GOLD, font=BOLD, width=6, anchor="e").pack(side="right")
             label(box, "done" if done else f"{quest['have']}/{need}", fg=GOOD if done else DIM, font=BOLD,
                   width=6).pack(side="right")
             label(box, game.quest_name(quest), font=BOLD, anchor="w").pack(fill="x")
@@ -619,6 +620,8 @@ class Show:
     def why_not(pet):
         if pet.stage != "adult":
             return f"still a {pet.stage}: {plural(g.STAGES[-1][1] - pet.xp, 'more meal')} to grow up"
+        if not pet.shown:
+            return "put away: show it in the tank first"
         return "sick: give it medicine, then feed it" if pet.sick else f"{pet.mood.lower()}: feed it first"
 
     def panel(self, title):
