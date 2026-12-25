@@ -5,6 +5,7 @@ import tkinter as tk
 import contest
 import game as g
 import genes
+import paths
 import races
 import rivals
 from pages import BAD, GOOD, LOW, SMALL, clear, label
@@ -42,6 +43,20 @@ def trophy_text(pet):
             if won:
                 lines.append(f"{name}{kind}: {', '.join(won)}")
     return "\n".join(lines)
+
+
+def art(app, name):
+    return app.picture(paths.BUNDLE, "sprites", "arena", name + ".png")
+
+
+def trophy_art(app, pet):
+    """Pictures of the best it has won: the cup where it came first, else a medal."""
+    shelf = []
+    for kind, trophies in (("cup", pet.trophies), ("race", pet.race_trophies)):
+        for level in range(4):
+            if any(f"{level}:{place}" in trophies for place in contest.PLACES):
+                shelf.append((level, art(app, f"{kind if f'{level}:1' in trophies else 'medal'}_{level}_small")))
+    return [image for _, image in sorted(shelf, key=lambda s: -s[0])[:4]]
 
 
 def score(record):
@@ -157,6 +172,7 @@ class Tournament:
                       fg=BG if on else CREAM, activebackground=TEAL,
                       command=lambda k=n: self.pick(k)).pack(side="left", padx=(0, 4))
         name, cost, prizes, usual = contest.LEVELS[self.level]
+        tk.Label(row, image=art(self.app, f"cup_{self.level}_small"), bg=BG).pack(side="left", padx=8)
         label(self.body, f"Gold {prizes[0]}, silver {prizes[1]}, bronze {prizes[2]} coins.  Entry: {cost} stamina.  "
               f"Rivals have stats around {usual}.", fg=GOLD, font=BOLD, anchor="w").pack(fill="x", pady=(0, 4))
         adults = sorted((p for p in game.own if p.stage == "adult"), key=lambda p: -sum(p.stats.values()))
@@ -254,6 +270,7 @@ class Races:
                       fg=BG if on else CREAM, activebackground=TEAL,
                       command=lambda k=n: self.pick(k)).pack(side="left", padx=(0, 4))
         name, cost, prizes, usual, course = races.LEVELS[self.level]
+        tk.Label(row, image=art(self.app, f"race_{self.level}_small"), bg=BG).pack(side="left", padx=8)
         label(self.body, f"1st {prizes[0]}, 2nd {prizes[1]}, 3rd {prizes[2]} coins.  Entry: {cost} stamina.  "
               f"The others have stats around {usual}.", fg=GOLD, font=BOLD, anchor="w").pack(fill="x")
         parts = ", ".join(f"{s} {round(100 * v)}%" for s, v in races.shares(self.level).items())

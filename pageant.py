@@ -17,10 +17,11 @@ CARDS = (6.2, 7.3, 9.3)                        # and when its cards go up: the l
 ROLL = 8.1
 PODIUM = 11.4                                  # the prize giving
 RISES = {3: .8, 2: 1.8, 1: 3.4}                # when each place is called
-CENTRE, SWIM = 250, 158                        # the middle of the stage
-SEATS = (110, 250, 390)
-STEPS = {1: (250, 74), 2: (128, 50), 3: (372, 34)}     # where each stands, and how high
-SIZE = .8
+CENTRE, SWIM = 225, 158                        # the middle of the stage
+SEATS = (CENTRE - 140, CENTRE, CENTRE + 140)
+STEPS = {1: (CENTRE, 14, 65), 2: (CENTRE - 122, 62, 101), 3: (CENTRE + 122, 62, 101)}     # on the podium: x, the top, its number
+CALM, THINKING, DELIGHTED, SHOCKED = range(4)
+SIZE = .75
 
 
 class Pageant(Stage):
@@ -29,7 +30,9 @@ class Pageant(Stage):
         self.theme, self.result = g.Game.theme_name(show["theme"]), result
         self.dimmed, self.lit = app.picture(ARENA, "theatre_dim.png"), self.backdrop
         self.halves = [app.picture(ARENA, f"curtain_{n}.png") for n in range(2)]
-        self.judges = [app.picture(ARENA, f"judge_{n}.png") for n in range(3)]
+        self.judges = [[app.picture(ARENA, f"judge_{n}_{mood}.png") for mood in range(4)] for n in range(3)]
+        self.paddles = [app.picture(ARENA, f"paddle_{n}.png") for n in range(2)]
+        self.block, self.lamp = app.picture(ARENA, "podium.png"), app.picture(ARENA, "lamp.png")
         self.desk, self.rosette = app.picture(ARENA, "desk.png"), app.picture(ARENA, "rosette.png")
         self.fans = [app.picture(ARENA, f"fan_{n}.png") for n in range(6)]
         mine = {"name": result["pet"], "genes": result["genes"], "cards": result["cards"], "score": result["score"],
@@ -38,7 +41,7 @@ class Pageant(Stage):
         self.me = len(self.acts) - 1
         self.pets = [g.Pet(genes.type_of(a["genes"]), a["name"], genome=a["genes"]) for a in self.acts]
         self.worn, self.art = [None] * len(self.acts), [None] * len(self.acts)
-        for n in range(len(self.acts)):
+        for n in (0, self.me):                   # the others as they come on, or the tank would stand still for a while
             self.dress(n)
         self.order = sorted(range(len(self.acts)), key=lambda n: (-self.acts[n]["score"], n != self.me))
         self.mine = OPENS + TURN * self.me
@@ -51,7 +54,7 @@ class Pageant(Stage):
         self.open()
 
     def dress(self, n):
-        """Its pictures; again as it comes on, if its own colours were still being painted."""
+        """Load its pictures, or load them again if its own colours have been painted since."""
         art = self.app.art_for(self.pets[n])
         if art != self.worn[n]:
             self.worn[n], self.art[n] = art, self.load(self.pets[n], size=SIZE, ahead=n != self.me)
@@ -102,6 +105,7 @@ class Pageant(Stage):
         t, now = self.t, self.on(self.t)
         self.backdrop = self.dimmed if now == self.me and t < self.mine + CARDS[2] else self.lit
         self.scenery(dt)
+        self.put("lamp", 444 + self.shake[0], 284 + self.shake[1], self.lamp)
         if now is not None and self.once(("dress", now)):
             self.dress(now)
         elif t >= self.prizes and self.once("dress all"):
@@ -167,7 +171,7 @@ class Pageant(Stage):
         a = math.tau * 3 * smooth(p / .97)       # three loops, each wider
         r = 15 + 14 * min(1, p * 1.4)
         fade = 1 - smooth((p - .9) / .1)
-        return r * 2.8 * math.sin(a) * fade, -r * (1 - math.cos(a)) * fade, 1 if math.cos(a) >= 0 else -1, False
+        return r * 2.8 * math.sin(a) * fade, -.75 * r * (1 - math.cos(a)) * fade, 1 if math.cos(a) >= 0 else -1, False
 
     def star_turn(self, s, dt):
         n, r = self.me, self.result
@@ -207,32 +211,40 @@ class Pageant(Stage):
         t = self.t
         down = 130 * smooth((t - self.prizes) / .5)          # they make room for the prizes
         for j, x in enumerate(SEATS):
-            image, up = self.judges[j], None
+            up = None
             if now is not None and t >= self.card_times(now)[j]:
                 up = t - self.card_times(now)[j]
             hop = 8 * math.sin(math.pi * clip(up / .3)) if up is not None else 0
-            waits = now == self.me and up is None and t > self.mine + POSES
-            self.put(("judge", j), x - image.width() / 2, 250 - hop + down + 2 * math.sin(t * (9 if waits else 2) + j), image)
+            points = self.acts[now]["cards"][j] if up is not None else 0
+            image = self.judges[j][self.mood(now, points)]
+            self.put(("judge", j), x - image.width() / 2, 312 - image.height() - hop + down + 1.5 * math.sin(t * 2 + j), image)
+            paddle = self.paddles[points >= 90]
+            x, y = x + 52, 288 - 56 * spring(up / .25) if up is not None else 900
+            self.put(("paddle", j), x - paddle.width() / 2, y - 20, paddle)
+            self.shape(("points", j), "text", x, y, text=shows.told(points), font=("Segoe UI", 16, "bold"), fill="#2a1a36")
             if up is None:
-                self.shape(("card", j), "rectangle", -99, -99, -98, -98)
-                self.shape(("points", j), "text", -900, 0)
                 continue
-            points, top = self.acts[now]["cards"][j], 232 - 14 * spring(up / .25)
-            self.shape(("card", j), "rectangle", x - 31, top - 17, x + 31, top + 17, width=3,
-                       fill="#ffe9a8" if points >= 90 else "#fff8e6", outline="#c8862a" if points >= 90 else "#2a1a36")
-            self.shape(("points", j), "text", x, top, text=shows.told(points), font=("Segoe UI", 18, "bold"), fill="#2a1a36")
-            self.lift(("judge", j), ("card", j), ("points", j))
             if now == self.me and self.once(("up", j)) and not self.quiet:
                 if j == 2:
                     self.jolt = 7
                     self.sound("last_hit" if points < 60 else "gain")
-                    self.spray(x, top, 26, CONFETTI, 260, .9, size=7)
+                    self.spray(x, y, 26, CONFETTI, 260, .9, size=7)
                 else:
                     self.app.play(ITEMS, "snd_coin_1")
-                    self.spray(x, top, 8, ("#ffffff", "#ffe08a"), 140, .4)
-        self.put("desk", CENTRE - self.desk.width() / 2, 312 + down, self.desk)
-        if t < self.prizes + .5:
-            self.lift("desk")
+                    self.spray(x, y, 8, ("#ffffff", "#ffe08a"), 140, .4)
+        for j, x in enumerate(SEATS):
+            self.put(("desk", j), x - self.desk.width() / 2, 296 + down, self.desk)
+
+    def mood(self, now, points):
+        """A judge's face.  points: what is on its card, or 0 before it holds one up."""
+        if self.t >= self.prizes:
+            return DELIGHTED
+        s = self.t - self.mine
+        if now == self.me and self.result["slip"] and POSES - .6 < s < CARDS[0]:
+            return SHOCKED
+        if points:
+            return DELIGHTED if points >= 75 else SHOCKED if points < 50 else CALM
+        return THINKING if now == self.me and s > POSES or now is not None and .7 < self.t - self.begins(now) < 1.6 else CALM
 
     def crowd(self):
         wild = self.t > self.prizes or self.mine + POSES < self.t < self.mine + CARDS[0]
@@ -260,18 +272,19 @@ class Pageant(Stage):
         for n in range(len(self.acts)):
             if self.order.index(n) > 2:
                 self.hide(("fish", n), (("fish", n), "flare"))
+        up = HEIGHT - 149 * ease_out(t / .6)
+        self.put("podium", CENTRE - self.block.width() / 2, up, self.block)
         for place in (3, 2, 1):
-            x, tall = STEPS[place]
-            top = HEIGHT - (tall + 26) * ease_out(t / .6)
-            self.shape(("step", place), "rectangle", x - 58, top, x + 58, HEIGHT + 4, fill="#3a2a5c", outline=MEDALS_AT[place], width=3)
-            self.words(("mark", place), x, top + 20, str(place), 24, MEDALS_AT[place])
+            x, step, mark = STEPS[place]
+            top = up + step
+            self.words(("mark", place), x, up + mark, str(place), 24, MEDALS_AT[place] if place < 3 else "#f0b488")
             n, s = self.order[place - 1], t - RISES[place]
             if s < 0:
                 self.hide(("fish", n), (("fish", n), "flare"))
                 continue
             _, _, image = self.swimmer(n, x, -70 + (top - 40 + 70) * spring(s / .5), flare=place == 1 and s > .5)
             who = self.acts[n]
-            self.words(("winner", place), x, top + 42, who["name"], 14, TEAL if n == self.me else CREAM)
+            self.words(("winner", place), x, up + mark + 21, who["name"], 14, TEAL if n == self.me else CREAM)
             if place == 1:
                 size = clip((s - .5) / .3)
                 if size > 0:                     # pinned on
@@ -286,7 +299,7 @@ class Pageant(Stage):
 
     def captions(self, now):
         t, name = self.t, self.result["pet"]
-        text, note, since, size, y = "", "", 0.0, 24, 62
+        text, note, since, size, y = "", "", 0.0, 24, 46
         if t < OPENS:
             text, note, size, y = self.theme, "Today's show", 34, 150
         elif now is not None:
@@ -316,11 +329,14 @@ class Pageant(Stage):
                     j = 1 if s >= CARDS[1] else 0
                     text, note = shows.JUDGES[j][0], "judges " + shows.JUDGES[j][1]
         elif not self.done:
-            text, y = "The winners!", 62
+            text = "The winners!"
             since = self.prizes
         middle = CENTRE if t >= OPENS else WIDTH / 2
         if self.done:
             return
+        if t >= OPENS:                           # the shell is bright: words need something dark behind them
+            self.shape("band", "rectangle", CENTRE - 168, 22, CENTRE + 168, 84 if note else 68, fill="#17122a", outline="#4a3c66", width=2)
+            self.lift("band")
         self.words("caption", middle, y, text, 10 + (size - 10) * spring((t - since) / .3), GOLD)
         self.words("note", middle, y + 26, note, 14, CREAM)
         self.lift("caption", "note")
@@ -348,7 +364,7 @@ class Pageant(Stage):
         part = smooth((self.t - 1.3) / .9)
         for n, image in enumerate(self.halves):
             x = -image.width() + WIDTH / 2 + 4 - part * 330 if n == 0 else WIDTH / 2 - 4 + part * 330
-            self.put(("curtain", n), x, -4, image)
+            self.put(("curtain", n), x, -12, image)
             if part < 1:
                 self.lift(("curtain", n))
         if part < 1:
@@ -365,7 +381,7 @@ class Pageant(Stage):
     def finish(self):
         self.done = True
         text, colour = self.outcome()
-        self.shape("band", "rectangle", 0, 40, 494, 84, fill="#17122a", outline="")
+        self.shape("band", "rectangle", 0, 40, 494, 84)
         self.words("caption", CENTRE, 62, text, 21, colour)
         self.words("note", -900, 0, "", 14)
         self.lift("band", "caption")

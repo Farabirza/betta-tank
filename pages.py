@@ -247,6 +247,19 @@ class MyFish:
             self.line("Mood", lambda: contest.MOODS[contest.form(game, pet, time.time())[1]][0])
             self.line("Level", lambda: f"{contest.LEVELS[pet.rank][0]}, races: {races.LEVELS[pet.race_rank][0]}")
             self.line("Trophies", lambda: self.trophies(pet))
+            shelf, state = tk.Frame(self.info, bg=PANEL), []
+            shelf.pack(fill="x")
+
+            def fill():                         # the best ones, as pictures
+                import arena                    # it builds on this module
+                best = arena.trophy_art(self.app, pet)
+                if best != state:
+                    state[:] = best
+                    clear(shelf)
+                    for image in best:
+                        tk.Label(shelf, image=image, bg=PANEL).pack(side="left", padx=(0, 4))
+
+            self.live.append(fill)
 
         self.section("Heredity")
         if pet.hidden:
@@ -318,10 +331,15 @@ class FishCare:
               f"be sold to a customer until it has rested here for {contest.clock(g.CARE_TIME)}, also while the game is "
               "closed. It is fed here, and stays in its place in your tank.",
               fg=DIM, anchor="w", justify="left", wraplength=850).pack(fill="x")
+        self.room = tk.Canvas(parent, width=860, height=210, bg=PANEL, highlightthickness=0)
+        self.room.pack(anchor="w", pady=(8, 0))
+        self.room.create_image(0, -46, image=self.app.picture(paths.BUNDLE, "sprites", "arena", "care.png"), anchor="nw")
         area, self.canvas, self.body = scroller(parent)
         area.pack(fill="both", expand=True, pady=8)
         self.shown = None
         self.refresh()
+
+    BEDS = ((462, 104), (350, 150), (575, 160), (300, 60), (650, 70))       # the first gets the moss
 
     def refresh(self):
         game = self.app.game
@@ -333,6 +351,10 @@ class FishCare:
             return
         self.shown = state
         clear(self.body)
+        self.room.delete("fish")
+        resting = [t for p, t in zip(pets, thumbs) if p.care_until and t]
+        for (x, y), picture in zip(self.BEDS, resting):
+            self.room.create_image(x, y, image=picture, tags="fish")
         if not pets:
             label(self.body, "All your fish are well.", font=BOLD, fg=TEAL, pady=30).pack()
         for pet, picture in zip(pets, thumbs):

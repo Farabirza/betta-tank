@@ -26,6 +26,7 @@ class Race(Stage):
         super().__init__(app, f"{races.LEVELS[level][0]} race", f"far_{level}")
         self.ground = app.picture(ARENA, f"near_{level}.png")
         self.post = app.picture(ARENA, "line.png")
+        self.rings = [app.picture(ARENA, f"ring_{half}.png") for half in ("back", "front")]
         self.fans = [app.picture(ARENA, f"fan_{n}.png") for n in range(6)]
         self.result, self.swimmers, self.course = result, result["swimmers"], result["course"]
         self.length = LEG * len(self.course)
@@ -107,18 +108,19 @@ class Race(Stage):
         self.currents(left)
         for n in sorted(range(len(far)), key=self.lanes.__getitem__):
             self.swimmer(n, far[n] - left, dt)
-        self.hoop_fronts()
+        self.hoop_fronts(left)
         self.crowd(left)
         self.chart(far)
         self.captions(far)
         if self.done and self.result["place"] <= 3:
             self.rain(dt)
+            self.award("race", self.result["level"], self.result["place"], 62)
 
     def tile(self, key, image, at):
         wide = image.width()
         x = (self.shake[0] - at) % wide - wide
         for n in (0, 1):
-            self.put((key, n), x + n * wide, self.shake[1] - 12, image)
+            self.put((key, n), x + n * wide, HEIGHT + 12 - image.height() + self.shake[1], image)
 
     def markers(self, left):
         for name, at in (("start", 0), ("finish", self.length)):
@@ -129,16 +131,15 @@ class Race(Stage):
             x = LEG * (leg + GATE) - left
             seen = -40 < x < WIDTH + 40
             for lane in range(len(self.swimmers)):
-                y = TOP + lane * LANE
-                box = (x - 7, y - 16, x + 7, y + 16) if seen else (-99, -99, -90, -90)
-                self.shape(("hoop", leg, lane), "arc", *box, start=90, extent=180, style="arc", outline="#c98a1e", width=5)
+                back = self.rings[0]
+                self.put(("hoop", leg, lane), x - back.width() if seen else -99, TOP + lane * LANE - back.height() / 2, back)
 
-    def hoop_fronts(self):
+    def hoop_fronts(self, left):
         for leg, kind in enumerate(self.course):
             if kind == "hoops":
+                x, front = LEG * (leg + GATE) - left, self.rings[1]
                 for lane in range(len(self.swimmers)):
-                    self.shape(("rim", leg, lane), "arc", *self.canvas.coords(self.items[("hoop", leg, lane)]), start=270, extent=180,
-                               style="arc", outline="#ffd257", width=5)
+                    self.put(("rim", leg, lane), x if -40 < x < WIDTH + 40 else -99, TOP + lane * LANE - front.height() / 2, front)
 
     def currents(self, left):
         """Streaks against them, only where that leg is."""

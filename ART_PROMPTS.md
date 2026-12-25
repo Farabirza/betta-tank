@@ -9,7 +9,7 @@ pictures. They match the painted sheets already in `source/` and `background/`.
 2. Attach a picture the game already has as a style reference, if your generator takes one:
    `source/crab.webp` for characters and props, `background/Sunken Ruins Beneath Caustic Light.png` for places.
 3. Save the result under the file name given, in `source/`. Keep it at full size: don't shrink or crop it.
-4. Ask Claude to wire it in. Nothing changes in the game until it has been cut to size.
+4. Cut it to size (see below). Nothing changes in the game until then.
 
 **Good to know**
 
@@ -19,7 +19,9 @@ pictures. They match the painted sheets already in `source/` and `background/`.
 - Reject a picture with a gradient or shadow on the plain background, uneven spacing, cut-off edges or any writing.
 - Places must be empty: the game draws the fish, the crowd and the words on top.
 
-**Best value first:** 1 theatre, 2 judges, 6 arenas, 4 gym, 9 rivals. The rest is polish.
+**Where things stand:** everything here is in the game except arena 4 (Grand Final), the crowd (7) and the rival
+portraits (9, left out on purpose). To change a picture, replace its file in `source/` (`.jpg`, `.webp` or `.png`) and
+run `python tools/slice_arena.py`. Arena 4 and the crowd still need wiring in once they exist.
 
 ## Style block (goes before every prompt)
 

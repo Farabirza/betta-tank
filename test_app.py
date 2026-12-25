@@ -16,6 +16,7 @@ from unittest import mock
 _data = tempfile.TemporaryDirectory()
 os.environ["BETTA_DATA"] = _data.name                 # before the game looks where to save
 
+import arena  # noqa: E402
 import betta_tank as b  # noqa: E402
 import contest  # noqa: E402
 import game as g  # noqa: E402
@@ -1010,6 +1011,7 @@ class OneWindow(AppCase):
             app.show_game_menu("show")
             page = app.game_menu.content
             page.go(n)
+            page.choose(dad)
             page.pick(routine)
             with mock.patch.object(stage.Stage, "tick", lambda s: None):
                 page.enter_button.invoke()
@@ -1035,6 +1037,29 @@ class OneWindow(AppCase):
             self.assertEqual(app.game_menu.coins["text"], f"{app.game.coins} coins")
             self.assertTrue(any("Madame Pearl" in s for s in texts(app.game_menu.view)))
         self.assertEqual(self.errors, [])
+
+    def test_what_a_fish_has_won_is_shown_as_pictures(self):
+        app = self.start(0)
+        dad = app.game.own[0]
+        dad.trophies, dad.race_trophies = {"0:1": 2, "1:3": 1}, {"3:2": 1}
+        shelf = arena.trophy_art(app, dad)
+        self.assertEqual(shelf, [arena.art(app, n) for n in ("medal_3_small", "medal_1_small", "cup_0_small")])
+        app.show_game_menu("fish")
+        app.root.update()
+        self.assertEqual(self.errors, [])
+
+    def test_a_fish_in_care_is_seen_resting(self):
+        app = self.start(0)
+        dad = app.game.own[0]
+        dad.ill = True
+        app.show_game_menu("care")
+        room = app.game_menu.content.room
+        self.assertEqual(len(room.find_withtag("fish")), 0)
+        dad.ill, dad.care_until = False, time.time() + 600
+        picture = tk.PhotoImage(master=app.root, width=9, height=9)       # nothing is painted in the tests
+        with mock.patch.object(app.game_menu, "thumb", lambda *a, **k: picture):
+            app.game_menu.refresh()
+        self.assertEqual(len(room.find_withtag("fish")), 1)
 
     def test_skipping_a_show_goes_to_your_fish_first(self):
         app = self.start(0)

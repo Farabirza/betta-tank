@@ -17,7 +17,7 @@ import genes
 import mytank
 import paths
 from fish import load_frames
-from pages import BAD, GOOD, LOW, clear
+from pages import BAD, GOOD, LOW, clear, ordinal
 from theme import BG, CREAM, EDGE, GOLD, TEAL, button
 
 WIDTH, HEIGHT = 640, 360
@@ -73,7 +73,7 @@ class Stage:
         self.items, self.pictures, self.sparks, self.spare = {}, {}, [], []
         self.jolt, self.shake = 0.0, (0, 0)
         self.hold, self.clock = 0.0, 0.0         # time stands still as a blow lands; the camera's clock never does
-        self.fonts, self.burst = {}, None
+        self.fonts, self.burst, self.awarded = {}, None, None
         self.backdrop = app.picture(ARENA, scene + ".png")
         self.win.protocol("WM_DELETE_WINDOW", self.close)        # closed early: still say how it went
         self.win.bind("<Escape>", lambda e: self.close())
@@ -216,10 +216,11 @@ class Stage:
     def draw_burst(self):
         if self.burst:
             kind, since, x, y = self.burst
-            count = 10 if kind == "premium" else 15 if kind == "gourmet" else 20
-            frame = int((self.t - since) * 26)
+            blow = type(kind) is int             # a blow of this size, else a treat for the eyes
+            count = 8 if blow else 15 if kind == "gourmet" else 20
+            frame = 1 + int((self.t - since) * 22) if blow else int((self.t - since) * 26)
             if frame < count:
-                image = self.app.picture(ITEMS, f"bite_{kind}_{frame}.png")
+                image = self.app.picture(ARENA, f"hit_{kind}_{frame}.png") if blow else self.app.picture(ITEMS, f"bite_{kind}_{frame}.png")
                 self.put("burst", x - image.width() / 2 + self.shake[0], y - image.height() / 2, image)
                 self.lift("burst")
                 return
@@ -230,6 +231,14 @@ class Stage:
         """Confetti for a winner."""
         if random.random() < dt * 34:
             self.spray(random.uniform(0, WIDTH), -6, 1, CONFETTI, speed=50, life=3.2, fall=150, size=8)
+
+    def award(self, kind, level, place, y):
+        """What it won drops in: the cup itself for the winner, a medal for 2nd and 3rd."""
+        if self.awarded is None:
+            self.awarded = self.t
+        image = self.app.picture(ARENA, f"{kind if place == 1 else 'medal'}_{level}.png")
+        self.put("award", 76 - image.width() / 2, y - 90 * (1 - spring((self.t - self.awarded) / .5)), image)
+        self.lift("award")
 
     def sound(self, name):
         if not self.quiet:
@@ -375,8 +384,7 @@ class Duel(Stage):
             return
         self.jolt = 11 if final else 8 if big else 5
         self.hold = .13 if final else .08 if big else .05
-        kind = "royal" if final else "gourmet" if big else "premium"
-        self.burst = (kind, self.t, x, y)
+        self.burst = (2 if final else 1 if big else 0, self.t, x, y)
         way = 1 if hitter == 0 else -1
         aim = 0 if way > 0 else math.pi
         self.spray(x, y, 40 if final else 22 if big else 12, ("#ffffff", "#ffe08a", "#ffb04a"), 420 if final else 300, .55,
@@ -409,6 +417,8 @@ class Duel(Stage):
         self.captions()
         if self.done and self.result["won"]:
             self.rain(dt)
+        if self.done and self.result["done"] and self.result["place"]:
+            self.award("cup", self.result["level"], self.result["place"], 76)
 
     def bring_forward(self):
         """Whoever strikes next is in front."""
@@ -514,7 +524,7 @@ class Duel(Stage):
         if not place:
             return f"{winner} wins. No trophy this time.", CREAM
         medal = contest.PLACES[place]
-        return f"{medal.title()} trophy!  +{result['prize']} coins", MEDALS[medal]
+        return f"{ordinal(place)} place!  +{result['prize']} coins", MEDALS[medal]
 
     def finish(self):
         self.done = True
@@ -552,7 +562,7 @@ class Workout(Stage):
         self.art = self.load(pet, pet.stage)
         self.over = self.ENTER + self.GO * self.GOES
         self.end = self.over + self.LEAVE
-        self.frame, self.hits, self.swing = 0.0, 0, (0.0, -9.0)
+        self.frame, self.hits, self.swing, self.hoops = 0.0, 0, (0.0, -9.0), {}
         self.bar = float(session["before"])
         self.open()
 
@@ -583,6 +593,8 @@ class Workout(Stage):
             self.sound("slump")
             self.spray(x - 40, y, 8, ("#9fb4c8", "#d6e4ee"), 120, .7)
         else:
+            if self.stat == "strength":
+                self.burst = (0, self.t, x, y)
             self.sound("hit" if self.stat == "strength" else f"coin_{n}")
             self.spray(x, y, 16, ("#ffffff", "#ffe08a", "#8ff0dc"), 260, .6)
 
@@ -646,10 +658,9 @@ class Workout(Stage):
         lean, since = self.swing
         age = self.t - since
         self.sway = lean * math.exp(-age * 2.2) * math.cos(age * 7 - .5) if age < 4 else 0.0
-        bag = self.app.picture(ARENA, "bag.png")
-        left = 440 + self.sway
-        self.shape("rope", "line", 470 + self.shake[0], 0, 470 + self.sway * .8 + self.shake[0], 154, fill="#3a2430", width=3)
-        self.put("bag", left + self.shake[0], 150 - abs(self.sway) * .12, bag)
+        look = 0 if age > 2.4 or lean < 30 else (3 if self.hits == self.GOES else 1) if age < .2 else 2 if self.sway > 9 else 0
+        self.shape("chain", "line", 474 + self.shake[0], 0, 474 + self.shake[0], 90, fill="#4a4452", width=4)
+        self.put("bag", 474 - 37 + self.sway * (.1 if look else .35) + self.shake[0], 86 + self.shake[1], self.app.picture(ARENA, f"bag_{look}.png"))
         x, y = 372, 206 + 5 * math.sin(self.t * 3)
         if 0 <= n < self.GOES:
             if p < .4:
@@ -670,8 +681,9 @@ class Workout(Stage):
             hx, hy = x - 24 + (at - self.t) * 300, self.HEIGHTS[k]
             if self.goes_wrong(k):
                 hy += 58
-            self.shape(("hoop", k), "arc", hx - 17, hy - 52, hx + 17, hy + 52, start=90, extent=180, style="arc",
-                       outline=("#d8504a", "#e8b030", "#3fa7a0")[k], width=8)
+            half = self.app.picture(ARENA, "hoop_back.png")
+            self.hoops[k] = hx, hy - half.height() / 2
+            self.put(("hoop", k), hx - half.width(), hy - half.height() / 2, half)
         q = clip((self.t - self.ENTER) / self.GO)
         go = min(self.GOES + 1, max(0.0, (self.t - self.ENTER) / self.GO + .45))
         k = int(go)
@@ -680,6 +692,7 @@ class Workout(Stage):
 
     def toughness(self, n, p):
         push = math.sin(math.pi * clip(p)) if 0 <= n < self.GOES else 0
+        self.put("boulder", 500 + self.shake[0], 226 + self.shake[1], self.app.picture(ARENA, "boulder.png"))
         for k in range(16):                      # the current, stronger in every go
             speed = 420 + 60 * (k % 5) + 220 * clip(n / 3)
             sx = WIDTH + 120 - (self.t * speed + k * 97) % (WIDTH + 260)
@@ -692,13 +705,12 @@ class Workout(Stage):
 
     def focus(self, n, p):
         pearl = self.app.picture(ARENA, "pearl.png")
-        hover = 4 * math.sin(self.t * 2)
-        self.put("pearl", 440, 170 + hover, pearl)
+        self.put("pearl", 478 - 66 + self.shake[0], 202 - 87 + self.shake[1], pearl)
         for k in range(3):                       # rings close in on the pearl as it concentrates
             q = (p * 1.8 - k * .22) if 0 <= n < self.GOES else -1
             r = 110 * (1 - ease_out(q)) + 22 if 0 <= q < 1 else 0
             wrong = self.goes_wrong(n) and p > .4
-            self.shape(("ring", k), "oval", 478 - r, 202 + hover - r, 478 + r, 202 + hover + r, width=3 if r else 0,
+            self.shape(("ring", k), "oval", 478 - r, 202 - r, 478 + r, 202 + r, width=3 if r else 0,
                        outline="#d8504a" if wrong else ("#fff4d6", "#8ff0dc", "#ffe08a")[k])
         x = 372 + 6 * math.sin(self.t * 1.3)
         if self.goes_wrong(n) and p > .3:        # something else catches its eye
@@ -711,9 +723,7 @@ class Workout(Stage):
         """The near half of each hoop goes over the fish, so it is really inside."""
         if self.stat == "agility":
             for k in range(self.GOES):
-                a, b, c, d = self.canvas.coords(self.items[("hoop", k)])
-                self.shape(("rim", k), "arc", a, b, c, d, start=270, extent=180, style="arc",
-                           outline=("#ff8a7a", "#ffd257", "#7fe0d4")[k], width=8)
+                self.put(("rim", k), *self.hoops[k], self.app.picture(ARENA, "hoop_front.png"))
 
     def gauge(self, dt):
         """The stat, filling a little with each go it gets right."""

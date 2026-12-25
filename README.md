@@ -532,7 +532,9 @@ The coin collectors are cut from `source/snail.webp`, `source/hermit.webp` and `
 colours, and `source/fry.webp` for the fry stage before it (`tools/add_fry.py` adds it to the
 ready-made types; `tools/bred_art.py` paints it for bred fish).
 The trails and bursts of the better pellets are drawn by `tools/food_effects.py`,
-the arenas, the gym and the sounds of a match by `tools/arena_art.py` (into `sprites/arena`).
+the last arena, the front row and the sounds of a match and a show by `tools/arena_art.py`. The other arenas, the
+gym, the theatre, the race courses, the judges, the trophies and fish care are painted: `tools/slice_arena.py` cuts
+them from `source/` (both into `sprites/arena`). `ART_PROMPTS.md` has the prompts they were made with.
 The coins and diamond are cut from `source/coins.png`; `tools/make_items.py` also draws the pickup
 burst and writes the chimes. The crab, algae (`source/algae.webp`), foods and decorations are drawn pictures in `source/crab.webp`,
 `source/items_pests.webp` and `source/items_goods.webp`, cut and shrunk by `tools/slice_items.py`
