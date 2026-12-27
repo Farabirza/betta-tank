@@ -9,6 +9,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import arena
+import filming
 import contest
 import game as g
 import genes
@@ -23,12 +24,12 @@ from sprite import KEY
 TABS = [("today", "Today"), ("fish", "Fish"), ("wish", "Made to order"), ("food", "Food"), ("decor", "Decor"), ("upgrades", "Upgrades")]
 # the list on the left; a group with several pages has them as tabs at the top
 GROUPS = (("My fish", ("fish", "pairs", "care")), ("Shop", ("shop",)), ("Quests", ("quests",)),
-          ("Competition", ("train", "cup", "race", "show")), ("Collection", ("book",)), ("Wallpapers", ("wall",)), ("Tank", ("tank",)))
+          ("Competition", ("train", "cup", "race", "show")), ("Collection", ("book",)), ("Wallpapers", ("wall",)), ("Tank", ("tank",)), ("Film", ("film",)))
 PAGES = (("fish", "All fish"), ("pairs", "Pairs"), ("care", "Fish care"), ("shop", "Shop"), ("quests", "Quests"), ("train", "Training"),
-         ("cup", "Tournament"), ("race", "Races"), ("show", "Fish show"), ("book", "Collection"), ("wall", "Wallpapers"), ("tank", "Tank"))
+         ("cup", "Tournament"), ("race", "Races"), ("show", "Fish show"), ("book", "Collection"), ("wall", "Wallpapers"), ("tank", "Tank"), ("film", "Film"))
 NOT_SANDBOX = ("shop", "quests", "train", "cup", "race", "pairs", "care", "show")
 CONTENT = {"fish": pages.MyFish, "quests": pages.Quests, "train": arena.Training, "cup": arena.Tournament, "race": arena.Races,
-           "pairs": pages.Pairs, "care": pages.FishCare, "wall": pages.Wallpapers, "book": pages.Book, "show": pages.Show}
+           "pairs": pages.Pairs, "care": pages.FishCare, "wall": pages.Wallpapers, "book": pages.Book, "show": pages.Show, "film": filming.Film}
 ROWS = 2                                     # of cards on a page of the shop
 
 

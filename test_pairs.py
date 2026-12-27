@@ -360,11 +360,11 @@ class InTheApp(AppCase):
             app.breed_alone(now + 120)
         self.assertIsNone(app.court)
 
-    def test_the_menu_has_seven_entries_and_tabs(self):
+    def test_the_menu_has_eight_entries_and_tabs(self):
         app = self.start(500)
         app.show_game_menu("race")
         menu = app.game_menu
-        self.assertEqual(len(menu.nav), 7)
+        self.assertEqual(len(menu.nav), 8)
         self.assertEqual(sorted(k for _, keys in gamemenu.GROUPS for k in keys), sorted(k for k, _ in gamemenu.PAGES))
         self.assertNotIn("Rivals", str(gamemenu.PAGES))
         self.assertEqual([t["text"] for t in menu.tabs.values()], ["Training", "Tournament", "Races", "Fish show"])

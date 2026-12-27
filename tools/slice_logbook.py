@@ -21,7 +21,7 @@ from paper import AT, BOOK, FLAT, MARGIN, PAPER, RIBBONS, WINDOW  # noqa: E402
 OUT = os.path.join(HERE, "sprites", "book")
 INK, CREAM = (34, 48, 74), (250, 243, 224)
 COLOURS = {"My fish": (31, 138, 128), "Shop": (42, 116, 158), "Quests": (66, 98, 160), "Competition": (190, 84, 60),
-           "Collection": (142, 88, 138), "Wallpapers": (80, 132, 88), "Tank": (78, 92, 122),
+           "Collection": (142, 88, 138), "Wallpapers": (80, 132, 88), "Tank": (78, 92, 122), "Film": (150, 58, 84),
            "Take a photo": (22, 84, 92), "Hide tank": (22, 84, 92)}
 BIG = 8                                 # icons are drawn this much larger
 
@@ -160,6 +160,9 @@ def icon(name, colour):
         for y, x in ((6, 9), (12, 15), (18, 8)):
             line((4, y), (20, y))
             ring(x, y, 2.6, True)
+    elif name == "Film":
+        line((3, 7), (14, 7), (14, 18), (3, 18), closed=True)
+        line((14, 12), (21, 8), (21, 17), (14, 13))
     elif name == "Take a photo":
         line((3, 8), (8, 8), (10, 5), (14, 5), (16, 8), (21, 8), (21, 19), (3, 19), closed=True)
         ring(12, 13, 3.6)

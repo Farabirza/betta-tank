@@ -26,7 +26,7 @@ LEFT, RIGHT = (8, 10, 460, 574), (534, 10, 462, 574)           # on that: x, y, 
 MARGIN = 44                                                    # of the shadow round the window
 RIBBONS = {"off": 182, "on": 240, "high": 46, "under": 38, "icon": 24,
            "at": {**{name: (6, 74 + 54 * n) for n, name in enumerate(
-               ("My fish", "Shop", "Quests", "Competition", "Collection", "Wallpapers", "Tank"))},
+               ("My fish", "Shop", "Quests", "Competition", "Collection", "Wallpapers", "Tank", "Film"))},
                "Take a photo": (6, 594), "Hide tank": (6, 646)},
            "tag": (1010, 1), "plaque": (156, 3), "close": (1200, 1)}
 

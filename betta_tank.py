@@ -23,6 +23,8 @@ import winsound
 import arena
 import contest
 import decor
+import film
+import filming
 import game as g
 import gamemenu
 import genes
@@ -137,6 +139,7 @@ class App:
         self.surprises = surprise.Surprises(self)
         self.auto_choice, self.auto_at = tk.BooleanVar(value=self.game.auto_breed), 0.0      # when it next looks for a pair
         self.dialogs = []
+        self.studio = filming.Studio(self, log)
         self.eyed_told = None                    # the clutch whose "eyes" we have said so about
         self.fish_window = None                           # the details of one fish
         self.game_menu, self.menu_open = None, False      # the main window; is a right-click menu up?
@@ -741,12 +744,12 @@ class App:
             e.move(e.x, e.y - max(1.0, 7 - e.age / 2))
 
     def chime(self, kind):
-        if not self.game.sound:
-            return
         now = time.time()
         self.combo = min(self.combo + 1, 5) if now - self.picked_at < 1.5 else 0
         self.picked_at = now
-        self.play(ITEMS, f"snd_{kind}" if kind in ("gold", "diamond") else f"snd_coin_{self.combo}")
+        name = f"snd_{kind}" if kind in ("gold", "diamond") else f"snd_coin_{self.combo}"
+        self.studio.hear(name)                    # it is in the film even when you play without sounds
+        self.play(ITEMS, name)
 
     def play(self, folder, name):
         if not self.game.sound:
@@ -1033,6 +1036,8 @@ class App:
                 if not game.sandbox:
                     self.pair_menu(m, fish.pet)
             m.add_command(label="Fish details...", command=lambda: self.show_fish(fish.pet))
+            if self.studio.state != "recording":
+                m.add_command(label="Film this fish", command=lambda: self.studio.film_fish(fish.pet), state="disabled" if self.studio.why_not() else "normal")
             m.add_command(label="Rename...", command=lambda: mytank.ask_name(self, fish.pet))
             more = tk.Menu(m, tearoff=0)
             more.add_command(label="Share fish (card and code)...", state="disabled" if fish.pet.hidden or game.sandbox else "normal",
@@ -1060,6 +1065,8 @@ class App:
                           state="normal" if len(self.fishes) < game.capacity else "disabled")
         m.add_command(label="Add a fish from a code...", command=self.ask_code)
         m.add_separator()
+        if self.studio.state == "recording":
+            m.add_command(label="Stop filming", command=self.studio.stop)
         m.add_command(label="Take a photo", command=self.take_photo,
                       state="disabled" if self.user_hidden else "normal")     # a hidden tank would come out empty
         m.add_command(label="Open menu...", command=self.show_game_menu)
@@ -1589,22 +1596,15 @@ class App:
             self.say(f"Tank theme: {g.THEME_MODES[mode].lower()}.", 4)
 
     # ------------------------------------------------------------ photo mode
+    def wallpaper_file(self):
+        """The picture behind the tank."""
+        game = self.game
+        return (paths.background_file(g.BACKGROUNDS[game.wallpaper][2]) if game.wallpaper
+                else game.original_wallpaper or win.get_wallpaper())
+
     def photo_background(self, Image, width, height):
         """The wallpaper behind the tank, scaled to fill the picture; plain water if there is none."""
-        game = self.game
-        path = (paths.background_file(g.BACKGROUNDS[game.wallpaper][2]) if game.wallpaper
-                else game.original_wallpaper or win.get_wallpaper())
-        try:
-            image = Image.open(path).convert("RGB")
-            scale = max(width / image.width, height / image.height)
-            image = image.resize((max(width, round(image.width * scale)), max(height, round(image.height * scale))))
-            left, top = (image.width - width) // 2, (image.height - height) // 2
-            return image.crop((left, top, left + width, top + height))
-        except (OSError, ValueError, TypeError):
-            water = Image.new("RGB", (1, 2))
-            water.putpixel((0, 0), (36, 128, 178))
-            water.putpixel((0, 1), (10, 40, 86))
-            return water.resize((width, height), Image.BILINEAR)
+        return film.cover(Image, self.wallpaper_file(), width, height)
 
     def take_photo(self):
         """Save the tank as a picture: the wallpaper, the fish and everything else you see."""
@@ -2068,6 +2068,7 @@ class App:
                 self.move_sparkles()
                 self.move_fishes(now)
                 self.bubbles.update(self.top)
+                self.studio.note()
                 if self.ticks % 50 == 0 and not self.picking:
                     self.raise_all()
                 if self.bubble and self.bubble.state() == "normal":
@@ -2075,6 +2076,7 @@ class App:
                         self.bubble.withdraw()
                     else:
                         self.place_bubble()
+            self.studio.work()
             if self.ticks % 250 == 0:
                 self.persist()
         except Exception:
@@ -2097,6 +2099,7 @@ class App:
     def reset(self):
         """Start all over, sandbox too.  Settings stay, and the old save is kept beside the new one."""
         self.stop_feeding()
+        self.studio.discard()
         self.bank()
         try:
             self.game.save(SAVE)
@@ -2141,6 +2144,7 @@ class App:
         return True
 
     def quit(self):
+        self.studio.quit()
         self.bank()
         self.persist()
         self.shell.stop()
@@ -2183,7 +2187,18 @@ def paint_one(genome):
         sys.exit(1)
 
 
+def film_one(job):
+    """The built .exe run as `--film <job>`: make one video and leave."""
+    try:
+        film.make(job)
+    except Exception:
+        log(traceback.format_exc())
+        sys.exit(1)
+
+
 def main():
+    if sys.argv[1:2] == ["--film"]:
+        return film_one(sys.argv[2])
     if sys.argv[1:2] == ["--paint"]:
         return paint_one(sys.argv[2])
     sys.excepthook = lambda *e: log("".join(traceback.format_exception(*e)))

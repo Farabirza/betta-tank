@@ -38,9 +38,9 @@ To quit, right-click the fish or its tray icon and choose **Quit**.
 | Do this | What happens |
 |---|---|
 | `Ctrl+Alt+F` | Feeder on: click to drop pellets. `Esc`, right-click or the shortcut again to stop. It also stops after 30 s without a click. |
-| Right-click a fish | A short menu: status and hunger, feeder, medicine, breed, pair, **Fish details...** (a small window with everything about it), rename, **More** (share, sell, release, put away), **Take a photo**, **Open menu...**, sandbox |
+| Right-click a fish | A short menu: status and hunger, feeder, medicine, breed, pair, **Fish details...** (a small window with everything about it), **Film this fish**, rename, **More** (share, sell, release, put away), **Take a photo**, **Open menu...**, sandbox |
 | Right-click the tray icon or the water | Feeder, **Add a fish from a code...**, **Take a photo**, **Open menu...**, sandbox, hide tank, quit |
-| **Open menu...** | Your logbook, with everything in one place. The ribbons on its left are the pages, drag it by its cover, and close it with the round button. Where the Shop has more than fits, turn the page with its buttons or the mouse wheel: **My fish** (All fish, Pairs, Fish care), **Shop** (Today, Fish, Made to order, Food, Decor, Upgrades), **Quests**, **Competition** (Training, Tournament, Races, Fish show), **Collection**, **Wallpapers**, and **Tank** settings (names, sounds, crab raids, automatic breeding, fish size, collectors, theme, shortcut). **Take a photo** and **Hide tank** are the lowest ribbons and the sandbox switch is at the top |
+| **Open menu...** | Your logbook, with everything in one place. The ribbons on its left are the pages, drag it by its cover, and close it with the round button. Where the Shop has more than fits, turn the page with its buttons or the mouse wheel: **My fish** (All fish, Pairs, Fish care), **Shop** (Today, Fish, Made to order, Food, Decor, Upgrades), **Quests**, **Competition** (Training, Tournament, Races, Fish show), **Collection**, **Wallpapers**, **Tank** settings (names, sounds, crab raids, automatic breeding, fish size, collectors, theme, shortcut), and **Film**. **Take a photo** and **Hide tank** are the lowest ribbons and the sandbox switch is at the top |
 | Click a coin | Collect it: it bursts into sparks with a chime (switch **Coin sounds** off in the menu) |
 | Click a bubble | Pop it |
 | Click the crab or a patch of algae | Shoo the crab (5 coin bounty), wipe the algae off |
@@ -279,6 +279,25 @@ which builds the nest for you:
     *Sunlit Seascape* and *Moonlit Depths* if you own them. Pick one in **Open menu... > Wallpapers** and it
     becomes the one for the time of day it is now.
   - A wallpaper you buy or pick yourself stays until the next day, or time of day, also if you restart the game.
+
+## Filming the tank
+
+**Open menu... > Film** records the tank and makes an MP4 of it (60 pictures a second) in `Betta Tank` in your
+Pictures folder. Like photos, films show only the tank: no windows, icons or messages. Matches, races and shows
+have windows of their own and are not in it.
+
+- **Camera**: *Follow a fish* glides along with it, *Stay still* films a frame you drag into place first, and
+  *Whole tank* shows everything (with the water out of focus above and below it in a tall frame).
+- **Frame**: 9:16 (1080 x 1920), 4:5, 1:1, 16:9 or your own size, from 240 to 3840 pixels a side. **Zoom**: wide, medium or close.
+- **Length**: 15, 30 or 60 seconds, or until you stop it (5 minutes at most). While it records, a small panel shows the time, with
+  **Stop** and **Discard**. It waits while the tank is hidden.
+- **Game sounds** are the coins and rewards, also if you play without sound. The rest of the film is silent. The
+  followed fish's name can be written in the video.
+- Right-click a fish > **Film this fish** starts at once, with the settings of last time.
+- Your last 5 recordings are kept, and **New video** makes another video of one with other settings: another fish, zoom or
+  frame. Removing a recording leaves its videos alone.
+
+It needs the free program ffmpeg (`winget install ffmpeg`, once), or `ffmpeg.exe` beside the built game.
 
 ## Sandbox mode
 
@@ -588,6 +607,8 @@ Each one does something for your fish while it is on your desktop (your own wall
 | `rivals.py` | The named rivals: who they are and what they remember |
 | `tools/card.py` | Draws the fish card on `sprites/items/card_frame.png` (Pillow, only when you open Share fish) |
 | `theme.py` | The colours of the windows you watch something in (dark purple, cream, gold), and the plain look of the small boxes |
+| `filming.py` | Recording the tank, the Film page, and the panel and frame you see while filming |
+| `film.py` | Draws a recording as a video, in a process of its own: the camera, the pictures, the sounds |
 | `paper.py` | The look of the main window: paper, ink, raised buttons, and where everything is on the book |
 | `gamemenu.py` | The main menu: a logbook with ribbons, drawn from `sprites/book/` (built when opened, destroyed when closed; no animation) |
 | `genes.py` | Heredity: genes, breeding, random shop fish |
@@ -625,4 +646,4 @@ by `tools/slice_logbook.py` (run it after changing one, or the sizes in `paper.p
 To build a Windows program that needs no Python, run `pip install pyinstaller` once, then
 `python build_exe.py`. It appears in `dist/BettaTank/`.
 
-Tests: `python -m unittest` (`test_game.py` has the rules, `test_pairs.py` pairs, breeding and the wait between wallpapers, `test_quests.py` claiming rewards, `test_app.py` the app and its windows, off screen)
+Tests: `python -m unittest` (`test_game.py` has the rules, `test_pairs.py` pairs, breeding and the wait between wallpapers, `test_quests.py` claiming rewards, `test_film.py` filming, `test_app.py` the app and its windows, off screen)
