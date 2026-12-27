@@ -63,16 +63,6 @@ def treats():
     save("mealworm", grid([".oooooooo.", "ohohohohho", "omomomommo", ".oooooooo."], tan))
 
 
-def snacks():
-    """The stamina foods: a green wafer, a krill and a heap of caviar."""
-    green = {"m": (74, 156, 84, 255), "h": (160, 226, 130, 255), "d": (42, 104, 66, 255)}
-    save("wafer", grid(["..ooooo..", ".ohhhmmo.", "ohhmdmmmo", "ohmmmmdmo", "ommdmmmdo", ".ommmddo.", "..ooooo.."], green))
-    red = {"m": (240, 92, 84, 255), "h": (255, 176, 150, 255), "e": (20, 14, 30, 255)}
-    save("krill", grid(["......oo.o", "..ooooohoo", ".ohhhhhemo", "ohmmmmmmoo", "omoomomoo.", "omo.o.o.o.", "ohmo......", ".ooo......"], red))
-    gold = {"m": (240, 130, 30, 255), "h": (255, 226, 130, 255), "d": (186, 78, 20, 255), "c": (222, 232, 250, 255), "s": (140, 156, 196, 255)}
-    save("caviar", grid(["...oooo...", "..ohmhmo..", ".ohmdhmdo.", "ohmhmdhmdo", "occcccccso", ".occcccso.", "..oooooo.."], gold))
-
-
 KINDS = ("bronze", "silver", "gold", "diamond")      # left to right on source/coins.png
 WIDTH = {"bronze": 30, "silver": 30, "gold": 30, "diamond": 34}
 SPIN = (1.0, 0.7, 0.25, 0.7)                        # how wide the face looks while turning
@@ -242,7 +232,6 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     pellets()
     treats()
-    snacks()
     coins()
     sounds()
     bubbles()

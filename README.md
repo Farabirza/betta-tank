@@ -114,12 +114,21 @@ auto feeder don't count, and affection never fades.
 Every 10 to 20 minutes of tank time, something nice may turn up. Click it before it goes. In a new
 tank the first one is a treasure chest, within about 3 minutes, and it always holds coins:
 
-- a **bottle** drifting by (10 to 40 coins)
+- a **bottle** drifting by, with a letter in it (see below)
 - a **treasure chest** sinking to the floor (30 to 80 coins, or a few pieces of buff food)
 - a **rare visitor**, a fish with a rare pattern passing through (40 to 100 coins)
 
 A chest rattles, springs open and throws up light and coins (or lets your food rise out of it). A visitor loops for joy
 in a burst of stardust and darts off.
+
+**Letters.** Click a bottle and a rolled letter rises out of it and opens. There are 36: a diary in six parts, messages from
+far away, riddles, treasure maps, and tips with real numbers from the game. None comes twice before you have had them all.
+
+- Something is attached to each: 10 to 40 coins, or a few pieces of buff or stamina food. It is yours as soon as the bottle opens.
+- A **riddle** has three answers and one try. The right one pays 30 coins.
+- A **map** has a clue. **Turn it over** and click where you would dig: three tries, 60 coins.
+- Read them again, or go on with a riddle or map, in **Open menu... > Collection > Letters**.
+
 
 **Open menu... > Tank** switches them off. The sandbox never has them.
 
@@ -134,6 +143,12 @@ Every fish has four stats, **strength, agility, toughness and focus** (up to 100
 - **Breakthroughs:** a session that goes well has a small chance to be a fired-up one, for double (8%) or triple (2%)
   the usual gain. Before the last go the fish powers up and bursts into flames that follow its own fins: gold for double, blue and
   violet with small lightning for triple.
+- **In a contest too:** now and then the same aura comes over your fish in the middle of a flare-off, a race or a show. Each of
+  them (in a tournament: each match) has a chance of 6 in 100, and one in five is the violet one. In a flare-off you only see it
+  if your fish gets cornered, with its nerve down to 60 or less: it strikes
+  at once and has 35% (violet: 75%) more power for the rest of that match. In a race it swims one of the later legs in
+  14% (22%) less time and hits no hoop there. In a show the performance scores 0.8 (1.4) points more, but never after a slip.
+  Rivals don't get one. Fire shrimp makes it twice as likely.
 - **How it feels today matters.** In good condition and mood it learns more. In Fair or Poor condition a session can
   fail (up to 45% with a gloomy mood) and leave the fish unwell; in Good condition with a gloomy mood it can only fail
   to learn. The page shows the risk before you pay. The coins and stamina are spent either way.
@@ -532,13 +547,19 @@ trails stardust and leaves it twinkling round the fish.
 | Bloodworm | 10 | 120 | coins come twice as fast (3 packs a day) |
 | Brine shrimp | 10 | 100 | gold coins are five times as likely (3 packs a day) |
 | Daphnia | 10 | 40 | swims half as fast again and doesn't sleep |
+| Waxworm | 10 | 60 | grows fond of you three times as fast |
+| Mosquito larvae | 10 | 60 | stamina comes back three times as fast |
+| Spirulina | 10 | 80 | good training teaches one point more |
+| Moon jelly | 10 | 90 | never falls ill by itself, and gets hungry half as fast |
+| Fire shrimp | 10 | 150 | breakthroughs and auras are twice as likely |
 
 - Click a fish to see how long each boost has left.
 - A pack you buy is what the feeder drops next. Switch with `Ctrl+Alt+G`, the mouse wheel or **Food** in the menu.
 - Each piece dropped uses one. A piece nobody eats goes back in stock.
 - The fish that eats it lights up, and you read what it got.
 - Buff food is not a meal: a fish takes it full or hungry, and it changes neither hunger nor growth.
-  Babies drop no coins, so they leave bloodworm and brine shrimp alone.
+  Babies drop no coins and don't train, so they leave bloodworm, brine shrimp, mosquito larvae, spirulina and fire shrimp
+  alone. A fish that couldn't love you more leaves waxworms.
 - A second piece of the same food adds another 10 minutes.
 - Different treats work together. Boosts pause while a fish is put away or the game is closed.
 - Sandbox mode has pellets only.
@@ -552,16 +573,19 @@ buttons on the Training, Tournament and Races pages. What you don't use keeps.
 | Krill | 90 | 50 stamina | 2 |
 | Caviar | 200 | all of it | 1 |
 
-The **auto feeder** drops a pellet of your current stage from the top of the tank for each fish about every 20
+The **auto feeder** drops a pellet of your current stage for each fish about every 20
 minutes, before it is ever peckish. While the tank is hidden or behind a fullscreen app it feeds them unseen. It can't
 cure a sick fish (give it medicine), and buff food is still yours to give.
+
+Its machine hangs in the upper half of the tank, and the pellets fall out of it. Drag it where you like. Right-click it, or use
+**Shop > Upgrades**, to put it away: it feeds your fish just the same, only from the top of the tank as if by itself.
 
 A **Bigger tank** (one more place) costs 300 coins, then 500, 700 and so on.
 
 ## Trouble in the tank
 
-Two things go wrong now and then. Neither can hurt a fish for good, they only run while you can see the
-tank, and **Crab raids and algae** in the menu switches both off (the sandbox never has them).
+Three things go wrong now and then. None can hurt a fish for good, and they only run while you can see the tank.
+**Open menu... > Tank** switches them off: **Crab raids and algae** and **Invading fish** (the sandbox never has them).
 
 - **Crab raider.** Every 15 to 35 minutes a dark mud crab scuttles in along the floor and takes the coins
   lying there (it can carry three). It stays until you **click it**: then it drops what it stole, you get that
@@ -571,6 +595,19 @@ tank, and **Crab raids and algae** in the menu switches both off (the sandbox ne
 - **Algae.** Every 6 to 12 minutes a patch of algae grows on the floor, up to five. Each patch makes your
   fish hungry 20% sooner, so a murky tank needs feeding more. **Click a patch** to wipe it off. The
   coin collectors eat it too, in about four seconds a patch.
+
+- **Invading fish.** Every 1 to 2 hours a dark stranger with a skull before its name swims in and wants your tank. It only
+  comes when your best adult has about 25 in its stats, and never while one of your fish is unwell or in care.
+  - For a minute it looks round. **Click a fish** to send it, or one adult steps up by itself: Feisty ones sooner, Shy ones last.
+    Click the invader, or right-click a fish, to see what to expect: *should win, an even fight, risky* or *hopeless*.
+  - They flare nose to nose until one has no nerve left. Strength counts most, then toughness and focus, then agility.
+    **A fish that loses is unwell** and needs fish care. Hiding the tank or closing the game doesn't save it.
+  - The winner gets 40 to 160 coins (by the invader's level), a better mood for the rest of the day, and it counts on its card.
+  - Lost? You can send two more, and the invader is a little more tired each time. No second fish goes by itself.
+  - If nobody beats it, it stays for about 10 minutes, scares the others, steals a pellet now and then, and leaves. One that has
+    beaten a fish of yours may come back, for half as much more.
+  - One in eight is a **giant**: much stronger, for double the coins.
+  - Rarely (6 times in 100, twice that with Fire shrimp), a cornered fish bursts into the same **aura** as in contests.
 
 ## Coin collectors
 
@@ -664,12 +701,17 @@ Each one does something for your fish while it is on your desktop (your own wall
 | `social.py` | What fish do to each other, and the drop-in |
 | `nest.py` | The bubble nest and its eggs |
 | `hostile.py` | The crab raider and the algae |
+| `invasion.py` | Invading fish: who comes, who may face it, and what a face-off does |
+| `invader.py` | The invader in the tank |
 | `tools/moment_effects.py` | Draws the hearts, the chest's light and coins and the visitor's stardust, and writes their chimes |
 | `tools/buff_effects.py` | Draws what buff and stamina food do to a fish, and makes the sounds of the menu, the shop and the feeder |
 | `surprise.py` | The bottle, the treasure chest and the rare visitor (drawn in `source/surprise.jpg`, cut by `tools/slice_surprise.py`) |
-| `contest.py` | Stats, stamina, condition and mood, training and the tournament rules |
+| `letters.py` | What is written in the bottles, the riddles and the treasure maps |
+| `parchment.py` | The window a letter is read in |
+| `autofeeder.py` | The auto feeder's machine |
+| `contest.py` | Stats, stamina, condition and mood, training, the tournament rules and how likely an aura is |
 | `arena.py` | The Training and Tournament pages |
-| `aura.py` | The flames round a fish that has a breakthrough, drawn from its outline (the light, rays and sounds: `tools/aura_art.py`) |
+| `aura.py` | The flames round a fish that has a breakthrough or an aura in a contest, drawn from its outline (the light, rays and sounds: `tools/aura_art.py`) |
 | `stage.py` | The windows a match and a training session are watched in |
 | `raceway.py` | The window a race is watched in |
 | `races.py` | The rules of the races |
@@ -711,7 +753,9 @@ burst and writes the chimes. The crab, algae (`source/algae.webp`), foods are dr
 `source/items_pests.webp` and `source/items_goods.webp`, cut and shrunk by `tools/slice_items.py`
 (run it after changing one; it overwrites those sprites in `sprites/items/`).
 The newer decorations, the prawn, the wild crab (the red crab in other colours) and the feeding cursor come from `source/decor_2.jpg`,
-`source/prawn.jpg`, `source/ghostcrab.webp` and `source/feeder.jpg`, by `tools/slice_more.py`.
+`source/prawn.webp`, `source/ghostcrab.webp` and `source/feeder.jpg`, by `tools/slice_more.py`. The stamina food, the five newer
+buff foods, the auto feeder and the letters come from `source/foods.jpg`, `source/feeder_letters.jpg` and `source/parchment.jpg`, by
+`tools/slice_letters.py`.
 The decorations are cut from `source/decor.jpg` by `tools/slice_decor.py`, which also makes the plants sway.
 The logbook and its ribbons, tag, seal and buttons are cut from `source/logbook.jpg` and `source/logbook_pieces.jpg`
 by `tools/slice_logbook.py` (run it after changing one, or the sizes in `paper.py`).
@@ -719,4 +763,4 @@ by `tools/slice_logbook.py` (run it after changing one, or the sizes in `paper.p
 To build a Windows program that needs no Python, run `pip install pyinstaller` once, then
 `python build_exe.py`. It appears in `dist/BettaTank/`.
 
-Tests: `python -m unittest` (`test_game.py` has the rules, `test_pairs.py` pairs, breeding and the wait between wallpapers, `test_quests.py` claiming rewards, `test_film.py` filming, `test_legacy.py` farewells, the family and the rank, `test_app.py` the app and its windows, off screen)
+Tests: `python -m unittest` (`test_game.py` has the rules, `test_pairs.py` pairs, breeding and the wait between wallpapers, `test_quests.py` claiming rewards, `test_film.py` filming, `test_legacy.py` farewells, the family and the rank, `test_invasion.py` invading fish, `test_letters.py` letters, the newer foods, the auto feeder's machine and auras in contests, `test_app.py` the app and its windows, off screen)

@@ -122,6 +122,7 @@ def main():
                 continue
             img = shrink(sheet.crop(box), FIT[name])
             img.save(os.path.join(ITEMS, name + ".png"))
+            shrink(sheet.crop(box), (104, 68)).save(os.path.join(ITEMS, name + "_shop.png"))
             print(name, img.size)
     for i, frame in enumerate(algae()):
         frame.save(os.path.join(ITEMS, f"algae_{i}.png"))

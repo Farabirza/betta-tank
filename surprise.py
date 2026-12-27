@@ -16,6 +16,7 @@ from sprite import Sprite
 GAP = (10 * 60, 20 * 60)        # seconds of tank you can see between surprises
 FIRST = (90, 150)               # but the very first, always a chest, is there soon
 OPEN_FOR = 1.9                  # how long an opened one stays to be seen
+OUT_FOR = 1.3                   # and a bottle, until you see the letter
 SHAKE = 0.6                     # a chest rattles before it springs open
 TWIRL, DART = 1.1, 1.1          # a visitor loops for joy, and then darts off, faster and faster
 CHEST_STAY = 90.0               # a chest sinks and waits; the others swim across and away
@@ -26,6 +27,7 @@ HELLO = {"bottle": "A bottle is drifting by!\nClick it to open it.",
          "visitor": "A rare visitor is passing through!\nClick it to say hello."}
 FRAMES = 12
 ITEMS = os.path.join(paths.BUNDLE, "sprites", "items")
+LETTERS = os.path.join(paths.BUNDLE, "sprites", "letters")
 
 
 class Surprises:
@@ -161,7 +163,7 @@ class Surprises:
     def show_open(self, kind, x, y):
         """Leave it there a moment, open, standing where it stood."""
         shown = Sprite(self.app.root, self.app.picture(ITEMS, kind + "_open.png"))
-        shown.age, shown.play = 0.0, self.stand_open
+        shown.age, shown.play, shown.letter = 0.0, self.stand_open, None
         closed = self.app.picture(ITEMS, kind + ".png")
         shown.move(x, y + (closed.height() - shown.size[1]) / 2)
         self.opened = shown
@@ -173,16 +175,22 @@ class Surprises:
         if event is not None and app.overlay:
             app.drop(event.x_root, event.y_root)
             return
-        coins, treat = app.game.open_surprise(thing.kind)            # yours from now on, whatever you see of it
+        bottle = thing.kind == "bottle"                                # yours from now on, whatever you see of it
+        gift = app.game.open_bottle() if bottle else app.game.open_surprise(thing.kind)
         app.persist()
         self.put_away()
         self.thing = None
-        thing.gift = coins, treat
+        thing.gift = gift
         thing.age, thing.base = 0.0, (thing.x, thing.y)
-        if thing.kind == "bottle":
+        if bottle:
             thing.destroy()
             self.show_open("bottle", thing.x, thing.y)
-            self.reveal(thing)
+            self.opened.letter = gift
+            self.prize = Sprite(app.root, app.picture(LETTERS, "rolled.png"))          # it comes out, and then it unrolls
+            self.prize.move(thing.x, thing.y)
+            app.bubbles.puff(lambda: (thing.x + random.uniform(-20, 20), thing.y), 4, gap=2, limit=14)
+            app.chime("gold")
+            app.say("There is a letter in it!", 3)
             return
         thing.canvas.bind("<Button-1>", lambda e: app.overlay and app.drop(e.x_root, e.y_root))
         self.opened = thing
@@ -198,8 +206,10 @@ class Surprises:
         if self.prize:                                  # up out of the chest, slower and slower
             rise = 1 - (1 - min(1.0, shown.age / 1.2)) ** 3
             self.prize.move(shown.x, shown.y - 20 - 85 * rise)
-        if shown.age > OPEN_FOR:
+        if shown.age > (OUT_FOR if shown.letter else OPEN_FOR):
             self.put_away()
+            if shown.letter:
+                self.app.show_letter(shown.letter["key"], shown.letter)
 
     def rattle(self, chest):
         """It shakes harder and harder, and then the lid flies up."""
@@ -244,8 +254,7 @@ class Surprises:
             text = f"{g.CHEST_PIECES} x {g.TREATS[treat][0].lower()} inside!\nPick it under Food."
         else:
             app.burst("gold", coins, x, y)
-            text = {"bottle": f"A message in the bottle...\nand {coins} coins!",
-                    "chest": f"Treasure! {coins} coins.",
+            text = {"chest": f"Treasure! {coins} coins.",
                     "visitor": f"The visitor left you {coins} coins."}[kind]
-        app.chime({"bottle": "gold", "chest": "treasure", "visitor": "visitor"}[kind])
+        app.chime({"chest": "treasure", "visitor": "visitor"}[kind])
         app.say(text, 5)

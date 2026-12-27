@@ -245,6 +245,113 @@ class Stage:
         if not self.quiet:
             self.app.play(ARENA, name)
 
+    # ------------------------------------------------------------ an aura
+    since, lit_up, aura, look, boost = None, False, None, None, 1       # since: when it began to power up, by self.clock
+    under = ("bubble", 8)          # the lights go in front of this, behind everything else
+    signs = ()                     # and these in front of the sparks
+
+    def expect(self, folder, boost, size=None):
+        """An aura will come over a fish with these pictures: begin to draw the flames."""
+        self.boost, self.look = boost, aura.LOOKS[boost]
+        try:
+            self.aura = aura.Aura(self.win, folder, boost, size)
+        except (ImportError, OSError):           # no Pillow: it glows, but without flames
+            self.aura = None
+
+    def ignite(self):
+        """Time stands still while it powers up.  (Skipped ahead: it is alight already.)"""
+        self.since = self.clock - (9 if self.quiet else 0)
+        if not self.quiet:
+            self.hold = CHARGE + .2
+            self.sound(f"charge_{self.boost}")
+
+    def quench(self):
+        """It is over: the fish as it always was."""
+        for key in ("dim", "rays", "halo", "aura"):
+            self.hide(key)
+        self.words("shout", -900, 0, "", 14)
+
+    def arrange(self, behind, key):
+        """Once: the lights just in front of the backdrop.  The flames always right behind the fish."""
+        for new in behind:
+            if (new, "placed") not in self.items:
+                self.items[new, "placed"] = self.items[new]
+                self.canvas.tag_raise(self.items[new], self.items[self.under])
+                for lower in behind[:behind.index(new)]:
+                    self.canvas.tag_lower(self.items[lower], self.items[new])
+        if "aura" in self.items:
+            self.canvas.tag_lower(self.items["aura"], self.items[key])
+
+    def powered(self, key, x, y, image, n, way=1, dark=3):
+        """The fish is in flames.  It is there already, under this key, with its upper left corner here, in its n-th picture."""
+        age, look, wide = self.clock - self.since, self.look, image.width()
+        cx, cy, n = x + wide / 2, y + image.height() / 2, int(n) % aura.FRAMES
+        alight, beat = age - CHARGE, int(self.clock * 12)
+        self.put("dim", 0, 0, self.app.picture(ARENA, f"aura_dim_{1 if self.t > self.end else min(dark, int(age / .3 * 4)) if alight < 1.2 else max(1, dark)}.png"))
+        behind = ["dim"]
+        if alight > 0:
+            self.put("rays", cx - 280, cy - 280, self.app.picture(ARENA, f"aura_rays_{self.boost}_{beat % 6}.png"))
+            self.put("halo", cx - 160, cy - 165, self.app.picture(ARENA, f"aura_halo_{self.boost}_{beat % 4}.png"))
+            behind += ["rays", "halo"]
+        if self.aura and age > .12:
+            kind, get = "low" if alight < .05 else "high" if alight < .53 else "full", self.aura.get if way > 0 else self.aura.left
+            flames = get(kind, n)
+            self.put("aura", x - aura.LEFT if way > 0 else x + wide + aura.LEFT - flames.width(), y - aura.TOP, flames)
+            flash = -.06 < alight < .02
+            self.put(key, x, y, get("flash", 0) if flash else get("lit", n))
+            if flash:
+                self.hide((key, "flare"))
+        self.arrange(behind, key)
+        self.power_up(age, cx, cy)
+        self.lift("burst")
+        for s in self.sparks:
+            self.canvas.tag_raise(s[0])
+        self.lift(*self.signs)
+        if alight > 0 and not self.lit_up:
+            self.lit_up = True
+            self.jolt = 11
+            self.spray(cx, cy, 34, look["sparks"], 460, .8, size=9)
+        if alight > 0:                               # embers
+            for _ in range(self.boost - 1):
+                if random.random() < .8:
+                    self.spray(cx + random.uniform(-.55, .55) * wide, cy + random.uniform(-20, 34), 1, look["sparks"], 50, .85,
+                               fall=-300, size=8)
+
+    def cry(self, y=104):
+        """In the middle of a contest: says what has just happened, for a moment."""
+        since = self.clock - self.since - CHARGE
+        if 0 < since < 1.3:
+            self.words("shout", WIDTH / 2, y, self.look["caption"], 14 + 24 * spring(since / .3), self.look["words"])
+            self.lift("shout")
+        else:
+            self.words("shout", -900, 0, "", 14)
+
+    def power_up(self, age, cx, cy):
+        """Sparks are drawn in, then rings go out; and small lightning round it for a triple."""
+        look, away = self.look, (-9, -9, -8, -8)
+        for k in range(18):
+            q = (age / .4 + k * .055) % 1
+            far, a = 30 + 170 * (1 - q) ** 1.4, k * 2.399
+            x, y = cx + far * math.cos(a), cy + far * .7 * math.sin(a)
+            self.shape(("drawn", k), "rectangle", *((x - 3, y - 3, x + 3, y + 3) if age < CHARGE - .04 else away), fill=look["sparks"][k % 3], outline="")
+        for k, colour in enumerate(("#ffffff", *look["sparks"][1:3])):
+            q = (age - CHARGE - .07 * k) / .5
+            r = 20 + 330 * ease_out(q)
+            self.shape(("shock", k), "oval", *((cx - r, cy - r * .72, cx + r, cy + r * .72) if 0 < q < 1 else away), outline=colour,
+                       width=max(1, 11 * (1 - clip(q))))
+        beat = int(self.clock * 13)
+        for k in range(3 if self.boost == 3 else 0):
+            points = away
+            if age > CHARGE + .08 and (beat + k * 3) % 5 < 2:
+                rng = random.Random(beat * 7 + k)
+                a, points = rng.uniform(0, math.tau), []
+                x, y = cx + 75 * math.cos(a), cy + 42 * math.sin(a)
+                for _ in range(5):
+                    points += [x, y]
+                    x, y = x + math.cos(a) * 13 + rng.uniform(-12, 12), y + math.sin(a) * 13 + rng.uniform(-12, 12)
+            self.shape(("bolt", k), "line", *points, fill="#ffffff" if k else "#ffe98a", width=3)
+        self.lift(*((name, k) for name, count in (("drawn", 18), ("shock", 3), ("bolt", 3)) for k in range(count)))
+
     # ------------------------------------------------------------ fish
     def load(self, pet, stage="adult", size=1.0, ahead=False):
         """Its pictures; the plain fish of its type while its own colours are painted."""
@@ -254,6 +361,10 @@ class Stage:
         frames, _, mouth = load_frames(app.root, os.path.join(paths.art_dir(art), stage), meta["mouth"], size,
                                        meta.get("flare"), ahead)
         return frames, mouth
+
+    def folder(self, pet):
+        """Where load() finds an adult's pictures."""
+        return os.path.join(paths.art_dir(self.app.art_for(pet)), "adult")
 
     def fish(self, key, art, mouth_x, mouth_y, way, frame, anim="swim", flare=False):
         """Draw a fish with its mouth at this point."""
@@ -295,6 +406,9 @@ class Duel(Stage):
         self.frames, self.pops, self.told = [0.0, 5.0], [], set()
         self.cheer, self.ahead = 0.0, None
         self.fans = [app.picture(ARENA, f"fan_{n}.png") for n in range(8)]
+        self.fire = result.get("aura")           # {"boost", "at": the exchange it catches fire at}
+        if self.fire:
+            self.expect(self.folder(g.Pet(genes.type_of(self.who[0]["genes"]), "", genome=self.who[0]["genes"])), self.fire["boost"])
         self.open()
 
     # ------------------------------------------------------------ where everyone is
@@ -378,7 +492,7 @@ class Duel(Stage):
     def impact(self, n):
         hitter, final = self.steps[n][2], n == len(self.steps) - 1
         harm = self.damage(n)
-        big = final or harm >= 19
+        big = final or harm >= 19 or (self.since is not None and hitter == 0)
         x, y = WIDTH / 2, self.LINE
         self.landed, self.cheer = n + 1, 1.0
         if self.quiet:
@@ -400,6 +514,12 @@ class Duel(Stage):
         while self.landed < len(self.steps) and t >= self.times[self.landed][0] + self.times[self.landed][1] * self.HIT:
             self.impact(self.landed)
         self.scenery(dt)
+        if self.fire and self.since is None:
+            if t >= self.times[self.fire["at"]][0]:
+                self.pops.clear()
+                self.ignite()
+            elif self.aura:
+                self.aura.step()                 # its flames, one picture at a time
         self.speed_lines()
         self.cheer = max(0.0, self.cheer - dt * 1.3)
         for side in (0, 1):
@@ -408,13 +528,21 @@ class Duel(Stage):
                 self.frames[side] += dt * beat
             turn = int((t - self.over - .2) / .05) if t >= self.over and self.nerve()[side] <= 0 else -1
             if 0 <= turn < 4:
-                self.fish(side, self.art[side], x, y, way, (0, 1, 1, 0)[turn], "turn")
+                spot = self.fish(side, self.art[side], x, y, way, (0, 1, 1, 0)[turn], "turn")
             else:
-                self.fish(side, self.art[side], x, y, way, self.frames[side], flare=flare)
+                spot = self.fish(side, self.art[side], x, y, way, self.frames[side], flare=flare)
+            if side == 0:
+                mine = spot
         self.bring_forward()
         self.draw_burst()
         self.crowd(t)
         self.plates(dt)
+        if self.since is not None:
+            if self.nerve()[0] > 0:
+                self.powered(0, *mine, self.frames[0], dark=2)
+                self.cry(76)
+            else:
+                self.quench()
         self.captions()
         if self.done and self.result["won"]:
             self.rain(dt)
@@ -552,6 +680,7 @@ class Duel(Stage):
 class Workout(Stage):
     """One training session: three goes at an exercise of its own for each stat, and what came of it."""
     ENTER, GO, GOES, LEAVE = .9, 1.25, 3, 1.5
+    signs = ("plate", "groove", "full", "had", "task", "points", "ribbon", "caption")
     TASKS = {"strength": "Ramming the bag", "agility": "Through the hoops",
              "toughness": "Holding against the current", "focus": "Eyes on the pearl"}
 
@@ -565,13 +694,8 @@ class Workout(Stage):
         self.end = self.over + self.LEAVE
         self.frame, self.hits, self.swing, self.hoops = 0.0, 0, (0.0, -9.0), {}
         self.bar = float(session["before"])
-        self.since, self.lit_up, self.aura = None, False, None       # for a breakthrough: when it began to power up
         if session["boost"] > 1:
-            self.look = aura.LOOKS[session["boost"]]
-            try:
-                self.aura = aura.Aura(self.win, os.path.join(paths.art_dir(app.art_for(pet)), pet.stage), session["boost"])
-            except (ImportError, OSError):       # no Pillow: it glows, but without flames
-                pass
+            self.expect(os.path.join(paths.art_dir(app.art_for(pet)), pet.stage), session["boost"])
         self.open()
 
     def go(self):
@@ -644,7 +768,7 @@ class Workout(Stage):
         left, top, image = self.fish("fish", self.art, x, y, 1, self.frame, anim, flare or fired)
         self.front()
         if fired:
-            self.powered(left, top, image)
+            self.powered("fish", left, top, image, self.frame)
         self.draw_burst()
         if self.session["unwell"] and t > slump + .5:
             for k in range(3):                   # seeing stars
@@ -655,74 +779,10 @@ class Workout(Stage):
             self.rain(dt * .5)
 
     # ------------------------------------------------------------ a breakthrough
-    def ignite(self):
-        """Time stands still while it powers up.  (Skipped ahead: it is alight already.)"""
-        self.since = self.clock - (9 if self.quiet else 0)
-        if not self.quiet:
-            self.hold = CHARGE + .2
-            self.sound(f"charge_{self.session['boost']}")
-
-    def powered(self, x, y, image):
-        """The last go is done in flames.  The fish is there already, with its upper left corner here."""
-        age, boost, look = self.clock - self.since, self.session["boost"], self.look
-        cx, cy, n = x + image.width() / 2, y + image.height() / 2, int(self.frame) % aura.FRAMES
-        alight, beat = age - CHARGE, int(self.clock * 12)
-        self.put("dim", 0, 0, self.app.picture(ARENA, f"aura_dim_{1 if self.t > self.end else min(3, int(age / .3 * 4))}.png"))
-        behind = ["dim"]
-        if alight > 0:
-            self.put("rays", cx - 280, cy - 280, self.app.picture(ARENA, f"aura_rays_{boost}_{beat % 6}.png"))
-            self.put("halo", cx - 160, cy - 165, self.app.picture(ARENA, f"aura_halo_{boost}_{beat % 4}.png"))
-            behind += ["rays", "halo"]
-        if self.aura and age > .12:
-            kind = "low" if alight < .05 else "high" if alight < .53 else "full"
-            self.put("aura", x - aura.LEFT, y - aura.TOP, self.aura.get(kind, n))
-            flash = -.06 < alight < .02
-            self.put("fish", x, y, self.aura.get("flash", 0) if flash else self.aura.get("lit", n))
-            if flash:
-                self.hide(("fish", "flare"))
-        # what it works with stays in the light, and what tells you something in front of everything
+    def arrange(self, behind, key):
+        """What it works with stays in the light, and what tells you something in front of everything."""
         self.lift(*behind, *(("hoop", k) for k in range(self.GOES)), "pearl", *(("ring", k) for k in range(3)),
-                  "aura", "fish", ("fish", "flare"), *(("rim", k) for k in range(self.GOES)))
-        self.power_up(age, cx, cy)
-        self.lift("burst")
-        for s in self.sparks:
-            self.canvas.tag_raise(s[0])
-        self.lift("plate", "groove", "full", "had", "task", "points", "ribbon", "caption")
-        if alight > 0 and not self.lit_up:
-            self.lit_up = True
-            self.jolt = 11
-            self.spray(cx, cy, 34, look["sparks"], 460, .8, size=9)
-        if alight > 0:                               # embers
-            for _ in range(boost - 1):
-                if random.random() < .8:
-                    self.spray(cx + random.uniform(-.55, .55) * image.width(), cy + random.uniform(-20, 34), 1, look["sparks"], 50, .85,
-                               fall=-300, size=8)
-
-    def power_up(self, age, cx, cy):
-        """Sparks are drawn in, then rings go out; and small lightning round it for a triple."""
-        look, away = self.look, (-9, -9, -8, -8)
-        for k in range(18):
-            q = (age / .4 + k * .055) % 1
-            far, a = 30 + 170 * (1 - q) ** 1.4, k * 2.399
-            x, y = cx + far * math.cos(a), cy + far * .7 * math.sin(a)
-            self.shape(("drawn", k), "rectangle", *((x - 3, y - 3, x + 3, y + 3) if age < CHARGE - .04 else away), fill=look["sparks"][k % 3], outline="")
-        for k, colour in enumerate(("#ffffff", *look["sparks"][1:3])):
-            q = (age - CHARGE - .07 * k) / .5
-            r = 20 + 330 * ease_out(q)
-            self.shape(("shock", k), "oval", *((cx - r, cy - r * .72, cx + r, cy + r * .72) if 0 < q < 1 else away), outline=colour,
-                       width=max(1, 11 * (1 - clip(q))))
-        beat = int(self.clock * 13)
-        for k in range(3 if self.session["boost"] == 3 else 0):
-            points = away
-            if age > CHARGE + .08 and (beat + k * 3) % 5 < 2:
-                rng = random.Random(beat * 7 + k)
-                a, points = rng.uniform(0, math.tau), []
-                x, y = cx + 75 * math.cos(a), cy + 42 * math.sin(a)
-                for _ in range(5):
-                    points += [x, y]
-                    x, y = x + math.cos(a) * 13 + rng.uniform(-12, 12), y + math.sin(a) * 13 + rng.uniform(-12, 12)
-            self.shape(("bolt", k), "line", *points, fill="#ffffff" if k else "#ffe98a", width=3)
-        self.lift(*((name, k) for name, count in (("drawn", 18), ("shock", 3), ("bolt", 3)) for k in range(count)))
+                  "aura", key, (key, "flare"), *(("rim", k) for k in range(self.GOES)))
 
     def shout(self):
         since = self.clock - self.since - CHARGE

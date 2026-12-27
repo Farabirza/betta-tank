@@ -12,6 +12,7 @@ import contest
 import game as g
 import genes
 import legacy
+import letters
 import mytank
 import pairs
 import paths
@@ -233,6 +234,7 @@ class FishInfo:
             self.line("Mood", lambda: contest.MOODS[contest.form(game, pet, time.time())[1]][0])
             self.line("Level", lambda: f"{contest.LEVELS[pet.rank][0]}, races: {races.LEVELS[pet.race_rank][0]}")
             self.line("Trophies", lambda: self.trophies(pet))
+            self.line("Invaders beaten", lambda: str(pet.defended) if pet.defended else "none yet")
             shelf, state = tk.Frame(self.info, bg=PAPER), []
             shelf.pack(fill="x")
 
@@ -377,7 +379,7 @@ class MyFish(FishInfo):
         frame.pack(fill="both", expand=True)
         self.tree = ttk.Treeview(frame, columns=("state",), show="tree", selectmode="browse", style="Paper.Treeview")
         self.tree.column("#0", width=300, minwidth=50, anchor="w")
-        self.tree.column("state", width=140, minwidth=50, anchor="e")
+        self.tree.column("state", width=140, minwidth=50, anchor="w")
         bar = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview, style="Paper.Vertical.TScrollbar")
 
         def scrolled(first, last):
@@ -853,7 +855,7 @@ class Book:
         self.menu, self.app = menu, menu.app
         self.head = label(parent, fg=SOFT, font=SMALL, anchor="w")
         self.head.pack(fill="x", pady=(0, 6))
-        self.tabs = menu.tab_bar((("types", "Types"), ("patterns", "Patterns"), ("combos", "Combinations"), ("rewards", "Rewards")),
+        self.tabs = menu.tab_bar((("types", "Types"), ("patterns", "Patterns"), ("combos", "Combinations"), ("letters", "Letters"), ("rewards", "Rewards")),
                                  menu.album, self.open)
         self.pages = tk.Frame(parent, bg=PAPER), tk.Frame(menu.right, bg=PAPER)
         for page in self.pages:
@@ -867,7 +869,7 @@ class Book:
 
     def refresh(self):
         book = self.app.game.book
-        state = (tuple((k, tuple(sorted(v))) for k, v in sorted(book.items())), len(self.app.game.claimed))
+        state = (tuple((k, tuple(sorted(v))) for k, v in sorted(book.items())), len(self.app.game.claimed), tuple(sorted(self.app.game.letters.items())))
         if state == self.shown:
             return
         self.shown = state
@@ -876,7 +878,7 @@ class Book:
                               f"Combinations {len(book['combos'])}/{self.app.game.book_size()}")
         for page in self.pages:
             clear(page)
-        {"types": self.types_page, "patterns": self.patterns_page, "combos": self.combos_page, "rewards": self.rewards_page}[self.menu.album](book)
+        {"types": self.types_page, "patterns": self.patterns_page, "combos": self.combos_page, "letters": self.letters_page, "rewards": self.rewards_page}[self.menu.album](book)
 
     def rewards_page(self, book):
         game = self.app.game
@@ -894,6 +896,30 @@ class Book:
                 label(row, f"+{coins}", fg=AMBER, font=BOLD, width=6, anchor="e").pack(side="right")
                 label(row, "paid" if done else f"{min(have, need)}/{need}", fg=GOOD if done else SOFT, font=SMALL).pack(side="right")
                 label(row, what, font=BOLD, anchor="w").pack(side="left")
+
+    def letters_page(self, book):
+        """What came in bottles, to read again.  Riddles and maps you have not solved wait here too."""
+        game, known = self.app.game, letters.every()
+        found = sum(k in game.letters for k in known)
+        halves = ("story", "message"), ("riddle", "map", "tip")
+        for page, kinds in zip(self.pages, halves):
+            for kind in kinds:
+                label(page, letters.KINDS[kind], fg=SEA, font=HEAD, anchor="w", pady=0).pack(fill="x")
+                grid = tk.Frame(page, bg=PAPER)
+                grid.pack(fill="x", pady=(0, 6))
+                for n, key in enumerate(k for k, one in known.items() if one["kind"] == kind):
+                    have, left = key in game.letters, letters.tries(game, key)
+                    text = known[key]["title"].split(", ")[-1] if kind == "story" else known[key]["title"]
+                    text = f"Part {text}" if kind == "story" else text
+                    line = label(grid, (text + ("  -  unsolved" if left else "")) if have else "?", fg=AMBER if left else INK if have else FAINT, font=SMALL, anchor="w")
+                    line.grid(row=n // 2, column=n % 2, sticky="ew", pady=1)
+                    if have:
+                        line.config(cursor="hand2")
+                        line.bind("<Button-1>", lambda e, k=key: self.app.show_letter(k))
+                for c in range(2):
+                    grid.columnconfigure(c, weight=1, uniform="letter")
+        label(self.pages[0], f"{found} of {len(known)} letters. Click one to read it again; new ones drift by in bottles.", fg=SOFT, font=SMALL, anchor="w",
+              wraplength=440, justify="left").pack(fill="x", pady=(4, 0))
 
     def types_page(self, book):
         kinds = list(genes.TYPE_NAMES)

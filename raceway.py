@@ -43,6 +43,11 @@ class Race(Stage):
         self.lanes = [2, 0, 4, 1, 5, 3]          # yours is in the middle, where you can see it
         self.beats, self.lean, self.place, self.placed = [n * 2.7 for n in range(len(self.swimmers))], 0.0, 0, -9.0
         self.told, self.said = set(), None
+        self.fire, self.under = result.get("aura"), ("near", 1)      # {"boost", "at": the leg it catches fire on}
+        if self.fire:
+            first = self.art[0][0]["swim"][1][0]
+            self.expect(self.folder(g.Pet(genes.type_of(self.swimmers[0]["genes"]), "", genome=self.swimmers[0]["genes"])), self.fire["boost"],
+                        (first.width(), first.height()))
         self.open()
 
     # ------------------------------------------------------------ where everyone is
@@ -106,11 +111,22 @@ class Race(Stage):
         self.tile("near", self.ground, left)
         self.markers(left)
         self.currents(left)
+        if self.fire and self.since is None:
+            if t >= GUN + AWAY + self.marks[0][self.fire["at"]]:
+                self.ignite()
+            elif self.aura:
+                self.aura.step()                 # its flames, one picture at a time
         for n in sorted(range(len(far)), key=self.lanes.__getitem__):
             self.swimmer(n, far[n] - left, dt)
         self.hoop_fronts(left)
         self.crowd(left)
         self.chart(far)
+        if self.since is not None:
+            if t < self.home[0] + .5:
+                self.powered(0, *self.mine, self.beats[0], dark=2)
+                self.cry(88)
+            else:
+                self.quench()
         self.captions(far)
         if self.done and self.result["place"] <= 3:
             self.rain(dt)
@@ -164,7 +180,9 @@ class Race(Stage):
             x += 3 * math.sin(t * (7 + n) + n)
         rest = t > self.home[n] + .4
         self.beats[n] += dt * (9 if not off or rest else 24)
-        self.fish(n, self.art[n], x, y, 1, self.beats[n])
+        spot = self.fish(n, self.art[n], x, y, 1, self.beats[n])
+        if n == 0:
+            self.mine = spot
         if -60 < x < WIDTH + 90:
             if off and not rest and random.random() < dt * 9:
                 self.spray(x - 80, y, 1, ("#d6f2ff", "#ffffff"), 40, .5, fall=-60, size=4)
@@ -228,7 +246,7 @@ class Race(Stage):
                 self.sound("start")
         else:
             into = GUN + AWAY + self.marks[0][-2]
-            if into <= t < into + 1.1:
+            if into <= t < into + 1.1 and (self.since is None or self.clock - self.since > 2):
                 text, since, size = "Final stretch!", into, 30
         if text:
             self.words("caption", x, y, text, 12 + (size - 12) * spring((t - since) / .25), colour)

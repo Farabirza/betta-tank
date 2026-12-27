@@ -80,6 +80,12 @@ def race(game, pet, level, kinds, names):
     contest.note_entry(pet, f"race:{level}", now)
     game.races += 1
     runs = [swim(s, course, game.rng) for s in swimmers]
+    boost, aura = contest.spark(pet, game.rng), None
+    if boost:                              # it catches fire as one of the later legs begins, and nothing stops it there
+        leg = game.rng.randrange(1, len(course))
+        times, bumps = runs[0]
+        times[leg] = (times[leg] - BUMP_TIME * bumps[leg]) * contest.SWIMMING[boost]
+        bumps[leg], aura = False, {"boost": boost, "at": leg}
     order = sorted(range(len(swimmers)), key=lambda n: sum(runs[n][0]))
     place = order.index(0) + 1
     said = {}
@@ -94,4 +100,4 @@ def race(game, pet, level, kinds, names):
         pet.race_trophies[key] = pet.race_trophies.get(key, 0) + 1
         pet.race_rank = max(pet.race_rank, min(level + 1, len(LEVELS) - 1))
     return {"level": level, "course": course, "swimmers": swimmers, "times": [r[0] for r in runs],
-            "bumps": [r[1] for r in runs], "order": order, "place": place, "prize": prize, "said": said}
+            "bumps": [r[1] for r in runs], "order": order, "place": place, "prize": prize, "said": said, "aura": aura}

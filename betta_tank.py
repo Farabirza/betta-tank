@@ -20,6 +20,7 @@ from tkinter import colorchooser, messagebox
 import traceback
 import winsound
 
+import autofeeder
 import arena
 import contest
 import decor
@@ -31,10 +32,12 @@ import filming
 import game as g
 import gamemenu
 import genes
+import invader
 import legacy
 import mytank
 import pages
 import pairs
+import parchment
 import paths
 import races
 import pageant
@@ -66,7 +69,9 @@ MAX_EFFECTS = 8            # pickup bursts on screen at once
 TREAT_BITES = {"premium": 10, "protein": 12, "gourmet": 15, "royal": 20}
 TREAT_CLOUDS = {"gourmet": 24, "royal": 24}
 # buff and stamina food (drawn by tools/buff_effects.py): pictures, and what is said over the fish
-BUFF_FRAMES, BUFF_WORDS = 34, {"bloodworm": "Coins twice as fast!", "brineshrimp": "Golden touch!", "daphnia": "Full of energy!"}
+BUFF_FRAMES, BUFF_WORDS = 34, {"bloodworm": "Coins twice as fast!", "brineshrimp": "Golden touch!", "daphnia": "Full of energy!",
+                               "waxworm": "Feeling loved!", "mosquito": "Second wind!", "spirulina": "Quick to learn!",
+                               "moonjelly": "Cool and healthy!", "fireshrimp": "Burning with spirit!"}
 # the special moments (drawn by tools/moment_effects.py) and how many pictures each has
 MOMENTS = {"heart": 20, "love": 36, "heartbreak": 26, "treasure": 42, "wonder": 42, "stardust": 28, "glimmer": 14}
 ELDER_FRAMES, ELDER_ODDS = 24, .11      # the glints round an elder, and how likely they are in any second
@@ -115,6 +120,8 @@ class App:
         self.waiting = {}                        # art -> genome, next in line
         self.drop_unused_art()
         self.pellets, self.coins, self.decor = [], [], {}
+        self.letter = None                       # the letter you are reading
+        self.machine = None                      # the auto feeder, if you own it and want to see it
         self.effects = []                        # pickup bursts in flight
         self.sparkles = []                       # bursts and clouds of the better pellets
         self.combo, self.picked_at = 0, 0.0      # quick pickups ring higher and higher
@@ -153,6 +160,8 @@ class App:
         paper.Press.click = lambda: self.sfx("click")
         self.hostile_choice = tk.BooleanVar(value=self.game.hostile)
         self.hostile = Hostile(self)
+        self.invader_choice = tk.BooleanVar(value=self.game.invaders)
+        self.invasion = invader.Band(self)
         self.surprise_choice = tk.BooleanVar(value=self.game.surprises)
         self.surprises = surprise.Surprises(self)
         self.auto_choice, self.auto_at = tk.BooleanVar(value=self.game.auto_breed), 0.0      # when it next looks for a pair
@@ -289,6 +298,8 @@ class App:
             used.add(genes.art_id(self.game.clutch["genes"]))
         if self.game.cup:
             used |= {genes.art_id(e["genes"]) for e in self.game.cup["entrants"]}
+        if self.game.grudge:
+            used.add(genes.art_id(self.game.grudge["genes"]))
         used |= {genes.art_id(rivals.genome(key)) for key in rivals.RIVALS}
         for level in range(len(races.LEVELS)):        # who swims in the next races
             used |= {genes.art_id(s["genes"]) for s in races.field(self.game, level, list(g.FISH), g.NAMES)}
@@ -567,7 +578,7 @@ class App:
             self.bubble.deiconify()
 
     def place_bubble(self):
-        fish = self.speaker if self.speaker in self.fishes else next(iter(self.fishes), None)
+        fish = self.speaker if self.speaker in self.fishes or self.speaker and self.speaker is self.invasion.fish else next(iter(self.fishes), None)
         w, h = self.bubble.winfo_reqwidth(), self.bubble.winfo_reqheight()
         if fish:
             x = min(max(fish.x - w / 2, self.left), self.right - w)
@@ -687,7 +698,7 @@ class App:
         stage = self.game.pellet[0]
         image = self.food_picture(food)
         p = Sprite(self.root, image)
-        p.food, p.auto = food, auto
+        p.food, p.auto, p.goal = food, auto, None     # goal: the fish the machine threw it to
         p.body = image.height()                       # its trail is a taller picture, but it still lies on the floor
         p.tier = stage if food == g.PELLET and stage in TREAT_BITES else None
         p.phase, p.landed = random.uniform(0, 6), 0
@@ -698,6 +709,10 @@ class App:
     def auto_drop(self, fish):
         """The auto feeder: a pellet from the top of the tank, one at a time for each fish."""
         if any(p.auto is fish.pet for p in self.pellets):
+            return
+        if self.machine:
+            self.spawn_pellet(*self.machine.dispense(), g.PELLET, fish.pet)
+            self.pellets[-1].goal = fish
             return
         x = min(max(fish.x + random.uniform(-80, 80), self.left + 20), self.right - 20)
         self.spawn_pellet(x, self.top + 10, g.PELLET, fish.pet)
@@ -873,6 +888,16 @@ class App:
         self.persist()
         self.refresh_my_fish()
 
+    def show_feeder(self, on):
+        self.game.feeder_shown = on
+        self.sync_shop()
+        self.persist()
+        self.refresh_my_fish()
+
+    def standing(self):
+        """Everything that belongs to the desktop, behind the windows you use."""
+        return [*self.decor.values(), *([self.machine] if self.machine else [])]
+
     def show_helper(self, kind, on):
         self.game.show_helper(kind, on)
         self.sync_helpers()
@@ -908,6 +933,11 @@ class App:
                 s.canvas.bind("<Button-3>", lambda e, k=kind:
                               self.stop_feeding() if self.overlay else self.menu(decor=k))
                 self.decor[kind] = s
+        if self.machine and not self.game.feeder_out:
+            self.machine.destroy()
+            self.machine = None
+        elif self.game.feeder_out and not self.machine:
+            self.machine = autofeeder.Machine(self)
         self.settle_decor()
         self.sync_helpers()
 
@@ -996,7 +1026,7 @@ class App:
         self.root.update_idletasks()                 # a new window only gets its place in the pile now
         self.front = win.in_front()
         if not self.hidden:
-            for s in self.decor.values():
+            for s in self.standing():
                 win.put_on_desktop(s.handle)
             seen = self.decor_seen().values() if any(f.cover for f in self.fishes) else ()
             for fish in self.fishes:
@@ -1096,12 +1126,14 @@ class App:
                 p.set_image(self.picture(ITEMS, f"trail_{p.tier}_{self.ticks // 2 % TRAIL_FRAMES}.png"))
             floor = self.floor(p)
             if p.y < floor:
-                p.move(p.x + math.sin(self.ticks / 7 + p.phase) * 0.6, min(p.y + 1.6, floor))
+                p.move(p.x + math.sin(self.ticks / 7 + p.phase) * 0.6 + autofeeder.thrown(p), min(p.y + 1.6, floor))
             else:
                 p.landed += 1
                 if p.landed > 8000 / TICK_MS:          # uneaten food dissolves
                     self.game.return_food(p.food)
                     self.take_pellet(p)
+        if self.machine:
+            self.machine.tick()
         for kind, s in self.decor.items():
             if kind in SWAYING and self.ticks % 2 == 0:
                 s.sway += 1 if self.ticks < s.stirred else 1 / 3
@@ -1125,7 +1157,7 @@ class App:
         """On something in the water: with the feeder on it stops that, like anywhere else."""
         self.stop_feeding() if self.overlay else self.menu()
 
-    def menu(self, fish=None, helper=None, decor=None):
+    def menu(self, fish=None, helper=None, decor=None, feeder=False):
         """The right-click menu: short.  Everything else is in the main window ("Open menu...")."""
         m = tk.Menu(self.root, tearoff=0)
         game = self.game
@@ -1148,6 +1180,15 @@ class App:
             m.add_separator()
         if decor:
             m.add_command(label=f"Put {g.DECOR[decor][0].lower()} away", command=lambda: self.show_decor(decor, False))
+            m.add_separator()
+        if fish and self.invasion.open():
+            row = next((r for r in self.invasion.choices(time.time()) if r[0] is fish.pet), None)
+            if row:
+                m.add_command(label=f"Send against {self.invasion.foe['name']}  ({row[1]})", state="normal" if row[2] else "disabled",
+                              command=lambda: self.invasion.send(fish.pet, time.time()))
+                m.add_separator()
+        if feeder:
+            m.add_command(label="Put auto feeder away  (it keeps feeding)", command=lambda: self.show_feeder(False))
             m.add_separator()
         m.add_command(label=f"Feeder  ({self.hotkey_label()})", command=self.toggle_feeder)
         if game.food and not game.sandbox:
@@ -1226,6 +1267,10 @@ class App:
                       command=lambda: self.set_sandbox(not game.sandbox))
         m.add_command(label="Show tank" if self.user_hidden else "Hide tank", command=self.toggle_hidden)
         m.add_command(label="Quit", command=self.quit)
+        self.pop(m)
+
+    def pop(self, m):
+        """Open a right-click menu where the pointer is."""
         self.open_menu = m
         self.root.focus_force()                       # so clicking elsewhere closes the menu
         self.menu_open = True                         # see raise_all
@@ -1240,6 +1285,12 @@ class App:
         if self.fish_window and self.fish_window.alive():
             self.fish_window.close()
         self.fish_window = pages.FishWindow(self, pet)
+
+    def show_letter(self, key, gift=None):
+        """A letter out of a bottle.  gift: what was attached; None when you read it again."""
+        if self.letter and self.letter.alive():
+            self.letter.win.destroy()
+        self.letter = parchment.Letter(self, key, gift)
 
     def show_game_menu(self, page="shop", pet=None):
         """The main window, on this page.  With a fish: on My fish, showing its details."""
@@ -1557,6 +1608,8 @@ class App:
             self.sync_shop()
             if key in g.FLOATING:
                 self.say(f"{g.DECOR[key][0]}!\nDrag it anywhere in the water.", 5)
+            elif key == "autofeeder":
+                self.say("Auto feeder!\nDrag it where you like. Put away,\nit still feeds your fish.", 6)
             self.persist()
 
     def buy_fish(self, kind):
@@ -1681,6 +1734,7 @@ class App:
             self.court.end(time.time())
             self.court = None
         self.arriving.clear()
+        self.invasion.clear()
         for coin in self.coins[:]:               # bank what is on screen before leaving
             self.collect(coin, show=False)
         self.clear_food()
@@ -1828,7 +1882,7 @@ class App:
                 put(pil(s.image), x + (w - s.image.width()) // 2, y + s.head)
 
         try:
-            for s in list(self.decor.values()) + list(self.helpers.values()):
+            for s in self.standing() + list(self.helpers.values()):
                 sprite(s)
             if self.nest:
                 import nest as nest_module
@@ -1840,7 +1894,7 @@ class App:
                     for x, y in self.nest.egg_spots():
                         draw.ellipse((x0 + x - 3, y0 + y - 4, x0 + x + 3, y0 + y + 4), fill="#f6ecd2", outline="#b9a878")
             for s in [*self.bubbles.sprites, *self.lights(True), *self.pellets, *self.coins, *self.surprises.sprites(), *self.effects,
-                      *[f.sprite for f in self.fishes], *self.lights(False)]:
+                      *self.invasion.under(), *[f.sprite for f in self.fishes], *self.invasion.over(), *self.lights(False)]:
                 sprite(s)
             folder = os.path.join(win.pictures_folder(), "Betta Tank")
             os.makedirs(folder, exist_ok=True)
@@ -1883,6 +1937,12 @@ class App:
     def set_auto_breed(self):
         self.game.auto_breed = self.auto_choice.get()
         self.auto_at = 0.0
+        self.persist()
+
+    def set_invaders(self):
+        self.game.invaders = self.invader_choice.get()
+        if not self.game.invaders:
+            self.invasion.clear()
         self.persist()
 
     def set_surprises(self):
@@ -2157,11 +2217,11 @@ class App:
 
     # ------------------------------------------------------------ showing and hiding
     def windows(self):
-        items = list(self.decor.values()) + list(self.helpers.values()) + self.bubbles.sprites + self.hostile.sprites()
+        items = self.standing() + list(self.helpers.values()) + self.bubbles.sprites + self.hostile.sprites()
         items += self.lights(True) + self.pellets + self.coins + self.surprises.sprites() + self.effects
         sign = [self.food_sign.win] if self.food_sign else []
         nest = [self.nest] if self.nest else []
-        return [s.win for s in nest + items + [f.sprite for f in self.fishes] + self.lights(False)] + sign
+        return [s.win for s in nest + items + self.invasion.under() + [f.sprite for f in self.fishes] + self.invasion.over() + self.lights(False)] + sign
 
     def tuck(self, handle):
         """Something new in the tank goes behind the menus you have open, from the first moment."""
@@ -2175,7 +2235,7 @@ class App:
             return
         if self.overlay:
             self.overlay.lift()
-        behind = [s.win for s in self.decor.values()] + [f.sprite.win for f in self.fishes if f.cover]
+        behind = [s.win for s in self.standing()] + [f.sprite.win for f in self.fishes if f.cover]
         for w in self.windows():
             if w not in behind:
                 w.lift()
@@ -2221,6 +2281,8 @@ class App:
         for kind, s in self.decor.items():            # the saved place stays, for when the old screen is back
             s.base = self.stand(kind, s)
             s.move(self.on_screen(s, self.game.decor[kind]), s.base)
+        if self.machine:
+            self.machine.settle()
         for s in [*self.helpers.values(), *self.hostile.algae]:
             s.move(inside(s.x), self.floor(s))
         for h in self.helpers.values():
@@ -2398,6 +2460,7 @@ class App:
                 self.move_sparkles()
                 self.move_food_sign()
                 self.move_fishes(now)
+                self.invasion.tick(now)
                 social.contacts(self, now)
                 self.bubbles.update(self.top)
                 self.studio.note()
@@ -2423,6 +2486,7 @@ class App:
 
     def bank(self):
         """Everything still loose in the water goes back to you."""
+        self.invasion.clear()
         self.hostile.clear()                      # a crab holding coins gives them back
         self.clear_food()
         for coin in self.coins[:]:                # so do the ones still on the floor
@@ -2448,9 +2512,9 @@ class App:
         self.bubbles.clear()
         self.pop_nest()
         self.nest_at.clear()
-        for s in [*self.effects, *self.sparkles, *self.decor.values()]:
+        for s in [*self.effects, *self.sparkles, *self.standing()]:
             s.destroy()
-        self.effects, self.sparkles, self.decor = [], [], {}
+        self.effects, self.sparkles, self.decor, self.machine = [], [], {}, None
         menu = self.game_menu if self.game_menu and self.game_menu.alive() else None
         for d in self.dialogs:                    # they are about fish that are gone
             if d.winfo_exists() and not (menu and d is menu.win):
@@ -2464,6 +2528,7 @@ class App:
         self.game.refresh_orders(now)
         self.game.refresh_quests(now)
         self.surprises.again()
+        self.invasion.again()
         self.sync_fish()
         self.sync_shop()
         self.paint_daily()

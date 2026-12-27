@@ -233,8 +233,8 @@ class GameMenu(pages.Pictures):
         afford = sum(game.coins >= p for p in prices)      # a coin more only matters if it buys something
         return (self.page, self.tab, self.spread, self.wish, len(game.book["combos"]), game.sandbox, afford, tuple(sorted(game.bought.items())), len(game.fish), game.capacity,
                 tuple(sorted(game.owned)), tuple(sorted(game.food.items())), tuple(sorted(game.packs.items())), tuple(sorted(game.snacks.items())), tuple(id(o) for o in game.daily),
-                (game.daily_background or {}).get("key"), game.restocked, game.size, game.hostile, game.sound, game.sfx, game.hotkey, game.food_key,
-                game.show_names, game.surprises, game.auto_breed, tuple(sorted(game.helpers)), tuple(game.decor_out), game.theme_mode, len(game.backgrounds))
+                (game.daily_background or {}).get("key"), game.restocked, game.size, game.hostile, game.invaders, game.sound, game.sfx, game.hotkey, game.food_key,
+                game.show_names, game.surprises, game.auto_breed, tuple(sorted(game.helpers)), tuple(game.decor_out), game.feeder_out, game.theme_mode, len(game.backgrounds))
 
     def refresh(self, force=False):
         game = self.app.game
@@ -394,7 +394,8 @@ class GameMenu(pages.Pictures):
         return os.path.join(paths.BUNDLE, "sprites", "items", name + ".png")
 
     def item_art(self, name):
-        return self.fit(("item", name), self.item_file(name))
+        """A larger picture of its own if there is one."""
+        return self.fit(("shop", name), self.item_file(name + "_shop")) or self.fit(("item", name), self.item_file(name))
 
     def pick_tab(self, key):
         self.tab, self.spread = key, 0
@@ -495,7 +496,12 @@ class GameMenu(pages.Pictures):
                 if locked:
                     after = f"after {g.HELPERS.get(need) or g.UPGRADES[need][0]}"
                     detail = f"{detail}  -  {after}" if detail else after
-                art = f"pellet_{key}" if key in pellets else "pellet"
+                if key == "autofeeder" and owned:
+                    out = game.feeder_shown
+                    items.append((called, "drag it where you like" if out else "put away, but it still feeds your fish", "Put away" if out else "Put back",
+                                  lambda on=not out: app.show_feeder(on), True, self.item_art(key)))
+                    continue
+                art = f"pellet_{key}" if key in pellets else key
                 items.append((called, detail, "Owned" if owned else f"Buy  -  {price} coins",
                               lambda k=key: app.buy(k), not owned and not locked and coins >= price,
                               self.fit(("helper", key), os.path.join(paths.BUNDLE, "sprites", "helpers", key,
@@ -565,12 +571,14 @@ class GameMenu(pages.Pictures):
         app.sound_choice.set(game.sound)
         app.sfx_choice.set(game.sfx)
         app.hostile_choice.set(game.hostile)
+        app.invader_choice.set(game.invaders)
         app.surprise_choice.set(game.surprises)
         app.auto_choice.set(game.auto_breed)
         for text, var, command in (("Show names", app.names_choice, app.set_show_names),
                                    ("Coin sounds", app.sound_choice, app.set_sound),
                                    ("Sound effects: menu, shop, food, training and contests", app.sfx_choice, app.set_sfx),
                                    ("Crab raids and algae", app.hostile_choice, app.set_hostile),
+                                   ("Invading fish: they challenge yours, and a fish that loses is unwell", app.invader_choice, app.set_invaders),
                                    ("Bottles, chests and visitors", app.surprise_choice, app.set_surprises),
                                    ("Automatic breeding: healthy, well-fed pairs lay eggs by themselves, for free", app.auto_choice, app.set_auto_breed)):
             self.check(box, text, var, command).pack(fill="x", pady=2)

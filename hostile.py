@@ -69,7 +69,7 @@ class Hostile:
             self.algae_in -= TICK * app.game.boon("algae")
         if self.crab:
             self.move_crab(now)
-        elif self.raid_in <= 0 and app.fishes:
+        elif self.raid_in <= 0 and app.fishes and not app.invasion.foe:       # one trouble at a time
             self.start_raid()
         if self.algae_in <= 0 and len(self.algae) < MAX_ALGAE:
             self.grow_algae()

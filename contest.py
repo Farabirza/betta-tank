@@ -23,6 +23,11 @@ TRAIN_COINS = 10           # and coins: this, plus half the stat it has reached
 BREAKTHROUGHS = ((0.02, 3), (0.08, 2))
 # the chance that a session fails, by today's condition and mood: none for a fish in good shape
 CONDITION_RISK, MOOD_RISK = (0.35, 0.15, 0.0, -0.05, -0.10), (0.10, 0.0, -0.04, -0.08)
+# a fish may also catch fire in the middle of a contest: how likely that is, how often it is the triple one, and for each
+# what it does: times its power in a flare-off, times as long for a leg of a race, tenths of a point more in a show
+AURA, AURA_TRIPLE = 0.06, 0.2
+FLARING, SWIMMING, SHOWING = {2: 1.35, 3: 1.75}, {2: .86, 3: .78}, {2: 8, 3: 14}
+CORNERED = 60              # in a flare-off it happens when its nerve is down to this
 UNFIT = 1                  # failing in this condition (Fair) or worse makes it unwell; else it just learns nothing
 
 # (name, what it adds to a fish's performance): rolled anew each day
@@ -108,7 +113,7 @@ def form(game, pet, now):
     mood = rng.choices(range(len(MOODS)), MOOD_ODDS)[0]
     if game.murk >= 3:                     # dirty water
         condition -= 1
-    mood += pet.bonded
+    mood += pet.bonded + (pet.proud == day)      # it drove an invader away today
     if pet.mood != "Full":                 # peckish, hungry or sick
         mood -= 1
     return (min(max(condition, 0), len(CONDITIONS) - 1), min(max(mood, 0), len(MOODS) - 1))
@@ -118,7 +123,7 @@ def form(game, pet, now):
 def unfit(pet):
     """Why a fish can't take part in anything, or ""."""
     return ("in fish care" if pet.care_until else "unwell: take it to fish care" if pet.ill
-            else "sick: give it medicine" if pet.sick else "")
+            else "sick: give it medicine" if pet.sick else "facing an invader" if pet.fighting else "")
 
 
 def train_price(game, pet, stat):
@@ -153,6 +158,18 @@ def why_not_train(game, pet, now):
     return ""
 
 
+def luck_of(pet):
+    """How many times the usual chance it has of a breakthrough or an aura."""
+    return 2 if "fireshrimp" in pet.buffs else 1
+
+
+def spark(pet, rng):
+    """Will an aura come over it in this contest?  0, or which: 2 or 3."""
+    if rng.random() >= AURA * luck_of(pet):
+        return 0
+    return 3 if rng.random() < AURA_TRIPLE else 2
+
+
 def train(game, pet, stat, now):
     """One session, settled and paid for here; the window only shows it.  None if it could not train."""
     if stat not in STATS or why_not_train(game, pet, now) or pet.stats[stat] >= STAT_CAP:
@@ -172,13 +189,13 @@ def train(game, pet, stat, now):
         shape *= legacy.ELDER_PACE if pet.elder else 1
         usual, room = max(1, round(TRAIN_GAIN * (1 - before / 120) * shape)), STAT_CAP - before
         taught = sum(points for points, _ in legacy.lesson(game, pet, stat))
-        luck = game.rng.random()
+        luck = game.rng.random() / luck_of(pet)
         for chance, times in BREAKTHROUGHS:
             if luck < chance and usual < room:         # not when it is all but at its best anyway
                 boost = times
                 break
             luck -= chance
-        gain = min(usual * boost + game.boon(stat, 0) + taught, room)      # and what the wallpaper, its teacher and its blood add
+        gain = min(usual * boost + game.boon(stat, 0) + taught + ("spirulina" in pet.buffs), room)      # and what the wallpaper, its teacher and its blood add
         pet.stats[stat] += gain
     elif condition <= UNFIT:
         pet.ill = True
@@ -195,12 +212,17 @@ def power(entrant):
     return (base + 20) * (1 + CONDITIONS[entrant["condition"]][1] + MOODS[entrant["mood"]][1])
 
 
-def duel(a, b, rng):
-    """(0 if a wins else 1, the exchanges as (a's nerve, b's nerve, who landed it))."""
+def duel(a, b, rng, aura=None):
+    """(0 if a wins else 1, the exchanges as (a's nerve, b's nerve, who landed it)).
+    aura: {"boost": 2 or 3} if one may come over a.  "at" is added when it does: the exchange it begins with, a's own."""
     strong, weak = power(a) ** EDGE, power(b) ** EDGE
     nerve, steps = [NERVE, NERVE], []
     while min(nerve) > 0:
-        who = 0 if rng.random() < strong / (strong + weak) else 1
+        if aura and "at" not in aura and nerve[0] <= CORNERED:       # it has had enough
+            aura["at"] = len(steps)
+            strong, who = (power(a) * FLARING[aura["boost"]]) ** EDGE, 0
+        else:
+            who = 0 if rng.random() < strong / (strong + weak) else 1
         nerve[1 - who] = max(0, nerve[1 - who] - rng.randint(12, 22))
         steps.append((nerve[0], nerve[1], who))
     return (0 if nerve[0] > 0 else 1), steps
@@ -332,15 +354,18 @@ def play(game):
     name, foe = next_match(cup)
     me, them = cup["entrants"][0], cup["entrants"][foe]
     mine, winners, losers, said = None, [], [], None
+    boost = spark(game.cup_pet, game.rng)
+    aura = {"boost": boost} if boost else None
     for a, b in pairs(cup):
         if 0 in (a, b):
             a, b = 0, b if a == 0 else a
-        won, steps = duel(cup["entrants"][a], cup["entrants"][b], game.rng)
+        won, steps = duel(cup["entrants"][a], cup["entrants"][b], game.rng, aura if a == 0 else None)
         winner, loser = (a, b) if won == 0 else (b, a)
         if a == 0:
             if them.get("rival"):
                 said = rivals.greeting(game, them["rival"]), rivals.met(game, them["rival"], won == 0)
-            mine = {"said": said, "round": name, "level": level, "me": me, "them": them, "steps": steps, "won": won == 0}
+            mine = {"said": said, "round": name, "level": level, "me": me, "them": them, "steps": steps, "won": won == 0,
+                    "aura": aura if aura and "at" in aura else None}
         cup["results"].append([number, a, b, winner])
         if (a, b) != tuple(cup["bronze"]) and tuple(sorted((a, b))) != tuple(sorted(cup["bronze"])):
             winners.append(winner)

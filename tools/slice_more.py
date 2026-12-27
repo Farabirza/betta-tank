@@ -3,7 +3,7 @@
 Run:  python tools/slice_more.py      (needs Pillow and numpy, only to build)
 
 - source/decor_2.jpg       three things that float and three that stand on the ground
-- source/prawn.jpg         walking twice, crouching and leaping: every other pose is made from these
+- source/prawn.webp        sixteen steps; its leaps are made from them
 - source/ghostcrab.webp    your red crab, in the colours of a crab from the rice fields: the wild one
 - source/feeder.jpg        the jar of food; it is on a grid of its own, which is found again here
 """
@@ -24,7 +24,7 @@ from slice_decor import sway  # noqa: E402
 ITEMS = items.ITEMS
 DECOR = {"island": .36, "lantern": .28, "lily": .36, "wreck": .44, "driftwood": .44, "amphora": .42}     # as on the sheet
 FLOATING = ("island", "lantern", "lily")
-PRAWN = .092                             # of its sheet
+PRAWN = .285                             # of its sheet
 MUD = ((14, 11, 16), (44, 34, 38), (84, 66, 54), (134, 110, 78), (196, 174, 130))        # the wild crab, dark to light
 JAR = 32                                 # a Windows cursor
 
@@ -60,41 +60,47 @@ def decorations():
 
 
 def prawn():
-    sheet = arena.source("prawn")
-    poses = []
-    for n in range(4):
-        img = arena.cut(arena.cell(sheet, 2, 2, n))
-        a = np.array(img)
-        a[~sheets.drop_specks(a[::4, ::4, 3] > 0).repeat(4, 0).repeat(4, 1)[:a.shape[0], :a.shape[1]]] = 0
-        poses.append(Image.fromarray(a))
+    """Sixteen steps as drawn; the leaps are the same prawn, tipped up and down."""
+    sheet = np.array(Image.open(os.path.join(sheets.ROOT, "source", "prawn.webp")).convert("RGB")).astype(int)
+    high, wide = sheet.shape[0] // 4, sheet.shape[1] // 4
+    steps = []
+    for n in range(16):
+        a = sheet[n // 4 * high:(n // 4 + 1) * high, n % 4 * wide:(n % 4 + 1) * wide].copy()
+        r, g, b = a[..., 0], a[..., 1], a[..., 2]
+        solid = ~((g - np.maximum(r, b) > 60) & (g > 110))
+        a[..., 1] = np.minimum(g, np.maximum(r, b) + 24)         # it is a greenish animal, but not as green as the screen
+        solid = sheets.drop_specks(solid)
+        steps.append(np.dstack([a * solid[..., None], solid * 255]).astype(np.uint8))
+    ys, xs = np.nonzero(np.any([s[..., 3] > 0 for s in steps], axis=0))
+    box = xs.min(), ys.min(), xs.max() + 1, ys.max() + 1         # one box for all, so it stays put
+
+    def small(img):
+        """Its feelers are thin: a pixel that is a third full counts."""
+        size = round(img.width * PRAWN), round(img.height * PRAWN)
+        a = np.array(img).astype(float)
+        a[..., :3] *= a[..., 3:] / 255
+        planes = [np.array(Image.fromarray(a[..., k].astype(np.float32), "F").resize(size, Image.BOX)) for k in range(4)]
+        solid = planes[3] > 84
+        rgb = [np.where(solid, p / np.maximum(planes[3], 1) * 255, 0) for p in planes[:3]]
+        return Image.fromarray(np.dstack([*rgb, solid * 255]).clip(0, 255).astype(np.uint8), "RGBA")
+
     folder = os.path.join(sheets.ROOT, "sprites", "helpers", "prawn")
     os.makedirs(folder, exist_ok=True)
-    boxes = [p.getchannel("A").getbbox() for p in poses]
-    wide, high = max(b[2] - b[0] for b in boxes[:2]), max(b[3] - b[1] for b in boxes[:2])
-
-    def small(img, size, floor=1):
-        """In the middle of a picture this large, and standing at its bottom (floor 1) or not (.5)."""
-        img = img.crop(img.getchannel("A").getbbox())
-        img = items.shrink(img, (img.width * PRAWN, img.height * PRAWN))
-        out = Image.new("RGBA", size)
-        out.paste(img, ((size[0] - img.width) // 2, round((size[1] - img.height) * floor)))
-        return out
-
-    size = round(wide * PRAWN) + 8, round(high * PRAWN) + 3
-    walk = [small(p, size) for p in poses[:2]]
-    for i in range(16):
-        a = np.array(walk[i // 2 % 2])
-        up = i // 2 % 2                                         # it bobs a little, and its feelers wave
-        out = np.zeros_like(a)
-        out[:a.shape[0] - up] = a[up:]
-        for y in range(16):
-            out[y] = np.roll(out[y], round(2.4 * (1 - y / 16) * math.sin(math.tau * i / 16)), axis=0)
-        arena.save(os.path.join(folder, f"swim_{i}"), Image.fromarray(out))
-    square = (round(max(b[2] - b[0] for b in boxes) * PRAWN * 1.06) + 4,) * 2
-    for i, img in enumerate((poses[2], poses[3], poses[3].rotate(-38, Image.BICUBIC, True), poses[3].rotate(-74, Image.BICUBIC, True))):
-        a = np.array(img)
-        a[..., 3] = np.where(a[..., 3] > 127, 255, 0)
-        done = small(Image.fromarray(a), square if i else size, .5 if i else 1)
+    for i, step in enumerate(steps):
+        done = small(Image.fromarray(step).crop(box))
+        arena.save(os.path.join(folder, f"swim_{i}"), done)
+    size = done.size
+    side = round(math.hypot(box[2] - box[0], box[3] - box[1]))
+    for i, (step, angle) in enumerate(((8, -9), (0, 40), (4, 0), (12, -38))):       # crouching with its tail tucked in, up, level, down
+        img = Image.fromarray(steps[step]).crop(box)
+        room = Image.new("RGBA", (side, side))
+        room.paste(img, ((side - img.width) // 2, (side - img.height) // 2))
+        done = small(room.rotate(angle, Image.NEAREST))
+        if not i:                                                # that one still stands on the ground
+            done = done.crop(done.getbbox())
+            stood = Image.new("RGBA", (max(size[0], done.width), size[1]))
+            stood.paste(done, ((stood.width - done.width) // 2, size[1] - done.height))
+            done = stood
         arena.save(os.path.join(folder, f"leap_{i}"), done)
         print("leap", i, done.size)
     path = os.path.join(sheets.ROOT, "sprites", "helpers", "meta.json")

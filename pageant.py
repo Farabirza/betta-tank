@@ -15,6 +15,7 @@ TURN = 2.6                     # seconds on stage for each of the others
 ENTERS, ACTS, POSES = .7, 1.6, 5.0             # your fish's turn, in seconds from its start
 CARDS = (6.2, 7.3, 9.3)                        # and when its cards go up: the last one keeps you waiting
 ROLL = 8.1
+CATCHES, FADES = .42, 6.1                      # an aura: how far into its routine, and when it has died down
 PODIUM = 11.4                                  # the prize giving
 RISES = {3: .8, 2: 1.8, 1: 3.4}                # when each place is called
 CENTRE, SWIM = 225, 158                        # the middle of the stage
@@ -41,6 +42,7 @@ class Pageant(Stage):
         self.me = len(self.acts) - 1
         self.pets = [g.Pet(genes.type_of(a["genes"]), a["name"], genome=a["genes"]) for a in self.acts]
         self.worn, self.art = [None] * len(self.acts), [None] * len(self.acts)
+        self.fire, self.under = result.get("aura"), "lamp"
         for n in (0, self.me):                   # the others as they come on, or the tank would stand still for a while
             self.dress(n)
         self.order = sorted(range(len(self.acts)), key=lambda n: (-self.acts[n]["score"], n != self.me))
@@ -58,6 +60,9 @@ class Pageant(Stage):
         art = self.app.art_for(self.pets[n])
         if art != self.worn[n]:
             self.worn[n], self.art[n] = art, self.load(self.pets[n], size=SIZE, ahead=n != self.me)
+            if n == self.me and self.fire and self.since is None:
+                first = self.art[n][0]["swim"][1][0]
+                self.expect(self.folder(self.pets[n]), self.fire["boost"], (first.width(), first.height()))
 
     def once(self, name):
         if name in self.told:
@@ -111,6 +116,8 @@ class Pageant(Stage):
         elif t >= self.prizes and self.once("dress all"):
             for n in self.order[:3]:
                 self.dress(n)
+        if self.since is None and self.aura:
+            self.aura.step()                     # its flames, one picture at a time
         for n in range(len(self.acts)):
             if n == now:
                 self.act(n, t - self.begins(n), dt)
@@ -121,6 +128,13 @@ class Pageant(Stage):
         self.crowd()
         self.scores()
         self.captions(now)
+        if self.since is not None and self.mine <= t < self.prizes:
+            if t < self.mine + FADES:
+                spot, way, frame = self.star
+                self.powered(("fish", self.me), *spot, frame, way, dark=1)
+                self.cry(250)
+            else:
+                self.quench()
         self.curtain()
         if self.done and self.result["place"] <= 3:
             self.rain(dt)
@@ -183,7 +197,10 @@ class Pageant(Stage):
             home = smooth((s - POSES) / .4)
             dx, dy, way, flare = dx * (1 - home), dy * (1 - home), 1, not r["slip"] and s < CARDS[0]
         fast = 0 <= p < 1
-        self.swimmer(n, x + dx, y + dy, way, 26 if fast and r["routine"] != "glide" else 12, flare)
+        beat = 26 if fast and r["routine"] != "glide" else 12
+        if self.fire and self.since is None and p >= CATCHES:
+            self.ignite()
+        self.star = self.swimmer(n, x + dx, y + dy, way, beat, flare or (self.since is not None and p < 1)), way, self.t * beat
         if fast and random.random() < dt * (30 if r["routine"] != "flare" else 8):
             self.spray(x + dx, y + dy, 1, ("#ffe08a", "#ffffff", "#ffb8e0"), 60, .8, fall=30, size=6)
         if self.quiet or s < ACTS:

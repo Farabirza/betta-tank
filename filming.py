@@ -164,7 +164,7 @@ class Studio:
                 out.append([s.film_key + "+", self.number(image), round(s.x + x - left + (image.width() - s.size[0]) / 2, 2),
                             round(s.y + y - s.head + (image.height() - s.size[1]) / 2, 2)])
 
-        for d in app.decor.values():
+        for d in app.standing():
             for fish in app.fishes:
                 if fish.cover is d:
                     swim(fish)
@@ -182,11 +182,17 @@ class Studio:
             put(s, "b")
         for s in [*app.lights(True), *app.pellets, *app.coins, *app.surprises.sprites(), *app.effects]:
             put(s)
-        standing = list(app.decor.values())
+        standing = app.standing()
+        for s in app.invasion.under():
+            put(s)
         for fish in app.fishes:
             if fish.cover not in standing:
                 swim(fish)
             self.cast.setdefault(self.key(fish.sprite, "f"), [fish.pet.name, fish.pet.type_name])
+        if app.invasion.fish:
+            swim(app.invasion.fish)
+        for s in app.invasion.bars:
+            put(s)
         for s in app.lights(False):
             put(s)
         return out

@@ -59,6 +59,8 @@ def load_frames(root, folder, mouth, size, flare=None, ahead=False):
 
 
 class Fish:
+    beyond = 0                                   # how far past the sides of the screen it may go
+
     def __init__(self, app, pet, x, y):
         self.app, self.pet = app, pet
         self.look = None
@@ -136,7 +138,7 @@ class Fish:
     def press(self, event):
         if self.app.overlay:
             self.app.drop(event.x_root, event.y_root)
-        else:
+        elif not self.app.invasion.holds(self):       # nobody is pulled out of a face-off
             self.calm(time.time())
             self.dragging = (event.x_root - self.x, event.y_root - self.y, False)
 
@@ -148,6 +150,9 @@ class Fish:
 
     def release(self, event):
         if self.dragging and not self.dragging[2]:
+            self.dragging = None
+            if self.app.invasion.chosen(self, time.time()):
+                return
             if self.app.game.pet_fish(self.pet, time.time()):
                 self.app.persist()
             self.app.describe(self)
@@ -458,7 +463,7 @@ class Fish:
         low = app.bottom - hy
         if self.mode == "chase":                      # dip far enough to eat off the floor
             low = max(low, app.bottom - self.mouth_offset(self.facing)[1] - 6)
-        x = min(max(self.x + self.vx * ticks, app.left + hx), app.right - hx)
+        x = min(max(self.x + self.vx * ticks, app.left + hx - self.beyond), app.right - hx + self.beyond)
         high = -math.inf if self.mode == "enter" else app.top + hy + self.sprite.head
         y = min(max(self.y + self.vy * ticks, high), max(low, min(self.y, low + 4)))
         self.animate(now, ticks)

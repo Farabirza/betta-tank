@@ -31,8 +31,9 @@ def moved(np, cells, up=0, side=0):
     return out
 
 
-def flames(picture, n, look, grow=1.0):
-    """The aura for the n-th picture of the fish.  The last runs on into the first."""
+def flames(picture, n, look, grow=1.0, hard=False):
+    """The aura for the n-th picture of the fish.  The last runs on into the first.
+    hard: solid or nothing, without the light round it, for a window in the tank."""
     import numpy as np
     from PIL import Image, ImageFilter
     solid = np.pad(np.asarray(picture)[..., 3] > 127, ((TOP, BOTTOM), (LEFT, RIGHT)))
@@ -58,8 +59,10 @@ def flames(picture, n, look, grow=1.0):
         heat = np.maximum(heat, moved(np, fat * np.clip(1 - up / np.maximum(tall, 1), 0, 1), up, sway) * 1.02)
     cells = np.zeros((h, w, 4), np.uint8)
     for hot, colour, alpha in reversed(look["bands"]):
-        cells[heat > hot] = (*colour, alpha)
+        cells[heat > hot] = (*colour, 255 if hard else alpha)
     size = w * PIXEL, h * PIXEL
+    if hard:
+        return Image.fromarray(cells, "RGBA").resize(size, Image.NEAREST)
     soft = Image.fromarray((heat > .07).astype(np.uint8) * 107).resize(size, Image.NEAREST).filter(ImageFilter.BoxBlur(11)).filter(ImageFilter.BoxBlur(8))
     out = Image.new("RGBA", size, (*look["glow"], 0))
     out.putalpha(soft)
@@ -91,14 +94,19 @@ def white(picture):
 class Aura:
     """The pictures for one fish, by name and number."""
 
-    def __init__(self, master, folder, boost):
+    def __init__(self, master, folder, boost, size=None, hard=False):
+        """size: of the pictures it goes round, if they are not as large as in the folder."""
         from PIL import Image
         import numpy                                  # noqa: F401  (without it there are no flames: say so now)
         self.master, self.look, self.made = master, LOOKS[boost], {}
-        self.fish = []
+        self.fish, self.grow, self.hard = [], 1.0, hard
         for n in range(FRAMES):
             with Image.open(os.path.join(folder, f"swim_{n}.png")) as f:
-                self.fish.append(f.convert("RGBA"))
+                fish = f.convert("RGBA")
+            if size and size != fish.size:
+                self.grow = max(.55, size[1] / fish.height)         # lower flames round a smaller fish
+                fish = fish.resize(size, Image.NEAREST)
+            self.fish.append(fish)
         self.todo = [("flash", 0)] + [(kind, n) for kind in ("low", "high", "full", "lit") for n in range(FRAMES)]
 
     def step(self):
@@ -107,11 +115,20 @@ class Aura:
             return False
         kind, n = self.todo.pop(0)
         fish = self.fish[n]
-        out = white(fish) if kind == "flash" else lit(fish, self.look) if kind == "lit" else flames(fish, n, self.look, SIZES[kind])
+        out = white(fish) if kind == "flash" else lit(fish, self.look) if kind == "lit" else flames(fish, n, self.look, SIZES[kind] * self.grow, self.hard)
         data = io.BytesIO()
         out.save(data, "PNG", compress_level=1)
         self.made[kind, n] = tk.PhotoImage(master=self.master, data=base64.b64encode(data.getvalue()))
         return True
+
+    def left(self, kind, n):
+        """The same for a fish that swims to the left."""
+        if ("left", kind, n) not in self.made:
+            right = self.get(kind, n)
+            image = tk.PhotoImage(master=self.master, width=right.width(), height=right.height())
+            self.master.tk.call(image, "copy", right, "-subsample", -1, 1)
+            self.made["left", kind, n] = image
+        return self.made["left", kind, n]
 
     def get(self, kind, n):
         while (kind, n) not in self.made:             # a slow computer, or you skipped ahead: this one first

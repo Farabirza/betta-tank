@@ -197,7 +197,7 @@ class Extras(AppCase):
         self.assertIn("won't leave until you click", self.said[-1])
         for x in range(5):
             app.drop_coin(app.fishes[0], "bronze")
-        with mock.patch.object(hostile.random, "random", lambda: .1):       # fish that never look away
+        with mock.patch.object(hostile.random, "random", lambda: .35):      # fish that never look away, nor sleep: also not at night
             self.tank(app, 120)
         self.assertIs(app.hostile.crab, crab)
         self.assertEqual(crab.mode, "raid")
@@ -293,7 +293,8 @@ class Extras(AppCase):
             for _ in range(20):
                 app.surprises.tick(time.time())
             self.assertIn(app.surprises.thing.win, app.windows())
-            coins, food = app.game.coins, sum(app.game.food.values())
+            owned = lambda: app.game.coins + sum(app.game.food.values()) + sum(app.game.snacks.values())
+            before = owned()
             app.surprises.click()
             self.assertIsNone(app.surprises.thing)
             self.assertIn(app.surprises.opened.win, app.windows())        # open for a moment, then gone
@@ -301,7 +302,7 @@ class Extras(AppCase):
             for _ in range(80):
                 app.surprises.tick(time.time())
             self.assertIsNone(app.surprises.opened)
-            self.assertTrue(app.game.coins > coins or sum(app.game.food.values()) > food)
+            self.assertGreater(owned(), before)
         app.surprises.start("visitor")                # not painted yet: it waits
         self.assertIsNone(app.surprises.thing)
         app.unpainted.add(app.surprises.guest.painted)
@@ -1543,6 +1544,7 @@ class Helpers(AppCase):
         app.game_menu.pick_tab("upgrades")
         next(x for x in buttons(app.game_menu.view) if "1000 coins" in x.cget("text")).invoke()
         self.assertIn("autofeeder", app.game.owned)
+        app.show_feeder(False)                                 # put away: it comes from the top
         app.game.food, app.game.feed = {"daphnia": 3}, "daphnia"
         eve = app.game.own[2]
         eve.xp, eve.hunger = 49, float(g.AUTO_FEED)
