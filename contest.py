@@ -136,6 +136,8 @@ def why_not_train(game, pet, now):
         return "not in the sandbox"
     if unfit(pet):
         return unfit(pet)
+    if pet.leaving:
+        return "ready to go back to nature: say goodbye"
     if pet is game.cup_pet:                # it might fall ill, and could not go on
         return "in a tournament: finish that first"
     if game.clutch and pet is game.keeper:
@@ -163,17 +165,20 @@ def train(game, pet, stat, now):
     spend(pet, TRAIN_COST, now)
     condition, mood = form(game, pet, now)
     failed = game.rng.random() < train_risk(condition, mood)
-    gain, boost = 0, 1
+    gain, boost, taught = 0, 1, 0
     if not failed:                         # a fish in form learns more
         shape = 1 + 2 * (CONDITIONS[condition][1] + MOODS[mood][1])
+        import legacy                      # it builds on this module
+        shape *= legacy.ELDER_PACE if pet.elder else 1
         usual, room = max(1, round(TRAIN_GAIN * (1 - before / 120) * shape)), STAT_CAP - before
+        taught = sum(points for points, _ in legacy.lesson(game, pet, stat))
         luck = game.rng.random()
         for chance, times in BREAKTHROUGHS:
             if luck < chance and usual < room:         # not when it is all but at its best anyway
                 boost = times
                 break
             luck -= chance
-        gain = min(usual * boost + game.boon(stat, 0), room)      # and what the wallpaper adds
+        gain = min(usual * boost + game.boon(stat, 0) + taught, room)      # and what the wallpaper, its teacher and its blood add
         pet.stats[stat] += gain
     elif condition <= UNFIT:
         pet.ill = True
@@ -226,12 +231,39 @@ def known_rival(game, key, usual, rng):
             "stats": rivals.stats(game, key, usual, rng), "nature": who["nature"]}
 
 
+def today(now):
+    """Your PC's date: what counts as a day for quests too."""
+    return time.strftime("%Y-%m-%d", time.localtime(now))
+
+
+def entered(pet, what, now):
+    """Has it been in this one today?  what: "cup:0", "race:2"."""
+    day, done = pet.entries
+    return day == today(now) and what in done
+
+
+def note_entry(pet, what, now):
+    day, done = pet.entries
+    pet.entries = today(now), (done if day == today(now) else frozenset()) | {what}
+
+
+def read_entries(data):
+    """From the save file; anything odd is nothing entered."""
+    try:
+        day, done = data
+        return str(day), frozenset(str(what) for what in done)
+    except (TypeError, ValueError):
+        return "", frozenset()
+
+
 def why_not_compete(game, pet):
     """What keeps a fish out of tournaments and races alike, or ""."""
     if game.sandbox or pet not in game.own:
         return "not in the sandbox"
     if unfit(pet):
         return unfit(pet)
+    if pet.leaving:
+        return "ready to go back to nature: say goodbye"
     if pet.stage != "adult":
         return "not grown up yet"
     if not pet.shown:
@@ -249,6 +281,8 @@ def why_not_enter(game, pet, level, now):
         return "a tournament is under way"
     if level > pet.rank:
         return f"place top 3 at {LEVELS[level - 1][0]} first"
+    if entered(pet, f"cup:{level}", now):
+        return f"was in the {LEVELS[level][0]} cup today: again tomorrow"
     if stamina(pet, now) < LEVELS[level][1]:
         return f"too tired: needs {LEVELS[level][1]} stamina"
     return ""
@@ -260,6 +294,7 @@ def enter(game, pet, level, kinds, names):
     if not 0 <= level < len(LEVELS) or why_not_enter(game, pet, level, now):
         return False
     spend(pet, LEVELS[level][1], now)
+    note_entry(pet, f"cup:{level}", now)
     pool, usual = [n for n in names if n != pet.name], LEVELS[level][3]
     others = [known_rival(game, key, usual, game.rng) for key in rivals.pick(game, game.rng, RIVALS_IN)]
     others += [stranger(usual, name, kinds, game.rng) for name in game.rng.sample(pool, ENTRANTS - 1 - len(others))]

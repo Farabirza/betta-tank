@@ -58,6 +58,8 @@ user32.GetWindow.argtypes = [wt.HWND, wt.UINT]
 user32.GetWindow.restype = wt.HWND
 user32.WindowFromPoint.argtypes = [wt.POINT]
 user32.WindowFromPoint.restype = wt.HWND
+user32.GetTopWindow.argtypes, user32.GetTopWindow.restype = [wt.HWND], wt.HWND
+user32.IsWindowVisible.argtypes = [wt.HWND]
 user32.SetWindowPos.argtypes = [wt.HWND, wt.HWND] + [ctypes.c_int] * 4 + [wt.UINT]
 user32.GetWindowRect.argtypes = [wt.HWND, ctypes.POINTER(wt.RECT)]
 user32.GetWindowLongW.argtypes = [wt.HWND, ctypes.c_int]
@@ -177,6 +179,23 @@ def in_front():
 def put_behind(hwnd, other):
     """Right behind another window of ours."""
     user32.SetWindowPos(hwnd, other, 0, 0, 0, 0, 0x13)
+
+
+def lowest(handles):
+    """The one furthest back of these windows and any right-click menu of ours that is open, or None."""
+    found, hwnd = None, user32.GetTopWindow(None)
+    while hwnd and user32.GetWindowLongW(hwnd, -20) & 8:              # the ones that stay on top come first
+        if hwnd in handles:
+            found = hwnd
+        else:
+            kind = ctypes.create_unicode_buffer(16)
+            user32.GetClassNameW(hwnd, kind, len(kind))
+            if kind.value == "#32768" and user32.IsWindowVisible(hwnd):
+                pid = wt.DWORD()
+                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                found = hwnd if pid.value == os.getpid() else found
+        hwnd = user32.GetWindow(hwnd, 2)
+    return found
 
 
 def put_on_top(hwnd):
@@ -307,9 +326,10 @@ class Shadow:
 class Shell(threading.Thread):
     """Hidden window on its own thread; reports to the app through `events`."""
 
-    def __init__(self, icon_path, hotkey, log):
+    def __init__(self, icon_path, hotkeys, log):
         super().__init__(daemon=True)
-        self.icon_path, self.hotkey, self.log = icon_path, hotkey, log
+        self.icon_path, self.hotkeys, self.log = icon_path, dict(hotkeys), log       # {name: "ctrl+alt+f"}
+        self.names, self._wanted = list(hotkeys), {}
         self.events = queue.Queue()
         self.hwnd = None
         self.ready = threading.Event()
@@ -330,7 +350,8 @@ class Shell(threading.Thread):
                                            None, None, cls.hInstance, None)
         self._taskbar_created = user32.RegisterWindowMessageW("TaskbarCreated")
         self._add_icon()
-        self._bind(self.hotkey)
+        for name in self.names:
+            self._bind(name, self.hotkeys[name])
         self.ready.set()
         msg = wt.MSG()
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
@@ -348,30 +369,34 @@ class Shell(threading.Thread):
         d.szTip = "Betta Tank"
         shell32.Shell_NotifyIconW(0, ctypes.byref(d))
 
-    def _bind(self, text):
-        user32.UnregisterHotKey(self.hwnd, 1)
+    def _bind(self, name, text):
+        number = self.names.index(name) + 1
+        user32.UnregisterHotKey(self.hwnd, number)
         parsed = parse_hotkey(text)
-        ok = bool(parsed and user32.RegisterHotKey(self.hwnd, 1, parsed[0] | 0x4000, parsed[1]))
+        ok = bool(parsed and user32.RegisterHotKey(self.hwnd, number, parsed[0] | 0x4000, parsed[1]))
         if ok:
-            self.hotkey = text
+            self.hotkeys[name] = text
         self.log(f"shortcut {text}: {'registered' if ok else 'NOT available'}")
-        self.events.put(("bound", ok, text))
+        self.events.put(("bound", ok, text, name))
 
     def _on_message(self, hwnd, msg, wparam, lparam):
         if msg == WM_HOTKEY:
-            self.events.put(("hotkey",))
+            if 0 < wparam <= len(self.names):
+                self.events.put(("hotkey", self.names[wparam - 1]))
         elif msg == WM_TRAY and lparam in (0x202, 0x205):      # left / right button up
             self.events.put(("menu",))
         elif msg == WM_HELLO:
             self.events.put(("hello",))
         elif msg == WM_REBIND:
-            old = self.hotkey
-            self._bind(self._wanted)
-            if self.hotkey != self._wanted:
-                self._bind(old)
+            name = self.names[wparam]
+            old, new = self.hotkeys[name], self._wanted[name]
+            self._bind(name, new)
+            if self.hotkeys[name] != new:
+                self._bind(name, old)
         elif msg == WM_STOP:
             shell32.Shell_NotifyIconW(2, ctypes.byref(self._data(0)))
-            user32.UnregisterHotKey(hwnd, 1)
+            for number in range(1, len(self.names) + 1):
+                user32.UnregisterHotKey(hwnd, number)
             user32.PostQuitMessage(0)
         elif msg == getattr(self, "_taskbar_created", None):
             self._add_icon()                        # Explorer restarted
@@ -380,9 +405,9 @@ class Shell(threading.Thread):
         return 0
 
     # -- called from the Tk thread
-    def rebind(self, text):
-        self._wanted = text
-        user32.PostMessageW(self.hwnd, WM_REBIND, 0, 0)
+    def rebind(self, name, text):
+        self._wanted[name] = text
+        user32.PostMessageW(self.hwnd, WM_REBIND, self.names.index(name), 0)
 
     def notify(self, title, text):
         d = self._data(0x10)                       # balloon / toast

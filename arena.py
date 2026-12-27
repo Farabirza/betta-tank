@@ -5,6 +5,7 @@ import tkinter as tk
 import contest
 import game as g
 import genes
+import legacy
 import paper
 import paths
 import races
@@ -152,7 +153,7 @@ class Training:
         helping = [text for what, _, text in game.effects if what in ("rest", "training") or what in contest.STATS]
         self.wall.config(text=f"Your wallpaper and decorations: {'. '.join(helping)}." if helping else "")
         state = busy, tuple(game.snacks.items()), tuple((id(p), p.name, tuple(p.stats.values()), stamina_text(game, p, now), form_text(game, p, now),
-                             contest.why_not_train(game, p, now),
+                             contest.why_not_train(game, p, now), p.elder,
                              tuple(game.coins >= contest.train_price(game, p, s) for s in contest.STATS)) for p in pets)
         if state == self.shown:
             return
@@ -174,6 +175,9 @@ class Training:
             if not why:
                 text, colour = risk_text(game, pet, now)
                 label(box, text, fg=colour, font=SMALL, anchor="w", justify="left", wraplength=410).pack(fill="x", pady=(0, 4))
+            for text in dict.fromkeys(f"{why[0].upper() + why[1:]}: +{points}" + (f" {stat}" if points and "champion" in why else "")
+                                      for stat in contest.STATS for points, why in legacy.lesson(game, pet, stat)):
+                label(box, text, fg=SEA, font=SMALL, anchor="w").pack(fill="x")
             row = tk.Frame(box, bg=CARD)
             row.pack(fill="x")
             for stat in contest.STATS:
@@ -227,7 +231,7 @@ class Tournament:
     def sign_up(self):
         game, now = self.app.game, time.time()
         label(self.about, "A knockout of 8. Flare-offs only: nobody gets hurt. The top 3 win coins and a trophy, "
-              "and may enter the next level.", fg=SOFT, font=SMALL, anchor="w", justify="left", wraplength=440).pack(fill="x")
+              "and may enter the next level. A fish can enter each cup once a day.", fg=SOFT, font=SMALL, anchor="w", justify="left", wraplength=440).pack(fill="x")
         level_picker(self.menu, self.about, contest.LEVELS, self.level, self.pick, "cup")
         name, cost, prizes, usual = contest.LEVELS[self.level]
         snapshot(self.app, self.about, art(self.app, f"level_{self.level}"), 436, 200, (110, 100))
@@ -315,7 +319,7 @@ class Races:
         game, now = self.app.game, time.time()
         label(self.about, "Six fish, five legs. Agility counts most: sprints are nearly all agility, hoops need focus too "
               "(or it bumps into them), and currents need toughness and strength. The top 3 win coins and may enter the next "
-              "level.", fg=SOFT, font=SMALL, anchor="w", justify="left", wraplength=440).pack(fill="x")
+              "level. A fish can swim each race once a day.", fg=SOFT, font=SMALL, anchor="w", justify="left", wraplength=440).pack(fill="x")
         if self.app.raced:
             label(self.about, self.app.raced, fg=AMBER, font=BOLD, anchor="w", justify="left", wraplength=440).pack(fill="x", pady=(4, 0))
         level_picker(self.menu, self.about, races.LEVELS, self.level, self.pick, "race")

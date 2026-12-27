@@ -141,7 +141,7 @@ class Tournament(unittest.TestCase):
             if level + 1 < len(c.LEVELS):
                 self.assertIn("first", c.why_not_enter(game, pet, level + 1, 1000))
             for attempt in range(50):
-                pet.stamina, coins = 100.0, game.coins
+                pet.stamina, pet.entries, coins = 100.0, ("", frozenset()), game.coins
                 self.assertTrue(c.enter(game, pet, level, KINDS, g.NAMES))
                 results = finish(game)
                 place = results[-1]["place"]
@@ -185,7 +185,7 @@ class Tournament(unittest.TestCase):
         game, pet = champion()
         met = 0
         for _ in range(20):
-            pet.stamina = 100.0
+            pet.stamina, pet.entries = 100.0, ("", frozenset())
             c.enter(game, pet, 0, KINDS, g.NAMES)
             self.assertEqual(sum(bool(e.get("rival")) for e in game.cup["entrants"]), 2)
             met += sum(bool(x["said"]) for x in finish(game))
@@ -232,7 +232,7 @@ class Races(unittest.TestCase):
         game, pet = champion()
         self.assertIn("first", r.why_not_race(game, pet, 1, 1000))
         for _ in range(12):
-            pet.stamina, coins = 100.0, game.coins
+            pet.stamina, pet.entries, coins = 100.0, ("", frozenset()), game.coins
             field = r.field(game, 0, KINDS, g.NAMES)
             race = r.race(game, pet, 0, KINDS, g.NAMES)
             self.assertEqual(race["swimmers"][1:], field)               # as it was announced
@@ -257,6 +257,31 @@ class Races(unittest.TestCase):
         bumps = [sum(sum(r.swim({**fish, "stats": {**dict.fromkeys(c.STATS, 50), "focus": focus}}, ("hoops",) * 5, rng)[1])
                      for _ in range(200)) for focus in (5, 100)]
         self.assertGreater(bumps[0], bumps[1] * 3)
+
+    def test_each_race_and_each_cup_once_a_day(self):
+        game, pet = champion()
+        pet.rank = pet.race_rank = 1
+        day = 24 * 60 * 60
+        self.assertTrue(r.race(game, pet, 0, KINDS, g.NAMES))
+        pet.stamina = 100.0
+        self.assertIn("again tomorrow", r.why_not_race(game, pet, 0, 1000))
+        self.assertIsNone(r.race(game, pet, 0, KINDS, g.NAMES))
+        self.assertEqual(r.why_not_race(game, pet, 1, 1000), "")               # another race, or a cup
+        self.assertTrue(c.enter(game, pet, 0, KINDS, g.NAMES))
+        game.cup, pet.stamina = None, 100.0
+        self.assertIn("again tomorrow", c.why_not_enter(game, pet, 0, 1000))
+        self.assertFalse(c.enter(game, pet, 0, KINDS, g.NAMES))
+        self.assertEqual(c.why_not_enter(game, pet, 1, 1000), "")
+        other = g.Pet("veiltail", "Other", xp=60, hunger=0)
+        game.own.append(other)
+        self.assertEqual((r.why_not_race(game, other, 0, 1000), c.why_not_enter(game, other, 0, 1000)), ("", ""))
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game.save(path)
+            self.assertEqual(g.Game.load(path, 1000).own[0].entries, pet.entries)
+        self.assertEqual((r.why_not_race(game, pet, 0, 1000 + day), c.why_not_enter(game, pet, 0, 1000 + day)), ("", ""))
+        for odd in (None, 7, [], ["a"], [1, 2], {"a": 1}):
+            self.assertEqual(c.read_entries(odd), ("", frozenset()))
 
     def test_rivals_and_races_survive_a_save(self):
         folder = tempfile.TemporaryDirectory()

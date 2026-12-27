@@ -81,7 +81,7 @@ def confirm_separate(app, a, b):
 def confirm_release(app, pet):
     d = box(app, "Release fish")
     tk.Label(d, padx=25, pady=12, text=f"Release {pet.name}, your {pet.type_name}?\n"
-             "This fish and its growth are gone for good." + forfeit(app, pet)).pack()
+             "This fish and its growth are gone for good, without a farewell gift." + forfeit(app, pet)).pack()
     row = tk.Frame(d)
     row.pack(pady=(0, 12))
 
@@ -120,7 +120,8 @@ def confirm_reset(app):
     tk.Label(d, padx=25, pady=12, justify="left", text=(
         "Start all over with one new Veiltail?\n\n"
         f"You lose your {game.coins} coins, all {len(game.own)} of your fish, everything you bought,\n"
-        "your wallpapers, trophies and Collection book, and your sandbox.\n\n"
+        "your wallpapers, trophies, Collection book, family tree and Hall of Fame,\n"
+        "your aquarium's rank, and your sandbox.\n\n"
         "Your settings stay. A copy of your save is kept in the game's data folder.")).pack()
     row = tk.Frame(d)
     row.pack(pady=(0, 12))

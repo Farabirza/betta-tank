@@ -15,6 +15,8 @@ GUARD_REST, SNATCH_REST, TAG_REST, WAKE_REST = 60.0, 20.0, 20.0, 120.0
 TAG_CHANCE, NUDGE_CHANCE = 0.35, 0.06  # share of new swims, for a baby and for anyone
 VISIT_CHANCE = 0.2                     # share of new swims that go to a decoration
 WIN_CHANCE = 0.5                       # share of face-offs that end with a winner
+MEET_LIMIT, WOO_TIME, WOO_LIMIT = 5.0, 4.2, 12.0      # finding each other, dancing, and the longest a pairing may take
+HEART_REST = 12.0                      # seconds between the little hearts of a pair that touches
 SWIM_REST, SWIM_TIME, FOND = 25.0, 9.0, 0.4      # between a pair's swims together, how long one is, and the bond singles need
 COURT_TIME, COURT_LIMIT = 4.0, 12.0    # dancing together, and the longest the baby is held back
 
@@ -277,6 +279,25 @@ def together(a, b):
     return not game.sandbox and pairs.look(game, a.pet, b.pet)["paired"]
 
 
+def contacts(app, now):
+    """A little heart when the two of a pair touch: one each time they come together."""
+    if app.game.sandbox:
+        return
+    swimming = {f.pet: f for f in app.fishes}
+    for pair in pairs.couples(app.game):
+        a, b = (swimming.get(p) for p in pair)
+        if not a or not b:
+            continue
+        near = max(abs(a.x - b.x) / (a.half[0] + b.half[0]), abs(a.y - b.y) / (a.half[1] + b.half[1]))
+        if near > .95:
+            a.touching = b.touching = False
+        elif near < .7 and not a.touching:
+            a.touching = b.touching = True
+            if now >= a.heart_at:
+                a.heart_at = b.heart_at = now + HEART_REST
+                app.moment("heart", (a.x + b.x) / 2, min(a.y, b.y) - 12)
+
+
 def swim_along(fish, other, now):
     """Keep to its side for a while, a little behind."""
     side = 1 if fish.y >= other.y else -1
@@ -331,6 +352,60 @@ def mingle(app, now):
 
 
 # ------------------------------------------------------------ courtship
+class Wooing:
+    """Two fish find each other and dance, closer and closer, until a heart bursts between them, or breaks.
+    It is only for show: what came of it is settled, and `then` is called once, whatever happens."""
+
+    def __init__(self, app, fish, won, now, then):
+        self.app, self.fish, self.won, self.then = app, fish, won, then
+        a, b = fish
+        reach = max(f.half[0] for f in fish) * 2
+        self.x = min(max((a.x + b.x) / 2, app.left + reach), app.right - reach)
+        self.y = min(max((a.y + b.y) / 2, app.top + 170), app.bottom - 170)
+        self.start, self.danced, self.heart_at = now, 0.0, 0.0
+        left = min(fish, key=lambda f: f.x)
+        for one in fish:
+            one.calm(now)
+            one.run_errand("woo", now + WOO_LIMIT + 1, self.script(math.pi if one is left else 0.0, b if one is a else a), urgent=True)
+        self.errands = [f.errand for f in fish]
+
+    def script(self, phase, other):
+        def run(fish, now):
+            fish.mode = "woo"                                             # it only has eyes for the other
+            face(fish, other.x)
+            part = min(1.0, (now - self.danced) / (WOO_TIME * .8)) if self.danced else 0.0
+            angle = phase + part * part * (3 - 2 * part) * math.tau       # once round each other, then nose to nose
+            near = fish.half[0] * (1.5 - .45 * part)
+            return clamp(fish, self.x + math.cos(angle) * near, self.y + math.sin(angle) * near * .7), 8.0
+        return run
+
+    def update(self, now):
+        """True once it is over."""
+        if (now - self.start > WOO_LIMIT or self.app.overlay
+                or any(not present(f) or f.errand is not e for f, e in zip(self.fish, self.errands))):
+            self.end(now)
+            return True
+        if not self.danced:
+            if now - self.start > MEET_LIMIT or all(math.hypot(f.x - self.x, f.y - self.y) < f.half[0] * 1.9 for f in self.fish):
+                self.danced = now
+            return False
+        if now >= self.heart_at:
+            self.heart_at = now + .45
+            one = random.choice(self.fish)
+            self.app.moment("heart", one.x + random.uniform(-15, 15), one.y - one.half[1])
+        if now - self.danced < WOO_TIME:
+            return False
+        self.app.moment("love" if self.won else "heartbreak", self.x, self.y - 45)
+        self.end(now)
+        return True
+
+    def end(self, now):
+        for fish, errand in zip(self.fish, self.errands):
+            if fish.errand is errand:
+                fish.end_errand(now)
+        self.then()
+
+
 class Courtship:
     """Two parents circle each other under a nest; the baby appears when they are done.
     With no baby, `then` is called instead (spawning in a nest: the eggs are laid)."""

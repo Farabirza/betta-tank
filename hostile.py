@@ -1,7 +1,7 @@
 """Trouble in the tank: a crab that steals coins off the floor, and algae that makes the water murky.
 
 The raid and the algae only run while you can see the tank, and never in the sandbox.  Nothing here
-can hurt a fish for good: a raid costs the coins on the floor, and murk only makes fish hungry sooner.
+can hurt a fish for good: a crab only holds on to coins until it is chased off, and murk only makes fish hungry sooner.
 """
 import math
 import os
@@ -13,8 +13,10 @@ import social
 from sprite import Sprite
 
 CRAB_PACE, CRAB_RUN = 2.2, 6.5          # pixels a tick when raiding, and when running away
-CRAB_STAY = 45.0                        # seconds it hangs about with nothing to steal
-CRAB_GREED = 3                          # coins it takes before it heads home
+GUARDS = ("hermit", "ghostcrab")          # your own crabs, that chase it off for you
+GUARD_WAIT, GUARD_PACE = 6.0, 4.5       # seconds before one goes for it, and pixels a tick when it does
+FLINCH, STAND_REST = 50, 45.0           # ticks it cowers from a flaring fish, and seconds between those
+CRAB_GREED = 3                          # coins it can carry
 BOUNTY = 5                              # for shooing it yourself
 RAID_GAP = (15 * 60, 35 * 60)           # seconds of tank you can see between raids
 ALGAE_GAP = (6 * 60, 12 * 60)           # and between new patches
@@ -31,7 +33,8 @@ class Hostile:
         self.algae = []
         self.raid_in = random.uniform(*RAID_GAP) / 2
         self.algae_in = random.uniform(*ALGAE_GAP) / 2
-        self.stay = 0.0
+        self.stay = 0.0                 # how long the crab has been here
+        self.stand_at = 0.0             # when a fish may stand up to it again
 
     # ------------------------------------------------------------ bookkeeping
     def sprites(self):
@@ -61,7 +64,8 @@ class Hostile:
                 self.clear()
             return
         if not app.overlay:
-            self.raid_in -= TICK
+            if not self.crab:                       # it stays until it is chased off: no second one meanwhile
+                self.raid_in -= TICK
             self.algae_in -= TICK * app.game.boon("algae")
         if self.crab:
             self.move_crab(now)
@@ -83,8 +87,9 @@ class Hostile:
         crab.move(app.left - 50 if side < 0 else app.right + 50, app.floor(crab))
         crab.canvas.bind("<Button-1>", self.click)
         crab.canvas.bind("<Button-3>", lambda e: app.right_click())
-        self.crab, self.stay = crab, CRAB_STAY
-        app.say("A crab is sneaking in!\nClick it to shoo it away.", 5)
+        self.crab, self.stay, self.stand_at = crab, 0.0, 0.0
+        app.say("A mud crab is sneaking in!\n" + ("Click it, or leave it to your own crab." if self.guards()
+                                               else "It won't leave until you click it."), 5)
 
     def click(self, event):
         if self.app.overlay:
@@ -92,7 +97,23 @@ class Hostile:
         else:
             self.scare(bounty=True)
 
-    def scare(self, bounty=False):
+    def guards(self):
+        """Your own crabs that are out in the tank."""
+        return [h for kind, h in self.app.helpers.items() if kind in GUARDS]
+
+    def chaser(self):
+        """The one of them that goes for the wild crab now, or None."""
+        if not self.crab or self.crab.mode != "raid" or self.stay < GUARD_WAIT:
+            return None
+        able = [h for h in self.guards() if not h.held and not h.sinking]
+        return min(able, key=lambda h: abs(h.x - self.crab.x), default=None)
+
+    def chase(self, helper):
+        """Every tick for that one: it runs at the wild crab and sends it off."""
+        if abs(helper.x - self.crab.x) < 45:
+            self.scare(by=helper)
+
+    def scare(self, bounty=False, by=None):
         """It drops what it stole (you get it back) and runs for the nearest edge."""
         crab, app = self.crab, self.app
         if not crab or crab.mode == "flee":
@@ -106,7 +127,8 @@ class Hostile:
         crab.mode, crab.goal = "flee", self.edge()
         if got and not app.hidden:
             app.burst("silver" if got > 1 else "bronze", got, crab.x, crab.y - 20)
-        app.say(f"Shooed! You got {got} coins." if got else "Shooed!", 3)
+        who = f"Your {g.HELPERS[by.look].lower()} chased it off!" if by else "Shooed!"
+        app.say(f"{who} You got {got} coins." if got else who, 3)
         app.bubbles.puff(lambda: (crab.x, crab.y - 10), 3, size=1, gap=2, limit=14)
 
     def edge(self):
@@ -120,11 +142,9 @@ class Hostile:
             return
         landed = [c for c in app.coins if c.y >= app.floor(c) - 1]
         if crab.mode == "raid":
-            self.stay -= TICK
+            self.stay += TICK
             if landed and len(crab.loot) < CRAB_GREED:
                 crab.goal = min(landed, key=lambda c: abs(c.x - crab.x)).x
-            elif len(crab.loot) >= CRAB_GREED or self.stay <= 0:
-                crab.mode, crab.goal = "leave", self.edge()
             elif crab.goal is None or abs(crab.goal - crab.x) < 6:
                 crab.goal = random.randint(app.left + 80, app.right - 80)     # scuttling about
             self.defend(now)
@@ -133,7 +153,7 @@ class Hostile:
         crab.facing = 1 if step > 0 else -1
         if step:
             crab.stride += 1                      # one of 16 pictures for every two ticks it walks
-            crab.set_image(app.picture(ITEMS, f"crab_{crab.stride // 2 % 16}.png"))
+            crab.set_image(app.picture_facing(crab.facing, ITEMS, f"crab_{crab.stride // 2 % 16}.png"))
         crab.move(crab.x + step, app.floor(crab))
         if crab.mode == "raid":
             for coin in landed:
@@ -143,18 +163,15 @@ class Hostile:
                     coin.destroy()
                     crab.pause = 12
                     app.bubbles.puff(lambda: (crab.x, crab.y - 15), 1, gap=1, limit=14)
-        if abs(crab.goal - crab.x) < 4 and crab.mode in ("leave", "flee"):
-            lost = sum(crab.loot)
+        if abs(crab.goal - crab.x) < 4 and crab.mode == "flee":
             crab.destroy()
             self.crab = None
-            if lost:
-                app.say(f"The crab got away with {lost} coins!", 4)
 
     # ------------------------------------------------------------ fish that stand up to it
     def defend(self, now):
-        """Now and then a healthy, bold fish charges at the crab, and a good scare sends it off."""
+        """Now and then a healthy, bold fish flares at the crab.  It cowers for a moment, but it stays."""
         app, crab = self.app, self.crab
-        if app.ticks % 25 or (crab.defender and crab.defender in app.fishes and crab.defender.errand):
+        if app.ticks % 25 or now < self.stand_at or (crab.defender and crab.defender in app.fishes and crab.defender.errand):
             return
         able = [f for f in app.fishes if f.pet.stage != "baby" and social.free(f, now)
                 and social.trait(f, "flare") and f.pet.hunger < g.PECKISH]
@@ -173,10 +190,11 @@ class Hostile:
             f.mode = "flare"
             social.face(f, c.x)
             if math.hypot(f.x - c.x, f.y - c.y) < f.half[0] + 40:
-                hostile.scare()
+                c.pause = FLINCH
                 return None
             return (c.x, min(c.y - 10, app.bottom - f.half[1])), 4.0
 
+        self.stand_at = now + STAND_REST
         fish.run_errand("defend", now + 25, run)
         app.say("Get out of my tank!", 3, fish)
 

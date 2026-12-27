@@ -295,9 +295,14 @@ class InTheApp(AppCase):
         self.assertEqual(len(press), 2)
         with mock.patch.object(app.game.rng, "random", lambda: .999):
             press[0].invoke()
+            self.assertFalse(any("squabbled" in s for s in self.said))         # they dance first
+            app.wooing.end(time.time())
+            app.wooing = None
         self.assertTrue(any("squabbled" in s for s in self.said))
         with mock.patch.object(app.game.rng, "random", lambda: 0.0):
             app.matchmake(dad, eve)
+            app.wooing.end(time.time())
+            app.wooing = None
         self.assertIn("Dad and Eve are a pair now!", self.said)
         self.assertEqual(app.game.coins, 40)
         app.game_menu.refresh()
@@ -369,14 +374,14 @@ class InTheApp(AppCase):
         self.assertNotIn("Rivals", str(gamemenu.PAGES))
         self.assertEqual([t["text"] for t in menu.tabs.values()], ["Training", "Tournament", "Races", "Fish show"])
         menu.nav["My fish"].invoke()
-        self.assertEqual((menu.page, list(menu.tabs)), ("fish", ["fish", "pairs", "care"]))
+        self.assertEqual((menu.page, list(menu.tabs)), ("fish", ["fish", "pairs", "care", "family", "hall"]))
         menu.nav["Competition"].invoke()                       # where you were
         self.assertEqual(menu.page, "race")
         menu.tabs["cup"].invoke()
         self.assertEqual(menu.page, "cup")
         app.set_sandbox(True)
         self.assertEqual((menu.page, menu.nav["Competition"]["state"], menu.nav["My fish"]["state"]), ("fish", "disabled", "normal"))
-        self.assertEqual([str(t["state"]) for t in menu.tabs.values()], ["normal", "disabled", "disabled"])
+        self.assertEqual([str(t["state"]) for t in menu.tabs.values()], ["normal"] + ["disabled"] * 4)
         menu.nav["My fish"].invoke()
         self.assertEqual(self.errors, [])
 

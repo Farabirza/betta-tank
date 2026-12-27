@@ -51,9 +51,10 @@ def install(root):
 class Press(tk.Button):
     """A raised button.  Its picture is made as wide as its text needs."""
     made = {}
+    click = staticmethod(lambda: None)                         # the sound of it; the app sets this
 
     def __init__(self, parent, text="", command=None, enabled=True, kind="gold"):
-        super().__init__(parent, text=text, command=command, relief="flat", bd=0, highlightthickness=0, font=BOLD, padx=0, pady=0,
+        super().__init__(parent, text=text, command=self.heard(command), relief="flat", bd=0, highlightthickness=0, font=BOLD, padx=0, pady=0,
                          bg=parent["bg"], activebackground=parent["bg"], fg=INK, activeforeground=INK, disabledforeground="#857a63",
                          compound="center", cursor="hand2")
         self.kind, self.wide = kind, 0
@@ -61,8 +62,15 @@ class Press(tk.Button):
         self.config(state="normal" if enabled else "disabled")
         self.bind("<Configure>", lambda e: self.paint(e.width))
 
+    @staticmethod
+    def heard(command):
+        """The click comes first, so that the sound of what it does takes over."""
+        return command and (lambda: (Press.click(), command())[1])
+
     def configure(self, cnf=None, **kw):
         kw = {**(cnf or {}), **kw} if not isinstance(cnf, str) else kw
+        if "command" in kw:
+            cnf, kw = None, {**kw, "command": self.heard(kw["command"])}
         got = super().configure(cnf if isinstance(cnf, str) else None, **kw)
         if ("text" in kw or "state" in kw) and hasattr(self, "face"):
             self.wide = 0

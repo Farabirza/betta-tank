@@ -11,6 +11,7 @@ from tkinter import ttk
 import contest
 import game as g
 import genes
+import legacy
 import mytank
 import pairs
 import paths
@@ -206,6 +207,8 @@ class FishInfo:
 
         self.section("About")
         self.line("Gender", pet.sex.title())
+        if not game.sandbox:
+            self.line("Life", lambda: (lambda text: text[0].upper() + text[1:])(legacy.age(pet)))
         self.line("Personality", f"{pet.nature}: {NATURE_NOTES[pet.nature]}")
         if not game.sandbox:
             if pet.bonded:
@@ -402,7 +405,7 @@ class MyFish(FishInfo):
             self.add_button.config(menu=menu)
         else:
             self.sell_button = button(row, "Sell...", lambda: mytank.confirm_sell(app, self.picked()), gold=False)
-            self.release_button = button(row, "Release...", lambda: mytank.confirm_release(app, self.picked()), gold=False)
+            self.release_button = button(row, "Release...", self.let_go, gold=False)
         for b in (self.toggle_button, self.rename_button, self.share_button, self.sell_button, self.release_button,
                   self.add_button):
             if b:
@@ -441,7 +444,7 @@ class MyFish(FishInfo):
         for index, (row, p) in enumerate(self.pets.items()):
             where = "in care" if p.care_until else "in the tank" if p.shown else "put away"
             kw = {"text": f"{p.name} {p.sign}\n{p.type_name}", "image": self.thumb(p),
-                  "values": (f"{'Fry' if p.fry > 0 else p.stage.title()}\n{p.mood}, {where}",)}
+                  "values": (f"{'Fry' if p.fry > 0 else p.stage.title() if game.sandbox or not p.elder else 'Ready to go' if p.leaving else 'Elder'}\n{p.mood}, {where}",)}
             now = kw["text"], str(kw["image"]), kw["values"]
             if not self.tree.exists(row):
                 self.tree.insert("", index, iid=row, **kw)
@@ -465,11 +468,16 @@ class MyFish(FishInfo):
         enable(self.rename_button, pet)
         enable(self.share_button, pet and not pet.hidden and not game.sandbox)
         can_go = pet and game.can_spare(pet)
-        enable(self.release_button, can_go)
+        leaving = pet and pet.leaving and not game.sandbox
+        enable(self.release_button, can_go or leaving, text="Remove" if game.sandbox else "Goodbye..." if leaving else "Release...")
         if self.sell_button:
-            enable(self.sell_button, can_go, text=f"Sell ({game.sell_value(pet)})..." if pet else "Sell...")
+            enable(self.sell_button, can_go and not leaving, text=f"Sell ({game.sell_value(pet)})..." if pet else "Sell...")
         if self.add_button:
             self.add_button.config(state="normal" if len(game.housed) < game.capacity else "disabled")
+
+    def let_go(self):
+        pet = self.picked()
+        self.app.say_goodbye(pet) if pet.leaving else mytank.confirm_release(self.app, pet)
 
     def toggle(self):
         pet = self.picked()
@@ -709,7 +717,7 @@ class Quests:
         if kind in ("algae", "coins") and self.app.game.helpers:
             return "Your coin collectors may get there first. You can put them away on the Tank page."
         return {"pet": "Each fish counts once every 10 minutes.",
-                "crab": "Click it before your fish chase it off."}.get(kind, "")
+                "crab": "Click it before your own crab chases it off."}.get(kind, "")
 
     def card(self, order, pets, can_skip):
         game = self.app.game
@@ -802,8 +810,9 @@ class Wallpapers:
             button(self.sale, f"Buy and use  -  {sale['price']} coins", self.buy, can_buy).pack(anchor="w")
         else:
             left = any(k not in game.backgrounds for k in g.BACKGROUNDS)
-            label(self.sale, "Sold for today. Come back tomorrow." if left else "You have every wallpaper.",
-                  pady=20).pack()
+            label(self.sale, "Sold for today. Refresh the shop (Shop > Today) or come back tomorrow." if left and game.restock_price else
+                  "Sold for today. Come back tomorrow." if left else "You have every wallpaper.",
+                  pady=20, wraplength=400).pack()
         label(self.gallery, "Your collection", font=HEAD, fg=SEA, pady=0).grid(row=0, column=0, columnspan=self.ACROSS, sticky="w")
         label(self.gallery, "Each wallpaper of the game does something for your fish while it is on your desktop. "
               + (f"You can switch again in {state[-1]}." if state[-1] else "After switching, the next one has to wait 30 minutes."), fg=SOFT,

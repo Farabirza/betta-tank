@@ -6,9 +6,10 @@ KEY = "#010203"            # this colour is invisible
 
 class Sprite:
     hidden = False             # nothing may pop up while the tank is hidden
+    tuck = None                # puts a new window behind the menus: Windows shows it in front of everything
 
     def __init__(self, root, image, topmost=True):
-        self.win = tk.Toplevel(root)
+        self.win, self.topmost = tk.Toplevel(root), topmost
         self.win.withdraw()
         self.win.overrideredirect(True)
         self.win.attributes("-topmost", topmost)
@@ -69,9 +70,15 @@ class Sprite:
         if place != self.place:
             shown = self.place is not None or self.win.state() == "normal"
             self.place = place
-            self.win.geometry("%dx%d+%d+%d" % place)
             if not shown and not Sprite.hidden:
-                self.win.deiconify()
+                if self.topmost and Sprite.tuck:       # out of sight until it is in its place in the pile
+                    self.win.geometry("%dx%d+-9000+-9000" % place[:2])
+                    self.win.deiconify()
+                    self.win.update_idletasks()
+                    Sprite.tuck(self.handle)
+                else:
+                    self.win.deiconify()
+            self.win.geometry("%dx%d+%d+%d" % place)
 
     @property
     def handle(self):

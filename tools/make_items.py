@@ -1,4 +1,4 @@
-"""Draws pellets, coins (from source/coins.png) and their chimes, bubbles, decorations, the feeder cursor and the tray icon.
+"""Draws pellets, coins (from source/coins.png) and their chimes, bubbles, decorations, and the tray icon.
 
 Run:  python tools/make_items.py    (needs Pillow, only to build; run slice_sheets.py first)
 """
@@ -207,25 +207,6 @@ def bubbles():
         save(name, img, zoom=2)
 
 
-def cursor():
-    """Food shaker tipped toward the pointer; the hotspot is where the pellet appears."""
-    img = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.polygon([(8, 15), (19, 4), (28, 13), (17, 24)], fill=(236, 190, 110, 255))
-    d.polygon([(19, 4), (28, 13), (25, 16), (16, 7)], fill=(255, 222, 150, 255))
-    d.polygon([(11, 12), (15, 8), (24, 17), (20, 21)], fill=(56, 130, 214, 255))
-    d.polygon([(6, 15), (9, 12), (20, 23), (17, 26)], fill=(214, 70, 80, 255))
-    for x, y in ((5, 22), (8, 26), (2, 28)):
-        d.rectangle([x, y, x + 1, y + 1], fill=(168, 96, 48, 255))
-    outline(img)
-    path = os.path.join(OUT, "feeder.cur")
-    img.save(path, format="ICO", sizes=[(32, 32)], bitmap_format="bmp")
-    data = bytearray(open(path, "rb").read())
-    data[2] = 2                                    # icon -> cursor
-    data[10:14] = (3).to_bytes(2, "little") + (29).to_bytes(2, "little")   # hotspot
-    open(path, "wb").write(data)
-
-
 def tray():
     fish = Image.open(os.path.join(ROOT, "sprites", "types", "halfmoon", "adult", "swim_0.png"))
     square = Image.new("RGBA", (max(fish.size),) * 2, (0, 0, 0, 0))
@@ -265,7 +246,6 @@ def main():
     coins()
     sounds()
     bubbles()
-    cursor()
     tray()
     app_icon()
     print("ok")

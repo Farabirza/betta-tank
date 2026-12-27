@@ -23,7 +23,7 @@ BOND_VISITS = 0.25         # extra share of a bonded fish's swims that visit you
 # Flaring at the cursor: one small picture of the open gills laid over the swimming frames.
 FLARE_WAIT, FLARE_TIME, FLARE_REST = 0.5, 3.0, 12.0      # seconds: stare, flare, then calm down
 FACE_OFF_TIME, FACE_OFF_REST = 4.0, 300.0                 # two fish flaring at each other
-FACING = ("chase", "flare", "look")          # modes that choose which way to face
+FACING = ("woo", "chase", "flare", "look")          # modes that choose which way to face
 FAST = ("chase", "flare", "enter")           # modes that beat their fins quickly
 
 
@@ -76,6 +76,7 @@ class Fish:
         self.rival, self.rival_ready = None, 0.0
         self.winner = None                       # who wins the face-off, if anyone
         self.cover = None                        # the decoration it is behind, if any
+        self.touching, self.heart_at = False, 0.0       # its mate (see social.contacts)
         self.errand, self.ready = None, {}       # a social script being followed, and its cooldowns
         self.prey = None                         # the pellet being chased
         self.nest_side, self.puffs, self.puff_at = 1, 0, 0.0
@@ -95,7 +96,8 @@ class Fish:
         """The name, if the settings say.  Boost countdowns show only when the fish is clicked."""
         game = self.app.game
         heart = " \u2665" if game.show_names and not game.sandbox and pairs.mate(game, self.pet) else ""
-        text = f"{self.pet.name} {self.pet.sign}{heart}" if game.show_names else None
+        old = " \u2726" if self.pet.elder and not game.sandbox else ""
+        text = f"{self.pet.name} {self.pet.sign}{heart}{old}" if game.show_names else None
         self.sprite.set_label(text)
 
     @property

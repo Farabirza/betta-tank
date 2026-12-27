@@ -15,7 +15,9 @@ from sprite import Sprite
 
 GAP = (10 * 60, 20 * 60)        # seconds of tank you can see between surprises
 FIRST = (90, 150)               # but the very first, always a chest, is there soon
-OPEN_FOR = 1.6                  # how long an opened one stays to be seen
+OPEN_FOR = 1.9                  # how long an opened one stays to be seen
+SHAKE = 0.6                     # a chest rattles before it springs open
+TWIRL, DART = 1.1, 1.1          # a visitor loops for joy, and then darts off, faster and faster
 CHEST_STAY = 90.0               # a chest sinks and waits; the others swim across and away
 PACE = {"bottle": 1.0, "visitor": 2.2}       # pixels a tick across the screen
 TICK = 0.04
@@ -32,6 +34,7 @@ class Surprises:
         self.thing = None               # the sprite on screen
         self.guest = None               # a visitor whose pictures are still being painted
         self.opened = None              # the one just clicked, showing what was inside
+        self.prize = None               # food that rises out of it
         self.again()
 
     def again(self):
@@ -42,7 +45,7 @@ class Surprises:
         return not self.app.game.step_done("surprise")
 
     def sprites(self):
-        return [s for s in (self.thing, self.opened) if s]
+        return [s for s in (self.thing, self.opened, self.prize) if s]
 
     def clear(self):
         if self.thing:
@@ -51,9 +54,10 @@ class Surprises:
         self.put_away()
 
     def put_away(self):
-        if self.opened:
-            self.opened.destroy()
-        self.opened = None
+        for shown in (self.opened, self.prize):
+            if shown:
+                shown.destroy()
+        self.opened = self.prize = None
 
     def tick(self, now):
         """Once a tick, while the tank is on show."""
@@ -63,8 +67,7 @@ class Surprises:
             return
         if self.opened:
             self.opened.age += TICK
-            if self.opened.age > OPEN_FOR:
-                self.put_away()
+            self.opened.play(self.opened)
         if self.thing:
             self.move()
             return
@@ -158,7 +161,7 @@ class Surprises:
     def show_open(self, kind, x, y):
         """Leave it there a moment, open, standing where it stood."""
         shown = Sprite(self.app.root, self.app.picture(ITEMS, kind + "_open.png"))
-        shown.age = 0.0
+        shown.age, shown.play = 0.0, self.stand_open
         closed = self.app.picture(ITEMS, kind + ".png")
         shown.move(x, y + (closed.height() - shown.size[1]) / 2)
         self.opened = shown
@@ -170,19 +173,79 @@ class Surprises:
         if event is not None and app.overlay:
             app.drop(event.x_root, event.y_root)
             return
-        coins, treat = app.game.open_surprise(thing.kind)
-        x, y, kind = thing.x, thing.y, thing.kind
-        self.clear()
-        if kind != "visitor":
-            self.show_open(kind, x, y)
+        coins, treat = app.game.open_surprise(thing.kind)            # yours from now on, whatever you see of it
+        app.persist()
+        self.put_away()
+        self.thing = None
+        thing.gift = coins, treat
+        thing.age, thing.base = 0.0, (thing.x, thing.y)
+        if thing.kind == "bottle":
+            thing.destroy()
+            self.show_open("bottle", thing.x, thing.y)
+            self.reveal(thing)
+            return
+        thing.canvas.bind("<Button-1>", lambda e: app.overlay and app.drop(e.x_root, e.y_root))
+        self.opened = thing
+        if thing.kind == "chest":
+            thing.play = self.rattle
+            app.bubbles.puff(lambda: (thing.x, thing.y), 3, gap=4, limit=14)
+        else:
+            thing.play = self.twirl
+            app.moment("stardust", thing.x, thing.y)
+            self.reveal(thing)
+
+    def stand_open(self, shown):
+        if self.prize:                                  # up out of the chest, slower and slower
+            rise = 1 - (1 - min(1.0, shown.age / 1.2)) ** 3
+            self.prize.move(shown.x, shown.y - 20 - 85 * rise)
+        if shown.age > OPEN_FOR:
+            self.put_away()
+
+    def rattle(self, chest):
+        """It shakes harder and harder, and then the lid flies up."""
+        x, y = chest.base
+        if chest.age < SHAKE:
+            hard = chest.age / SHAKE
+            way = 1 if self.app.ticks % 2 else -1
+            chest.move(x + way * (1 + 5 * hard), y - abs(math.sin(chest.age * 18)) * 7 * hard)
+            return
+        self.put_away()
+        self.show_open("chest", x, y)
+        treat = chest.gift[1]
+        floor = y + self.app.picture(ITEMS, "chest.png").height() / 2
+        name = "wonder" if treat else "treasure"
+        self.app.moment(name, x, floor - self.app.picture(ITEMS, name + "_0.png").height() / 2)
+        if treat:
+            self.prize = Sprite(self.app.root, self.app.picture(ITEMS, treat + ".png").zoom(2))
+            self.prize.move(x, y - 20)
+        self.reveal(chest)
+
+    def twirl(self, fish):
+        """A loop for joy, and off it goes, leaving a trail of stars."""
+        app, (x, y) = self.app, fish.base
+        if fish.age < TWIRL:
+            turn = math.tau * fish.age / TWIRL
+            way = fish.way if math.cos(turn) >= 0 else -fish.way
+            fish.move(x + fish.way * math.sin(turn) * 70, y - (1 - math.cos(turn)) * 38)
+        else:
+            way, gone = fish.way, fish.age - TWIRL
+            fish.move(fish.x + way * (PACE["visitor"] + 26 * min(1.0, gone / DART)), fish.y - 1.2)
+            if app.ticks % 3 == 0:
+                app.moment("glimmer", fish.x - way * fish.size[0] * .4, fish.y)
+        fish.set_image(fish.frames["swim"][way][app.ticks % 16])
+        if fish.x > app.right + fish.size[0] or fish.x < app.left - fish.size[0]:
+            self.put_away()
+
+    def reveal(self, thing):
+        """Tell what was inside, with a burst and a chime."""
+        app, kind, (coins, treat), (x, y) = self.app, thing.kind, thing.gift, thing.base
         app.bubbles.puff(lambda: (x + random.uniform(-20, 20), y), 4, gap=2, limit=14)
         if treat:
             text = f"{g.CHEST_PIECES} x {g.TREATS[treat][0].lower()} inside!\nPick it under Food."
         else:
             app.burst("gold", coins, x, y)
-            app.chime("gold")
             text = {"bottle": f"A message in the bottle...\nand {coins} coins!",
                     "chest": f"Treasure! {coins} coins.",
                     "visitor": f"The visitor left you {coins} coins."}[kind]
-        app.persist()
+        app.chime({"bottle": "gold", "chest": "treasure", "visitor": "visitor"}[kind])
         app.say(text, 5)

@@ -180,14 +180,14 @@ class Studio:
                 out += [[f"e{i}", kind, round(x0 + x, 2), round(y0 + y, 2)] for i, (x, y) in enumerate(app.nest.egg_spots())]
         for s in app.bubbles.sprites:
             put(s, "b")
-        for s in [*app.pellets, *app.coins, *app.effects, *app.surprises.sprites()]:
+        for s in [*app.lights(True), *app.pellets, *app.coins, *app.surprises.sprites(), *app.effects]:
             put(s)
         standing = list(app.decor.values())
         for fish in app.fishes:
             if fish.cover not in standing:
                 swim(fish)
             self.cast.setdefault(self.key(fish.sprite, "f"), [fish.pet.name, fish.pet.type_name])
-        for s in app.sparkles:
+        for s in app.lights(False):
             put(s)
         return out
 

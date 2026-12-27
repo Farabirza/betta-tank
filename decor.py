@@ -6,15 +6,25 @@ A decoration stands on the desktop, behind every window, so all this only happen
 import math
 import random
 
-LEVEL = {"grass": .38, "redplant": .55, "rock": .42, "castle": .36}      # how high up a fish is in it, of its height
-STAY = {"grass": (3, 7), "rock": (0, 0), "castle": (3, 6)}               # seconds it stays behind it; else it stays in front
-SOLID = {"grass": (.5, .1), "redplant": (.5, .15), "rock": (.5, .78), "castle": (.4, .36)}      # a place that is never see-through
+LEVEL = {"grass": .38, "redplant": .55, "rock": .42, "castle": .36, "driftwood": .3, "amphora": .4, "wreck": .32,
+         "lily": .3, "lantern": .5, "island": .4, "stonelamp": .55, "moongate": .42, "goldbetta": .6}      # how high up a fish is in it, of its height
+STAY = {"grass": (3, 7), "rock": (0, 0), "castle": (3, 6),
+        "driftwood": (0, 0), "amphora": (2, 5), "wreck": (3, 7), "moongate": (0, 0), "stonelamp": (2, 4)}               # seconds it stays behind it; else it stays in front
+SOLID = {"grass": (.5, .1), "redplant": (.5, .15), "rock": (.5, .78), "castle": (.4, .36),
+         "driftwood": (.5, .62), "amphora": (.4, .5), "wreck": (.45, .3), "lily": (.35, .82), "lantern": (.5, .6), "island": (.5, .45),
+         "stonelamp": (.5, .8), "moongate": (.12, .5), "goldbetta": (.5, .85)}      # a place that is never see-through
 # the way over the stones for a coin collector: (from the left, up from the ground), as parts of the picture
 PATHS = {"rock": ((0, 0), (.065, .16), (.15, .42), (.24, .67), (.35, .815), (.5, .87), (.63, .84), (.745, .74),
                   (.82, .53), (.9, .24), (1, 0)),
          "castle": ((0, 0), (.12, .18), (.185, .4), (.28, .435), (.53, .435), (.64, .4), (.785, .41), (.87, .19), (1, 0))}
 TOP = {"rock": (.36, .62), "castle": (.29, .52)}      # where it sits down up there
+HANG = {"lily": 0, "lantern": .22, "island": .4}      # where the floating ones hang at first: from the top (0) to the bottom (1)
 VISIT_REST = 45.0                      # seconds before the same fish goes again
+
+
+def base(sprite):
+    """Its bottom edge: the ground, for all that stand on it."""
+    return sprite.y + sprite.size[1] / 2
 
 
 def part(sprite, x):
@@ -41,7 +51,7 @@ def spot(fish, kind, sprite, x):
     """Beside or in a decoration, at the height a fish visits it, inside the tank."""
     app, (hx, hy) = fish.app, fish.half
     return (min(max(x, app.left + hx), app.right - hx),
-            min(max(app.bottom - sprite.size[1] * LEVEL[kind], app.top + hy + fish.sprite.head), app.bottom - hy))
+            min(max(base(sprite) - sprite.size[1] * LEVEL[kind], app.top + hy + fish.sprite.head), app.bottom - hy))
 
 
 def sides(fish, sprite):
@@ -126,7 +136,7 @@ def peck(fish, kind, sprite):
 
 def hide(fish, now, seconds, speed):
     """Flee into the nearest decoration that can hide a fish.  True if there is one."""
-    seen = {k: s for k, s in fish.app.decor_seen().items() if k in STAY and k != "rock"}
+    seen = {k: s for k, s in fish.app.decor_seen().items() if STAY.get(k, (0, 0))[1]}
     if not seen:
         return False
     kind = min(seen, key=lambda k: abs(seen[k].x - fish.x))

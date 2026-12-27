@@ -1368,6 +1368,38 @@ class Daily(unittest.TestCase):
             self.assertFalse(back.refresh_daily(1_000_000))
             self.assertTrue(back.refresh_daily(1_000_000 + self.DAY))
 
+    def test_refreshing_the_shop_costs_more_each_time(self):
+        game = g.Game(0)
+        game.refresh_daily(1_000_000)
+        self.assertFalse(game.restock())                                  # no coins
+        game.coins, game.packs = 1000, {"bloodworm": 2}
+        for price in g.RESTOCK:
+            before, wall, coins = game.daily, game.daily_background["key"], game.coins
+            self.assertEqual(game.restock_price, price)
+            self.assertTrue(game.restock())
+            self.assertEqual(coins - game.coins, price)
+            self.assertNotEqual(game.daily, before)
+            self.assertNotEqual(game.daily_background["key"], wall)
+        self.assertEqual((game.restock_price, game.restock(), game.packs), (None, False, {"bloodworm": 2}))
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game.save(path)
+            back = g.Game.load(path, 0)
+            self.assertFalse(back.refresh_daily(1_000_000) or back.restock())
+            self.assertTrue(back.refresh_daily(1_000_000 + self.DAY))
+            self.assertEqual(back.restock_price, g.RESTOCK[0])
+        game.refresh_daily(1_000_000 + self.DAY)
+        game.coins = 5000
+        game.buy_background()
+        self.assertIsNone(game.daily_background)
+        game.restock()                                                   # there is one for sale again
+        self.assertNotIn(game.daily_background["key"], game.backgrounds)
+        game.backgrounds = set(g.BACKGROUNDS)
+        self.assertTrue(game.restock())
+        self.assertIsNone(game.daily_background)
+        game.sandbox = True
+        self.assertFalse(game.restock())
+
     def test_a_bought_fish_leaves_the_shop(self):
         game = g.Game(0)
         game.refresh_daily(1_000_000)
@@ -1882,7 +1914,7 @@ class SnacksAndWalls(unittest.TestCase):
     def test_decorations_help_while_they_stand_in_the_tank(self):
         game, pet = self.game, self.pet
         self.assertEqual(set(g.DECOR_EFFECTS), set(g.DECOR))
-        game.owned |= set(g.DECOR)
+        game.owned |= {"grass", "redplant", "rock", "castle"}
         self.assertEqual((game.boon("hunger"), game.boon("love"), game.boon("algae"), game.boon("rest")), (.85, 2, .6, 1.25))
         game.wallpaper = "sunset"                                  # both count
         self.assertEqual(game.boon("rest"), 1.5 * 1.25)

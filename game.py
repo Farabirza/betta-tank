@@ -8,6 +8,7 @@ import time
 
 import contest
 import genes
+import legacy
 import pairs
 import rivals
 import shows
@@ -64,6 +65,7 @@ THEME_DEFAULTS = {"day": "sunlit", "night": "moonlit"}
 SELL_SHIMMER = 1.3
 DAILY_COUNT = (2, 5)       # fish in today's section of the shop
 DAILY_STAGES = {"baby": 1.0, "juvenile": 1.4, "adult": 2.0}     # price, as a share of the type's first
+RESTOCK = (50, 100, 200)   # coins for new fish and another wallpaper the same day: the first time, the second...
 DAILY_HAGGLE = 0.15        # and then up to this much cheaper or dearer
 # desktop wallpapers: (name, price, picture in background/).  One is for sale each day.
 BACKGROUNDS = {
@@ -164,19 +166,34 @@ FISH = {"veiltail": ("Veiltail", 100), "wild": ("Wild Type", 125), "round": ("Ro
         "halfsun": ("Half-sun", 350), "overhalfmoon": ("Over-halfmoon", 400), "double": ("Double Tail", 450),
         "rosetail": ("Rosetail", 500), "feathertail": ("Feathertail", 550), "dumbo": ("Dumbo", 600)}
 DECOR = {"grass": ("Green plant", 300), "redplant": ("Coral garden", 400),
-         "rock": ("Stone arch", 500), "castle": ("Castle", 1000)}
+         "rock": ("Stone arch", 500), "castle": ("Castle", 1000),
+         "driftwood": ("Driftwood arch", 800), "amphora": ("Old jars", 600), "wreck": ("Shipwreck", 1500),
+         "lily": ("Water lilies", 450), "lantern": ("Glass float", 550), "island": ("Floating island", 1200),
+         "stonelamp": ("Stone lantern", 0), "moongate": ("Moon gate", 0), "goldbetta": ("Golden betta", 0)}
+GIFTS = ("stonelamp", "moongate", "goldbetta")       # never for sale: they come with the aquarium's rank
+FLOATING = ("lily", "lantern", "island")      # these hang in the water, wherever you put them
 # what each does while it stands in the tank, on top of the wallpaper: (what it changes, how much, in words)
 DECOR_EFFECTS = {
     "grass": ("hunger", 0.85, "Fish get hungry 15% more slowly"),
     "redplant": ("love", 2, "Fish grow fond of you twice as fast"),
     "rock": ("algae", 0.6, "Algae grows 40% more slowly"),
-    "castle": ("rest", 1.25, "Stamina comes back 25% faster")}
+    "castle": ("rest", 1.25, "Stamina comes back 25% faster"),
+    "driftwood": ("agility", 1, "+1 agility from good training"),
+    "amphora": ("toughness", 1, "+1 toughness from good training"),
+    "wreck": ("surprise", 1.25, "25% more surprises"),
+    "lily": ("illness", 0.75, "Fish fall ill 25% less often"),
+    "lantern": ("bond", 1.25, "Pairs bond 25% faster"),
+    "island": ("focus", 1, "+1 focus from good training"),
+    "stonelamp": ("strength", 1, "+1 strength from good training"),
+    "moongate": ("eggs", 0.85, "Eggs hatch 15% sooner"),
+    "goldbetta": ("prize", 1.1, "10% bigger prizes in every contest")}
 UPGRADES = {**{key: (name, price) for key, name, price, _ in PELLETS[1:]},
             "snail": ("Snail (collects coins)", 100),
             "hermit": ("Hermit crab (collects coins, a bit faster)", 250),
-            "ghostcrab": ("Red crab (collects coins, the fastest)", 600),
+            "ghostcrab": ("Red crab (collects coins, very fast)", 600),
+            "prawn": ("Prawn (the fastest, leaps to catch falling coins)", 1200),
             "autofeeder": ("Auto feeder (feeds every fish in the tank)", 1000)}
-HELPERS = {"snail": "Snail", "hermit": "Hermit crab", "ghostcrab": "Red crab"}      # the coin collectors
+HELPERS = {"snail": "Snail", "hermit": "Hermit crab", "ghostcrab": "Red crab", "prawn": "Prawn"}      # the coin collectors
 PELLET = "pellet"          # the free, endless food, at whatever stage you have bought
 # buff food: (name, price of a pack, pieces in it, what it does).  Bought again and again.
 TREATS = {"bloodworm": ("Bloodworm", 120, 10, "coins twice as fast"),
@@ -224,6 +241,9 @@ class Pet:
         self.sex = sex if sex in SEXES else random.choice(SEXES)
         self.ribbons = ribbons           # fish shows it has won
         self.parents = []                # their names, if it was bred here
+        self.id, self.parent_ids = 0, []      # who it is, and they are, in the family (legacy.py); 0: nobody
+        self.days = 0                    # as an adult
+        self.swum, self.swum_day = 0.0, ""    # seconds in the water on this date
         self.fry = 0.0                   # seconds left as a tiny fry, just hatched
         self.love = 0                    # affection for you, 0 to LOVE_MAX
         self.petted = None               # when a click last counted
@@ -235,6 +255,7 @@ class Pet:
         self.rank = 0                    # the highest tournament level it may enter
         self.trophies = {}               # "level:place" -> how many
         self.race_rank, self.race_trophies = 0, {}      # the same, for races
+        self.entries = "", frozenset()    # the day, and the cups and races it was in then
         self.ill = False                 # under the weather, until it has been in fish care
         self.care_until, self.well_until = 0.0, 0.0     # when that ends (0: not in care), and it can fall ill again
 
@@ -248,6 +269,15 @@ class Pet:
     @property
     def bonded(self):
         return self.love >= BONDED
+
+    @property
+    def elder(self):
+        return self.days >= legacy.ELDER_AT
+
+    @property
+    def leaving(self):
+        """Ready to go back to nature: it only waits for you to say goodbye."""
+        return self.days >= legacy.RETIRE_AT
 
     @property
     def sign(self):
@@ -440,19 +470,27 @@ class Game:
         self.sandbox = False
         self.rooms = 0                   # places bought on top of MAX_FISH
         self.rng = random.Random()
+        self.next_id, self.past = 1, {}  # the family: fish that have left, by their number (legacy.py)
+        self.tally = {"born": 0, "shows": 0}      # babies, and fish shows won, ever
+        self.stars, self.rank = set(), 0      # goals reached, and the rank you have celebrated
+        self.card_at = 0.0               # when the next postcard comes
         self.starter()                   # you start with a pair
         self.bought = {}                 # type -> how many you ever bought, for its price
         self.owned = set()               # upgrades and decorations
         self.decor = {}                  # kind -> x position
+        self.decor_y = {}                # and how high, for those that float
         self.decor_hidden = set()        # decorations you own but put away
         self.hotkey = "ctrl+alt+f"
+        self.food_key = "ctrl+alt+g"     # changes what you feed with
         self.size = 1.0
         self.show_names = True
         self.sound = True                # chimes when you pick up coins
+        self.sfx = True                  # and all other sounds: the menu, food, training, contests
         self.hostile = True              # a crab raids the floor now and then, and algae grows
         self.murk = 0                    # patches of algae in the tank now: they make fish hungry sooner
         self.helpers_hidden = set()      # coin collectors you own but put away
         self.daily_day, self.daily = "", []      # today's fish for sale
+        self.restocked = 0               # how many times you paid for new ones today
         self.daily_background = None     # today's wallpaper for sale: {"key", "price"}, or None
         self.backgrounds = set()         # wallpapers you own
         self.wallpaper = ""              # the one on your desktop; "" is your own, from before
@@ -538,7 +576,7 @@ class Game:
     def fresh_start(self, now):
         """A new game with the same settings: nothing earned, bought or raised is kept."""
         new = Game(now)
-        for setting in ("hotkey", "size", "show_names", "sound", "hostile", "surprises", "original_wallpaper", "auto_breed"):
+        for setting in ("hotkey", "food_key", "size", "show_names", "sound", "sfx", "hostile", "surprises", "original_wallpaper", "auto_breed"):
             setattr(new, setting, getattr(self, setting))
         return new
 
@@ -639,7 +677,7 @@ class Game:
 
     def can_enter(self, pet, n=0):
         """Each show takes one fish of yours; the same fish may go to all of them."""
-        return (not self.sandbox and pet in self.own and pet.shown and pet.stage == "adult" and not pet.unfit
+        return (not self.sandbox and pet in self.own and pet.shown and pet.stage == "adult" and not pet.unfit and not pet.leaving
                 and pet.hunger < PECKISH and n < len(self.shows) and not self.shows[n]["result"])
 
     def look_cards(self, pet, n=0):
@@ -663,6 +701,7 @@ class Game:
         self.progress_quest("show")
         if place == 1:
             pet.ribbons += 1
+            self.tally["shows"] += 1
         board = sorted([{"title": r["title"], "score": r["score"], "mine": False} for r in show["rivals"]] +
                        [{"title": f"{pet.name} ({genes.title(pet.genome)})", "score": score, "mine": True}],
                        key=lambda b: (-b["score"], not b["mine"]))
@@ -741,7 +780,7 @@ class Game:
     def refresh_quests(self, now):
         """New quests each day (your PC's date); one you have switched off is swapped for another.
         True on a new day."""
-        day = time.strftime("%Y-%m-%d", time.localtime(now))
+        day = contest.today(now)
         new = day != self.quests_day
         if new:
             self.quests, self.quests_day = [], day
@@ -867,7 +906,7 @@ class Game:
 
     def matches(self, pet, order):
         """Would the customer take this fish?  A healthy adult of your own that is what they asked for."""
-        if self.sandbox or pet not in self.own or pet.stage != "adult" or pet.unfit:
+        if self.sandbox or pet not in self.own or pet.stage != "adult" or pet.unfit or pet.leaving:
             return False
         return (order["type"] in (None, genes.type_of(pet.genome))
                 and order["pattern"] in (None, genes.phenotype(pet.genome)["pattern"]))
@@ -880,7 +919,7 @@ class Game:
         if order not in self.orders or not self.matches(pet, order):
             return 0
         pay = self.order_pay(pet, order)
-        if not self.release(pet):
+        if not self.release(pet, "customer"):
             return 0
         self.orders.remove(order)
         self.coins += pay
@@ -924,7 +963,7 @@ class Game:
     # ------------------------------------------------------------ time
     def tick(self, now, away=False, watched=False):
         """Advance to `now`; returns (event, pet) pairs: "hungry", "sick", or the coin dropped
-        ("bronze", "silver", "gold", "diamond"), "grown" out of the fry stage, or "grew" a stage or
+        ("bronze", "silver", "gold", "diamond"), "elder" and "leaving" (legacy.py), "grown" out of the fry stage, or "grew" a stage or
         "surprise" (a mystery fish did) on a meal from the auto feeder.
         away: the player can't see the tank (fullscreen), so no fish can get sick.
         watched: the tank is on screen, so the auto feeder asks for a real pellet ("feed")."""
@@ -949,6 +988,7 @@ class Game:
         if self.boon("rest") > 1:                       # on top of what comes back by itself
             for pet in self.own:
                 contest.rest(pet, dt * (self.boon("rest") - 1), now)
+        day = contest.today(now)
         for pet in self.tank:                           # one in fish care is looked after: everything waits
             gone = away or dt > GAP
             if gone:                                    # hunger stops at "hungry"
@@ -961,10 +1001,13 @@ class Game:
                 else:
                     events += self.auto_feed(pet)
             if not gone:
+                came = legacy.swim(pet, dt, day)
+                if came:
+                    events.append((came, pet))
                 if not pet.sick and pet.hunger >= SICK:
                     pet.sick = True
                     events.append(("sick", pet))
-                if not pet.unfit and pet.hunger < PECKISH and pet.stage in STAGE_COIN:
+                if not pet.unfit and not pet.leaving and pet.hunger < PECKISH and pet.stage in STAGE_COIN:
                     if not pet.coin_need:                   # first time: start part-way through
                         pet.coin_need = self.coin_wait(pet)
                         pet.coin_clock += self.rng.uniform(0, pet.coin_need * 0.6)
@@ -975,7 +1018,7 @@ class Game:
                         pet.coin_clock -= pet.coin_need
                         pet.coin_need = self.coin_wait(pet)
                         events.append((self.drop(pet), pet))
-                if not pet.unfit and pet.hunger < PECKISH:
+                if not pet.unfit and not pet.leaving and pet.hunger < PECKISH:
                     events += self.extras(pet, dt)
                 pet.buffs = {k: left - dt for k, left in pet.buffs.items() if left > dt}
                 if pet.fry > 0:
@@ -1103,8 +1146,8 @@ class Game:
     @staticmethod
     def needs(item):
         """The upgrade to buy before this one, or None."""
-        if item in ("hermit", "ghostcrab"):
-            return "snail" if item == "hermit" else "hermit"
+        if item in list(HELPERS)[1:]:
+            return list(HELPERS)[list(HELPERS).index(item) - 1]
         keys = [row[0] for row in PELLETS]
         return keys[keys.index(item) - 1] if item in keys[2:] else None
 
@@ -1163,6 +1206,17 @@ class Game:
             self.feed = PELLET
         return kind
 
+    @property
+    def foods(self):
+        """What you can feed with now: pellets, and the buff food you have."""
+        return [PELLET] + ([] if self.sandbox else [k for k in TREATS if self.food.get(k)])
+
+    def next_food(self, by=1):
+        """The next of them, round and round."""
+        foods = self.foods
+        self.feed = foods[(foods.index(self.feed) + by) % len(foods) if self.feed in foods else 0]
+        return self.feed
+
     def return_food(self, kind):
         """A treat nobody ate goes back in the tin."""
         if kind in TREATS:
@@ -1184,8 +1238,14 @@ class Game:
         genome = genome or genes.random_fish(kind, self.rng)
         pet = Pet(kind, self.default_name(), shown=len(self.housed) < self.capacity, genome=genome,
                   nature=self.pick_nature(self.fish))
+        self.enrol(pet)
         self.fish.append(pet)
         return pet
+
+    def enrol(self, pet):
+        """Its own number in the family (play fish have none)."""
+        if not self.sandbox:
+            pet.id, self.next_id = self.next_id, self.next_id + 1
 
     def pick_nature(self, pets):
         """A personality the fewest of these fish have, so a tank is a mixed bunch."""
@@ -1282,7 +1342,7 @@ class Game:
         if self.sandbox:
             return 0
         value = self.sell_value(pet)
-        if not self.release(pet):
+        if not self.release(pet, "sold"):
             return 0
         self.coins += value
         return value
@@ -1290,7 +1350,7 @@ class Game:
     # ------------------------------------------------------------ room in the tank
     @property
     def capacity(self):
-        return MAX_FISH + self.rooms
+        return MAX_FISH + self.rooms + legacy.places(self)
 
     @property
     def room_price(self):
@@ -1309,7 +1369,7 @@ class Game:
         return 0 if self.sandbox else BREED_COST
 
     def can_parent(self, pet):
-        return pet in self.fish and pet.stage == "adult" and not pet.unfit
+        return pet in self.fish and pet.stage == "adult" and not pet.unfit and not pet.leaving
 
     def partners(self, pet):
         """Who this fish can have a baby with: the one it is paired with, or anyone in the sandbox."""
@@ -1327,7 +1387,8 @@ class Game:
         self.coins -= self.breed_cost
         baby = self.new_fish(BRED, genes.breed(mum.genome, dad.genome, self.rng))
         baby.stats = contest.inherit(mum.stats, dad.stats, self.rng)
-        baby.parents = [mum.name, dad.name]
+        baby.parents, baby.parent_ids = [mum.name, dad.name], [mum.id, dad.id]
+        self.tally["born"] += not self.sandbox
         return baby
 
     def code_price(self, genome):
@@ -1353,6 +1414,7 @@ class Game:
         pairs.record(self, owner, partner)["bred"] = now + pairs.BREED_REST
         self.clutch = {"owner": owner.name, "genes": genes.breed(owner.genome, partner.genome, self.rng),
                        "ready": now + wait, "wait": wait, "x": int(x), "parents": [owner.name, partner.name],
+                       "parent_ids": [owner.id, partner.id],
                        "stats": contest.inherit(owner.stats, partner.stats, self.rng)}
         return self.clutch
 
@@ -1362,6 +1424,8 @@ class Game:
             return None
         baby = self.new_fish(BRED, self.clutch["genes"])
         baby.fry, baby.parents = FRY_TIME, self.clutch["parents"]
+        baby.parent_ids = self.clutch.get("parent_ids", [])
+        self.tally["born"] += 1
         baby.stats = self.clutch.get("stats") or baby.stats
         self.clutch = self.keeper = None
         return baby
@@ -1416,8 +1480,9 @@ class Game:
         return bool(genome)
 
     def can_toggle(self, pet):
-        """At least one fish stays in the tank, and no more than it has places for."""
-        return self.can_spare(pet) if pet.shown else len(self.housed) < self.capacity
+        """At least one fish stays in the tank, and no more than it has places for.  One that is ready to
+        leave can't be put away for later."""
+        return self.can_spare(pet) and not pet.leaving if pet.shown else len(self.housed) < self.capacity
 
     def can_spare(self, pet):
         """Would another fish still swim in the tank without this one?"""
@@ -1440,20 +1505,27 @@ class Game:
         if self.clutch and pet is self.keeper:
             self.clutch["owner"] = pet.name
 
-    def release(self, pet):
-        """Give a fish away for good. The last one in the tank stays."""
-        if pet not in self.fish or not self.can_spare(pet):
+    def release(self, pet, fate="released"):
+        """Give a fish away for good. The last one in the tank stays, and one that is ready to leave has a
+        farewell instead (legacy.py)."""
+        if pet not in self.fish or not self.can_spare(pet) or pet.leaving:
             return False
+        if not self.sandbox:
+            legacy.remember(self, pet, fate)
+        self.drop_out(pet)
+        return True
+
+    def drop_out(self, pet):
+        """It is gone, and from all it was part of."""
         self.fish.remove(pet)
         pairs.forget(self, pet)
         if pet is self.cup_pet:                       # gone: it can't finish its tournament
             self.cup = self.cup_pet = None
-        return True
 
     def buy(self, item):
         """An upgrade or decoration."""
         price = CATALOG[item][1]
-        if self.sandbox or item in self.owned or self.coins < price:
+        if self.sandbox or item in self.owned or item in GIFTS or self.coins < price:
             return False
         if self.needs(item) and self.needs(item) not in self.owned:
             return False
@@ -1461,6 +1533,8 @@ class Game:
         self.owned.add(item)
         self.helpers_hidden.discard(item)
         return True
+
+    decor_sold, collectors = tuple(k for k in DECOR if k not in GIFTS), tuple(HELPERS)      # what counts for a star
 
     @property
     def helpers(self):
@@ -1490,9 +1564,27 @@ class Game:
         day = time.strftime("%Y-%m-%d", time.localtime(now))
         if day == self.daily_day:
             return False
-        self.daily_day, self.daily = day, [self.offer() for _ in range(self.rng.randint(*DAILY_COUNT))]
+        self.daily_day, self.restocked, self.packs = day, 0, {}
+        self.stock()
+        return True
+
+    def stock(self):
+        self.daily = [self.offer() for _ in range(self.rng.randint(*DAILY_COUNT))]
         self.daily_background = self.offer_background()
-        self.packs = {}
+
+    @property
+    def restock_price(self):
+        """What the next refresh of today's shop costs, or None: no more until tomorrow."""
+        return RESTOCK[self.restocked] if self.restocked < len(RESTOCK) else None
+
+    def restock(self):
+        """Other fish and another wallpaper, today.  The pack limits stay as they are.  True if it was done."""
+        price = self.restock_price
+        if self.sandbox or price is None or self.coins < price:
+            return False
+        self.coins -= price
+        self.restocked += 1
+        self.stock()
         return True
 
     def offer(self):
@@ -1519,13 +1611,15 @@ class Game:
         left = [k for k in BACKGROUNDS if k not in self.backgrounds]
         if not left:
             return None
+        if self.daily_background and len(left) > 1:              # not the same one again
+            left = [k for k in left if k != self.daily_background["key"]]
         key = self.rng.choice(left)
         price = BACKGROUNDS[key][1] * self.rng.uniform(1 - DAILY_HAGGLE, 1 + DAILY_HAGGLE)
         return {"key": key, "price": 5 * round(price / 5)}
 
     def buy_background(self):
         """Buys today's wallpaper and puts it on, whenever you last switched.  Returns its key, or None.
-        Only one is sold a day."""
+        Then there is no other until tomorrow, or until you pay for one (restock)."""
         offer = self.daily_background
         if self.sandbox or not offer or self.coins < offer["price"]:
             return None
@@ -1561,16 +1655,19 @@ class Game:
                      "gift": p.gift_clock, "find": p.find_clock, "nibbles": p.nibbles, "stats": p.stats,
                      "ill": p.ill, "care_until": p.care_until, "well_until": p.well_until,
                      "stamina": p.stamina, "stamina_at": p.stamina_at, "rank": p.rank, "trophies": p.trophies,
-                     "race_rank": p.race_rank, "race_trophies": p.race_trophies} for p in pets]
+                     "race_rank": p.race_rank, "race_trophies": p.race_trophies,
+                     "entries": [p.entries[0], sorted(p.entries[1])], "id": p.id, "parent_ids": p.parent_ids,
+                     "days": p.days, "swum": p.swum, "swum_day": p.swum_day} for p in pets]
 
         clutch = self.clutch and {**self.clutch, "keeper": self.own.index(self.keeper)
                                   if self.keeper in self.own else None}
         cup = self.cup and self.cup_pet in self.own and {**self.cup, "pet": self.own.index(self.cup_pet)}
-        data = {"version": 3, "cup": cup or None, "rivals": self.rivals, "races": self.races, "coins": self.coins, "owned": sorted(self.owned), "decor": self.decor,
+        data = {"version": 3, "cup": cup or None, "rivals": self.rivals, "races": self.races, "coins": self.coins, "owned": sorted(self.owned), "decor": self.decor, "decor_y": self.decor_y,
                 "hotkey": self.hotkey, "size": self.size, "show_names": self.show_names, "sound": self.sound,
+                "food_key": self.food_key, "sfx": self.sfx,
                 "hostile": self.hostile,
                 "helpers_hidden": sorted(self.helpers_hidden), "decor_hidden": sorted(self.decor_hidden),
-                "daily": {"day": self.daily_day, "offers": self.daily, "background": self.daily_background},
+                "daily": {"day": self.daily_day, "offers": self.daily, "background": self.daily_background, "restocked": self.restocked},
                 "backgrounds": sorted(self.backgrounds), "wallpaper": self.wallpaper, "wall_until": self.wall_until,
                 "bonds": pairs.write(self, self.last), "auto_breed": self.auto_breed,
                 "original_wallpaper": self.original_wallpaper,
@@ -1579,6 +1676,7 @@ class Game:
                 "theme": {"mode": self.theme_mode, "done": self.theme_done, **self.theme_picks},
                 "orders": self.orders, "orders_day": self.orders_day, "skip_day": self.skip_day,
                 "steps": self.steps, "quests": self.quests, "quests_day": self.quests_day, "rewards": self.unpaid,
+                "past": self.past, "tally": self.tally, "stars": sorted(self.stars), "rank": self.rank, "card_at": self.card_at,
                 "claimed": sorted(self.claimed), "surprises": self.surprises,
                 "last": self.last, "fish": entries(self.own), "sandbox": entries(self.play)}
         with open(path + ".tmp", "w", encoding="utf-8") as f:
@@ -1599,6 +1697,7 @@ class Game:
             else:                                     # version 1: one fish at the top level
                 entries = [{**data, "kind": data["fish"]}]
             game.rooms = number(data, "rooms", 0)              # before the fish: they need places
+            game.rank = min(number(data, "rank", 0), len(legacy.RANKS) - 1)      # and these come with some
 
             def balance(sexes):
                 """An older save: hand out the rarer sex, so there are pairs to breed."""
@@ -1624,6 +1723,9 @@ class Game:
                                     number(p, "earned", 0), genome, nature))
                     pets[-1].ribbons = min(number(p, "ribbons", 0), 999)
                     pets[-1].parents = [clean_name(n) for n in p.get("parents") or []][:2]
+                    pets[-1].id, pets[-1].parent_ids = number(p, "id", 0), legacy.read_ids(p.get("parent_ids"))
+                    pets[-1].days = min(number(p, "days", 0), legacy.RETIRE_AT)
+                    pets[-1].swum, pets[-1].swum_day = number(p, "swum", 0.0, float), str(p.get("swum_day") or "")
                     pets[-1].fry = min(number(p, "fry", 0.0, float), FRY_TIME)
                     pets[-1].love = min(number(p, "love", 0), LOVE_MAX)
                     pets[-1].gift_clock = min(number(p, "gift", 0.0, float), GIFT_EVERY)
@@ -1640,6 +1742,7 @@ class Game:
                     pet.trophies = contest.read_trophies(p.get("trophies"))
                     pet.race_rank = min(number(p, "race_rank", 0), len(contest.LEVELS) - 1)
                     pet.race_trophies = contest.read_trophies(p.get("race_trophies"))
+                    pet.entries = contest.read_entries(p.get("entries"))
                     # never longer than from now: the clock may have been changed
                     pet.care_until = min(number(p, "care_until", 0.0, float), now + CARE_TIME)
                     pet.well_until = min(number(p, "well_until", 0.0, float), now + WELL_FOR)
@@ -1652,14 +1755,39 @@ class Game:
             game.own = []
             read(entries, game.own)
             read(data.get("sandbox") or [], game.play)
+            game.past = legacy.read_past(data.get("past"))
+            taken = set(game.past)
+            for pet in game.own:                       # an older save, or a damaged one: a new number for those without
+                pet.id = 0 if pet.id in taken else pet.id
+                taken.add(pet.id)
+            eggs = data.get("clutch") if isinstance(data.get("clutch"), dict) else {}
+            named = [i for p in game.own for i in p.parent_ids] + [i for r in game.past.values() for i in r["parents"]]
+            game.next_id = max([0, *taken, *named, *legacy.read_ids(eggs.get("parent_ids"))]) + 1
+            for pet in game.own:
+                if not pet.id:
+                    game.enrol(pet)
+            if entries and not any(isinstance(p, dict) and "parent_ids" in p for p in entries):
+                legacy.find_parents(game.own)          # from before there was a family tree
             if not game.own:
                 game.starter()
+            seen = data.get("tally") if isinstance(data.get("tally"), dict) else {}
+            game.tally = {"born": number(seen, "born", sum(bool(p.parents) for p in game.own)),
+                          "shows": number(seen, "shows", sum(p.ribbons for p in game.own))}
+            known_goals, starred = {row[0] for row in legacy.GOALS}, data.get("stars")
+            game.stars = {k for k in starred if isinstance(k, str) and k in known_goals} if isinstance(starred, list) else set()
+            game.card_at = min(number(data, "card_at", 0.0, float), now + legacy.CARD_EVERY[1])
             game.bought = {k: number(data["bought"], k, 0) for k in data.get("bought") or {} if k in FISH}
             game.decor = {k: number(data["decor"], k, 0) for k in data.get("decor") or {} if k in DECOR}
+            heights = data.get("decor_y")
+            game.decor_y = {k: number(heights, k, 0) for k in heights if k in FLOATING} if isinstance(heights, dict) else {}
             game.hotkey = str(data.get("hotkey") or game.hotkey)
+            game.food_key = str(data.get("food_key") or game.food_key)
+            if game.food_key == game.hotkey:             # you had already given that one to the feeder
+                game.food_key = "ctrl+alt+f"
             game.size = data.get("size") if data.get("size") in SIZES else 1.0
             game.show_names = bool(data.get("show_names", True))
             game.sound = bool(data.get("sound", True))
+            game.sfx = bool(data.get("sfx", game.sound))      # an older save had one switch for all
             game.hostile = bool(data.get("hostile", True))
             hidden = data.get("helpers_hidden",       # an older save had one collector, shown or not
                               [] if data.get("helper_shown", True) else list(HELPERS))
@@ -1715,6 +1843,7 @@ class Game:
                                        "ready": float(clutch["ready"]),
                                        "wait": number(clutch, "wait", EGG_TIME) or EGG_TIME, "x": int(clutch["x"]),
                                        "parents": [clean_name(n) for n in clutch.get("parents") or []][:2],
+                                       "parent_ids": legacy.read_ids(clutch.get("parent_ids")),
                                        "stats": contest.read_stats(clutch.get("stats"))}
                         at, named = clutch.get("keeper"), [p for p in game.own if p.name == game.clutch["owner"]]
                         if type(at) is int and 0 <= at < len(game.own) and game.own[at] in named:
@@ -1737,6 +1866,7 @@ class Game:
                 game.shows = []
             daily = data.get("daily", {})
             game.daily_day = str(daily.get("day", ""))
+            game.restocked = min(number(daily, "restocked", 0), len(RESTOCK))
             game.daily = [{"genes": genome, "stage": o["stage"], "price": max(1, int(o["price"])),
                            "sex": o["sex"] if o.get("sex") in SEXES else game.rng.choice(SEXES)}
                           for o in daily.get("offers", [])[:DAILY_COUNT[1]]

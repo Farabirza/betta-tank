@@ -11,6 +11,7 @@ import time
 import tkinter as tk
 from tkinter import font as tkfont
 
+import aura
 import contest
 import game as g
 import genes
@@ -29,7 +30,7 @@ LINGER = 9                     # seconds it goes on moving after the result
 MEDALS = {"gold": "#f2c14e", "silver": "#c4c8d4", "bronze": "#cd8b55"}
 ARENA = os.path.join(paths.BUNDLE, "sprites", "arena")
 ITEMS = os.path.join(paths.BUNDLE, "sprites", "items")
-FLAMES = ("#ffe08a", "#ffb04a", "#ff7a3a", "#f2503a")
+CHARGE = .42                   # seconds a fish powers up before a breakthrough: as long as in its sound
 CONFETTI = ("#f2c14e", "#ff7a6a", "#6fd3ff", "#8fe388", "#d79bff", "#ffffff")
 
 
@@ -564,6 +565,13 @@ class Workout(Stage):
         self.end = self.over + self.LEAVE
         self.frame, self.hits, self.swing, self.hoops = 0.0, 0, (0.0, -9.0), {}
         self.bar = float(session["before"])
+        self.since, self.lit_up, self.aura = None, False, None       # for a breakthrough: when it began to power up
+        if session["boost"] > 1:
+            self.look = aura.LOOKS[session["boost"]]
+            try:
+                self.aura = aura.Aura(self.win, os.path.join(paths.art_dir(app.art_for(pet)), pet.stage), session["boost"])
+            except (ImportError, OSError):       # no Pillow: it glows, but without flames
+                pass
         self.open()
 
     def go(self):
@@ -588,7 +596,7 @@ class Workout(Stage):
             self.jolt, self.hold = 11, .13
             self.burst = ("royal" if self.session["boost"] == 3 else "gourmet", self.t, x, y)
             self.sound("last_hit")
-            self.spray(x, y, 40, FLAMES, 420, .8, size=8)
+            self.spray(x, y, 40, self.look["sparks"], 420, .8, size=8)
         elif wrong:
             self.sound("slump")
             self.spray(x - 40, y, 8, ("#9fb4c8", "#d6e4ee"), 120, .7)
@@ -627,10 +635,16 @@ class Workout(Stage):
         self.frame += dt * beat
         fired = self.session["boost"] > 1 and t >= self.ENTER + self.GO * (self.GOES - 1)
         if fired:
-            self.blaze(dt, x, y)
+            if self.since is None:
+                self.ignite()
+            self.shout()
             self.frame += dt * 14
-        self.fish("fish", self.art, x, y, 1, self.frame, anim, flare or fired)
+        elif self.aura:
+            self.aura.step()                     # its flames, one picture at a time
+        left, top, image = self.fish("fish", self.art, x, y, 1, self.frame, anim, flare or fired)
         self.front()
+        if fired:
+            self.powered(left, top, image)
         self.draw_burst()
         if self.session["unwell"] and t > slump + .5:
             for k in range(3):                   # seeing stars
@@ -640,18 +654,83 @@ class Workout(Stage):
         if self.done and not failed:
             self.rain(dt * .5)
 
-    def blaze(self, dt, x, y):
-        """A breakthrough: the last go is done on fire."""
-        begin = self.ENTER + self.GO * (self.GOES - 1)
-        if self.t < self.over:
-            self.words("caption", WIDTH / 2, 106, "FIRED UP!", 14 + 26 * spring((self.t - begin) / .28), "#ffb04a")
-            self.lift("caption")
+    # ------------------------------------------------------------ a breakthrough
+    def ignite(self):
+        """Time stands still while it powers up.  (Skipped ahead: it is alight already.)"""
+        self.since = self.clock - (9 if self.quiet else 0)
+        if not self.quiet:
+            self.hold = CHARGE + .2
+            self.sound(f"charge_{self.session['boost']}")
+
+    def powered(self, x, y, image):
+        """The last go is done in flames.  The fish is there already, with its upper left corner here."""
+        age, boost, look = self.clock - self.since, self.session["boost"], self.look
+        cx, cy, n = x + image.width() / 2, y + image.height() / 2, int(self.frame) % aura.FRAMES
+        alight, beat = age - CHARGE, int(self.clock * 12)
+        self.put("dim", 0, 0, self.app.picture(ARENA, f"aura_dim_{1 if self.t > self.end else min(3, int(age / .3 * 4))}.png"))
+        behind = ["dim"]
+        if alight > 0:
+            self.put("rays", cx - 280, cy - 280, self.app.picture(ARENA, f"aura_rays_{boost}_{beat % 6}.png"))
+            self.put("halo", cx - 160, cy - 165, self.app.picture(ARENA, f"aura_halo_{boost}_{beat % 4}.png"))
+            behind += ["rays", "halo"]
+        if self.aura and age > .12:
+            kind = "low" if alight < .05 else "high" if alight < .53 else "full"
+            self.put("aura", x - aura.LEFT, y - aura.TOP, self.aura.get(kind, n))
+            flash = -.06 < alight < .02
+            self.put("fish", x, y, self.aura.get("flash", 0) if flash else self.aura.get("lit", n))
+            if flash:
+                self.hide(("fish", "flare"))
+        # what it works with stays in the light, and what tells you something in front of everything
+        self.lift(*behind, *(("hoop", k) for k in range(self.GOES)), "pearl", *(("ring", k) for k in range(3)),
+                  "aura", "fish", ("fish", "flare"), *(("rim", k) for k in range(self.GOES)))
+        self.power_up(age, cx, cy)
+        self.lift("burst")
+        for s in self.sparks:
+            self.canvas.tag_raise(s[0])
+        self.lift("plate", "groove", "full", "had", "task", "points", "ribbon", "caption")
+        if alight > 0 and not self.lit_up:
+            self.lit_up = True
+            self.jolt = 11
+            self.spray(cx, cy, 34, look["sparks"], 460, .8, size=9)
+        if alight > 0:                               # embers
+            for _ in range(boost - 1):
+                if random.random() < .8:
+                    self.spray(cx + random.uniform(-.55, .55) * image.width(), cy + random.uniform(-20, 34), 1, look["sparks"], 50, .85,
+                               fall=-300, size=8)
+
+    def power_up(self, age, cx, cy):
+        """Sparks are drawn in, then rings go out; and small lightning round it for a triple."""
+        look, away = self.look, (-9, -9, -8, -8)
+        for k in range(18):
+            q = (age / .4 + k * .055) % 1
+            far, a = 30 + 170 * (1 - q) ** 1.4, k * 2.399
+            x, y = cx + far * math.cos(a), cy + far * .7 * math.sin(a)
+            self.shape(("drawn", k), "rectangle", *((x - 3, y - 3, x + 3, y + 3) if age < CHARGE - .04 else away), fill=look["sparks"][k % 3], outline="")
+        for k, colour in enumerate(("#ffffff", *look["sparks"][1:3])):
+            q = (age - CHARGE - .07 * k) / .5
+            r = 20 + 330 * ease_out(q)
+            self.shape(("shock", k), "oval", *((cx - r, cy - r * .72, cx + r, cy + r * .72) if 0 < q < 1 else away), outline=colour,
+                       width=max(1, 11 * (1 - clip(q))))
+        beat = int(self.clock * 13)
+        for k in range(3 if self.session["boost"] == 3 else 0):
+            points = away
+            if age > CHARGE + .08 and (beat + k * 3) % 5 < 2:
+                rng = random.Random(beat * 7 + k)
+                a, points = rng.uniform(0, math.tau), []
+                x, y = cx + 75 * math.cos(a), cy + 42 * math.sin(a)
+                for _ in range(5):
+                    points += [x, y]
+                    x, y = x + math.cos(a) * 13 + rng.uniform(-12, 12), y + math.sin(a) * 13 + rng.uniform(-12, 12)
+            self.shape(("bolt", k), "line", *points, fill="#ffffff" if k else "#ffe98a", width=3)
+        self.lift(*((name, k) for name, count in (("drawn", 18), ("shock", 3), ("bolt", 3)) for k in range(count)))
+
+    def shout(self):
+        since = self.clock - self.since - CHARGE
+        if self.t < self.over and since > 0:
+            size = 14 + (24 if self.session["boost"] == 3 else 26) * spring(since / .3)
+            self.words("caption", WIDTH / 2, 104, self.look["caption"], size, self.look["words"])
         elif not self.done:
             self.words("caption", -900, 0, "", 14)
-        if random.random() < dt * (60 if self.session["boost"] == 3 else 38):
-            long = self.art[1][0]
-            self.spray(x - random.uniform(.1, .95) * long, y + random.uniform(-26, 22), 2, FLAMES, 60, .7, fall=-260,
-                       size=9)
 
     # ------------------------------------------------------------ the exercises: where its mouth is
     def strength(self, n, p):

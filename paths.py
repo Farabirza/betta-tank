@@ -22,6 +22,11 @@ def art_dir(art):
     return os.path.join(BUNDLE, "sprites", art)
 
 
+def portrait(art):
+    """The picture that is kept of a fish that has left."""
+    return os.path.join(DATA, "portraits", art + ".png")
+
+
 def background_file(filename):
     """A wallpaper picture that ships with the game."""
     return os.path.join(BUNDLE, "background", filename)

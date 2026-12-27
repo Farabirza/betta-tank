@@ -6,7 +6,7 @@ Run:  python tools/slice_items.py      (needs Pillow and numpy, only to build)
 - source/items_pests.webp   daphnia, mealworm (its two algae pictures are no longer used)
 - source/items_goods.webp   bloodworm, brine shrimp (labels are ignored; its four decorations
                             are no longer used: slice_decor.py cuts the new ones)
-- source/crab.webp          the crab raider, a ghost crab: a 4 x 4 green-screen sheet, cut to crab_0..15.png
+(The wild crab is made by slice_more.py.)
 
 Each picture is found on the sheet, then shrunk to fit its size in FIT (width, height) with its
 bottom edge kept.
@@ -27,7 +27,7 @@ SHEETS = {"items_pests": [None, None, "daphnia", "mealworm"],   # None: not used
 FIT = {"daphnia": (21, 24), "mealworm": (30, 12),
        "bloodworm": (27, 18), "brineshrimp": (21, 21)}
 ALGAE = (72, 56)
-CRAB = 0.5                  # of the crab sheet: about 75 pixels wide
+CRAB = 0.5                  # of a crab sheet: about 75 pixels wide
 
 
 def runs(flags):
@@ -126,9 +126,6 @@ def main():
     for i, frame in enumerate(algae()):
         frame.save(os.path.join(ITEMS, f"algae_{i}.png"))
     print("algae", frame.size)
-    for i, frame in enumerate(sheets.cut("crab", False, CRAB, steady=True)):
-        frame.save(os.path.join(ITEMS, f"crab_{i}.png"))
-    print("crab", frame.size)
 
 
 if __name__ == "__main__":

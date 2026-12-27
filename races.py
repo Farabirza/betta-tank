@@ -62,6 +62,8 @@ def why_not_race(game, pet, level, now):
         return why
     if level > pet.race_rank:
         return f"place top 3 at {LEVELS[level - 1][0]} first"
+    if contest.entered(pet, f"race:{level}", now):
+        return f"swam the {LEVELS[level][0]} race today: again tomorrow"
     if contest.stamina(pet, now) < LEVELS[level][1]:
         return f"too tired: needs {LEVELS[level][1]} stamina"
     return ""
@@ -75,6 +77,7 @@ def race(game, pet, level, kinds, names):
     name, cost, prizes, _, course = LEVELS[level]
     swimmers = [contest.entrant(game, pet, now)] + field(game, level, kinds, names)
     contest.spend(pet, cost, now)
+    contest.note_entry(pet, f"race:{level}", now)
     game.races += 1
     runs = [swim(s, course, game.rng) for s in swimmers]
     order = sorted(range(len(swimmers)), key=lambda n: sum(runs[n][0]))

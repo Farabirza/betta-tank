@@ -139,6 +139,8 @@ def why_not_breed(game, a, b, now):
             return f"{pet.name} is not in the tank"
         if pet.unfit:
             return f"{pet.name} is {contest.unfit(pet)}"
+        if pet.leaving:
+            return f"{pet.name} is ready to go back to nature"
         if pet.mood != "Full":
             return f"{pet.name} needs to eat"
     left = look(game, a, b)["bred"] - now
