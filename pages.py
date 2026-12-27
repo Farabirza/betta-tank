@@ -234,7 +234,7 @@ class FishInfo:
             self.line("Mood", lambda: contest.MOODS[contest.form(game, pet, time.time())[1]][0])
             self.line("Level", lambda: f"{contest.LEVELS[pet.rank][0]}, races: {races.LEVELS[pet.race_rank][0]}")
             self.line("Trophies", lambda: self.trophies(pet))
-            self.line("Invaders beaten", lambda: str(pet.defended) if pet.defended else "none yet")
+            self.line("Invaders", lambda: f"{pet.defended} driven away" if pet.defended else "none driven away yet")
             shelf, state = tk.Frame(self.info, bg=PAPER), []
             shelf.pack(fill="x")
 

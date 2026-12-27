@@ -360,6 +360,33 @@ class InTheTank(AppCase):
             self.assertEqual(band.under(), [])
         self.assertEqual(self.errors, [])
 
+    def test_flames_never_outlive_their_fish_nor_a_drag(self):
+        for change in ("away", "size", "drag"):
+            app = self.awake()
+            self.fixed((True, 2))
+            band = self.come(app)
+            self.swim(app, 30, lambda: band.phase == "prowl")
+            fish = app.fishes[0]
+            band.send(fish.pet, self.now)
+            self.assertTrue(self.swim(app, 30, band.under))
+            self.swim(app, 1)
+            if change == "away":
+                app.set_shown(fish.pet, False)
+            elif change == "size":
+                app.set_size(1.25)
+            else:
+                self.assertTrue(self.swim(app, 30, lambda: not band.fight))
+                fish.press(types.SimpleNamespace(x_root=int(fish.x), y_root=int(fish.y)))
+                self.swim(app, invader.GLOW + 1)
+                self.assertTrue(band.under())
+                fish.drag(types.SimpleNamespace(x_root=int(fish.x) + 5, y_root=int(fish.y)))
+                fish.release(None)
+            self.swim(app, .2)
+            self.assertEqual(band.under(), [], change)
+            self.swim(app, 30, lambda: not band.foe)
+            self.assertEqual((app.game.coins > 500, self.errors), (True, []))
+            self.close()
+
     def test_the_flames_have_hard_edges(self):
         from PIL import Image
         import numpy as np

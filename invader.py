@@ -71,8 +71,6 @@ class Flames:
     def burn(self, age):
         """Once a tick, after the fish has moved."""
         fish = self.fish
-        if fish.look != self.look:                        # you changed the size of the fish
-            return
         plain = not fish.turning and not fish.pet.unfit
         if plain:
             self.n = int(fish.phase) % aura.FRAMES
@@ -80,7 +78,8 @@ class Flames:
         flames = get("low" if age < .4 else "high" if age < 1.0 else "full", self.n)
         if not self.sprite:
             self.sprite = Sprite(self.app.root, flames)
-            for event, do in (("<ButtonPress-1>", fish.press), ("<B1-Motion>", fish.drag), ("<ButtonRelease-1>", fish.release)):
+            for event, do in (("<ButtonPress-1>", fish.press), ("<B1-Motion>", fish.drag), ("<ButtonRelease-1>", fish.release),
+                              ("<Button-3>", lambda e: self.app.stop_feeding() if self.app.overlay else self.app.menu(fish))):
                 self.sprite.canvas.bind(event, do)
         self.sprite.set_image(flames)
         w, h = self.size
@@ -163,9 +162,12 @@ class Band:
         self.fish.breathe(now, len(app.fishes) + 1)
         getattr(self, "on_" + self.phase)(now)
         if self.flames:
-            if self.burning is None:
+            fish = self.flames.fish
+            if fish not in app.fishes or fish.look != self.flames.look:      # gone, or you changed the size of the fish
+                self.douse()
+            elif self.burning is None:
                 self.flames.prepare()
-            elif self.fight or self.clock < self.burning_until:
+            elif self.fight or self.clock < self.burning_until or fish.dragging:      # its window must live to hear you let go
                 self.flames.burn(self.clock - self.burning)
             else:
                 self.douse()
@@ -335,6 +337,7 @@ class Band:
         self.fight = {"pet": pet, "fish": mine, "result": result, "way": way, "x": x, "y": y, "gap": gap, "n": -1, "next": None,
                       "nerve": [100, 100], "start": self.clock}
         mine.calm(now)
+        mine.come_out()                                                 # not behind the castle
         self.hold(mine, now)
         self.go("fight")
         if result["aura"]:
