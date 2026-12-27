@@ -27,7 +27,7 @@ class Race(Stage):
         self.ground = app.picture(ARENA, f"near_{level}.png")
         self.post = app.picture(ARENA, "line.png")
         self.rings = [app.picture(ARENA, f"ring_{half}.png") for half in ("back", "front")]
-        self.fans = [app.picture(ARENA, f"fan_{n}.png") for n in range(6)]
+        self.fans = [app.picture(ARENA, f"fan_{n}.png") for n in range(8)]
         self.result, self.swimmers, self.course = result, result["swimmers"], result["course"]
         self.length = LEG * len(self.course)
         self.art = [self.load(g.Pet(genes.type_of(s["genes"]), s["name"], genome=s["genes"]), size=.5, ahead=True) for s in self.swimmers]
@@ -188,7 +188,7 @@ class Race(Stage):
         for n in range(13):
             hop = abs(math.sin(self.t * (5 + n % 3) + n * 1.7)) * (15 if wild else 5)
             x = (n * 62 - left * 1.3) % wide - 70
-            self.put(("fan", n), x, HEIGHT - 32 - hop + 6 * (n % 2), self.fans[n * 5 % 6])
+            self.put(("fan", n), x, HEIGHT - 32 - hop + 6 * (n % 2), self.fans[n * 5 % 8])
 
     def chart(self, far):
         """The whole course at the top, with everyone on it."""

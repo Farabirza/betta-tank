@@ -8,6 +8,8 @@ from unittest import mock
 
 import contest as c
 import game as g
+import bare_tank
+import pairs
 import races as r
 import rivals
 
@@ -30,6 +32,14 @@ def finish(game):
     return results
 
 
+def setUpModule():
+    bare_tank.start()
+
+
+def tearDownModule():
+    bare_tank.stop()
+
+
 class Stats(unittest.TestCase):
     def test_babies_take_after_their_parents(self):
         strong, weak = {s: 100 for s in c.STATS}, {s: 1 for s in c.STATS}
@@ -44,6 +54,7 @@ class Stats(unittest.TestCase):
         mum = game.new_fish("veiltail")
         dad.sex, mum.sex, mum.xp = "male", "female", 60
         mum.stats = dict(dad.stats)
+        pairs.join(game, dad, mum)
         egg = game.lay(dad, mum, 1000, 500)
         stats = egg["stats"]
         game.sell(mum)

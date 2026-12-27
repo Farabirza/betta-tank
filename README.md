@@ -38,9 +38,9 @@ To quit, right-click the fish or its tray icon and choose **Quit**.
 | Do this | What happens |
 |---|---|
 | `Ctrl+Alt+F` | Feeder on: click to drop pellets. `Esc`, right-click or the shortcut again to stop. It also stops after 30 s without a click. |
-| Right-click a fish | A short menu: status and hunger, feeder, medicine, breed, **Details...**, rename, **More** (share, sell, release, put away), **Take a photo**, **Open menu...**, sandbox |
+| Right-click a fish | A short menu: status and hunger, feeder, medicine, breed, pair, **Fish details...** (a small window with everything about it), rename, **More** (share, sell, release, put away), **Take a photo**, **Open menu...**, sandbox |
 | Right-click the tray icon or the water | Feeder, **Add a fish from a code...**, **Take a photo**, **Open menu...**, sandbox, hide tank, quit |
-| **Open menu...** | The main window, with everything in one place: My fish, Shop (Today, Fish, Made to order, Food, Decor, Upgrades), Quests, Training, Tournament, Races, Rivals, Fish care, Wallpapers, Collection, Fish show, and Tank settings (names, sounds, crab raids, fish size, collectors, theme, shortcut). **Take a photo** is at the bottom of the sidebar and the sandbox switch is at the top |
+| **Open menu...** | The main window, with everything in one place: **My fish** (All fish, Pairs, Fish care), **Shop** (Today, Fish, Made to order, Food, Decor, Upgrades), **Quests**, **Competition** (Training, Tournament, Races, Fish show), **Collection**, **Wallpapers**, and **Tank** settings (names, sounds, crab raids, automatic breeding, fish size, collectors, theme, shortcut). **Take a photo** is at the bottom of the sidebar and the sandbox switch is at the top |
 | Click a coin | Collect it: it bursts into sparks with a chime (switch **Coin sounds** off in the menu) |
 | Click a bubble | Pop it |
 | Click the crab or a patch of algae | Shoo the crab (5 coin bounty), wipe the algae off |
@@ -52,7 +52,7 @@ The feeder shortcut can be changed from the menu.
 
 ## Your fish
 
-- You start with one juvenile Veiltail. Every fish you buy is a **new fish of its own**, with its own
+- You start with a male and a female, one of them only a few meals from being an adult, and 100 coins. Every fish you buy is a **new fish of its own**, with its own
   colours, name, hunger, growth and health.
 - A new tank holds **5 fish**. **Shop > Bigger tank** adds one place at a time, with no limit: the
   first costs 300 coins and each one after that 200 more. Extra fish wait in **My fish**.
@@ -69,10 +69,16 @@ The feeder shortcut can be changed from the menu.
 
 ## Quests
 
-**Open menu... > Quests** has two lists.
+**Open menu... > Quests** has these lists.
 
-**Today's quests** are three things to do yourself, new each day. Each is paid as soon as you finish it, and
-finishing all three pays 100 coins more.
+**First steps** are eight things to try once, in any order, for new players: feed a fish, pick up 5 coins, pet a fish, open
+a surprise, buy a fish, train one, raise one to adult and enter a show. They pay 400 coins together, and the list goes
+away when all are done and claimed. A tank that had only just begun when they arrived also gets the second fish and 100 coins.
+
+**Today's quests** are three things to do yourself, new each day. Finishing all three pays 100 coins more.
+
+A finished quest or first step has a **Claim** button with its coins, and there is one to **claim all**. A red dot by
+**Quests** in the menu says that coins are waiting. They never run out, also not when new quests come the next day.
 
 | Quest | Coins |
 |---|---|
@@ -85,7 +91,7 @@ finishing all three pays 100 coins more.
 | Pop 15 bubbles | 30 |
 | Enter a fish show | 50 |
 
-The pay is multiplied by the number of adults in your tank (up to 10 times), and so is the bonus. The auto
+The pay is multiplied by the number of adults in your tank when you finish it (up to 10 times), and so is the bonus. The auto
 feeder, coin collectors and fish that chase the crab don't count. Nothing is lost if you skip a day.
 
 **Customer requests** are up to two customers, each after a particular fish: a tail, a pattern, or both.
@@ -104,7 +110,8 @@ auto feeder don't count, and affection never fades.
 
 ## Surprises
 
-Every 10 to 20 minutes of tank time, something nice may turn up. Click it before it goes:
+Every 10 to 20 minutes of tank time, something nice may turn up. Click it before it goes. In a new
+tank the first one is a treasure chest, within about 3 minutes, and it always holds coins:
 
 - a **bottle** drifting by (10 to 40 coins)
 - a **treasure chest** sinking to the floor (30 to 80 coins, or a few pieces of buff food)
@@ -116,7 +123,7 @@ Every 10 to 20 minutes of tank time, something nice may turn up. Click it before
 
 Every fish has four stats, **strength, agility, toughness and focus** (up to 100), and **stamina**.
 
-- **Open menu... > Training:** a session costs 20 stamina and coins (10, plus half of the stat it has reached) and
+- **Open menu... > Competition > Training:** a session costs 20 stamina and coins (10, plus half of the stat it has reached) and
   raises one stat, by less as it gets higher. A small window shows it at work: ramming a bag (strength), swimming
   through hoops (agility), holding against a current (toughness) or watching a pearl (focus). The fish must be a fed,
   healthy juvenile or adult that swims in the tank, not one that is put away, guarding eggs or in a tournament.
@@ -130,7 +137,7 @@ Every fish has four stats, **strength, agility, toughness and focus** (up to 100
   it does. A bond lifts the mood; hunger and murky water drag things down.
 - A bred baby starts with part of its parents' stats. Other fish start with random ones.
 
-**Open menu... > Tournament** is a knockout of 8 flare-offs. Nobody gets hurt. Each match opens a small window,
+**Open menu... > Competition > Tournament** is a knockout of 8 flare-offs. Nobody gets hurt. Each match opens a small window,
 in an arena that gets grander with the level; strength, toughness and focus matter most (agility counts in races),
 Feisty fish and giants have a small edge, and there is some luck. Semi-final losers play for bronze. A match is settled before you
 watch it, so closing the window loses nothing.
@@ -145,7 +152,7 @@ watch it, so closing the window loses nothing.
 A **top 3** finish wins a bronze, silver or gold trophy and lets that fish enter the next level. Selling or
 releasing a fish ends its run.
 
-**Open menu... > Races** are for six fish over five legs, in one go. Sprints ask for agility and a little strength,
+**Open menu... > Competition > Races** are for six fish over five legs, in one go. Sprints ask for agility and a little strength,
 hoops for agility and focus (a fish without focus bumps into them), currents for toughness, strength and agility. Zippy
 fish have a small edge and giants a small drag. Races share stamina with training and tournaments, but have levels and
 trophies of their own. The page shows the course and who swims in the next race.
@@ -160,12 +167,20 @@ trophies of their own. The page shows the course and who swims in the next race.
 **Rivals** are six named fish, always with the same look and character: Brutus, Zip, Cordelia, Old Barnacle, Kage and
 Vesper. Two of them turn up in every tournament and race, the ones you have met more often, and one in every fish
 show. They compete at your level, remember who won last time, and get better with every meeting, up to a point.
-**Open menu... > Rivals** keeps the score.
 
 ## Breeding
 
-Right-click an **adult** fish and choose **Breed with...** a healthy adult of the other gender. It costs
-50 coins and happens in stages (in sandbox mode it is free and instant):
+Only a **pair** can breed. **Open menu... > My fish > Pairs** shows yours, and who is getting closer.
+
+- **By themselves:** a healthy male and female adult that swim in the tank together bond slowly, and become a pair after
+  about two hours of the game running (a little sooner or later: some get on better than others).
+- **Matching** two fish costs 30 coins and works at once, or fails. The chance is 35% for strangers and rises to 90% as
+  they bond. If it fails they squabble, lose a tenth of the full bond, and the same two need 30 minutes to calm down.
+- A pair has a ♥ by their names, swims together and never quarrels. A fish has one partner. If you **separate** a pair,
+  the two only become one again if you match them.
+
+Right-click one of a pair and choose **Breed with...** its partner, or use the Pairs page. It costs
+50 coins and always works. In sandbox mode any two adults can, for free and at once. Otherwise it happens in stages:
 
 1. **Courtship:** the pair circle each other under a fresh bubble nest.
 2. **Eggs:** the eggs are laid in the nest (the 50 coins are taken now). Click the nest to see the time left.
@@ -181,9 +196,16 @@ with each other to see hidden traits come out.
 A new fish's pictures are painted on your PC, which takes a few seconds; until then it shows as a
 plain red fish of its type.
 
+### Automatic breeding
+
+**Open menu... > Tank > Automatic breeding** (off at first) lets pairs breed by themselves, for free. A pair does when
+both are in the tank, well fed, healthy and in *Good* condition or better, there are no other eggs, and the tank has a
+place free for the baby. Then that pair rests for 6 hours, also while the game is closed. Breeding them yourself starts
+that rest too, but you can still breed them by hand during it.
+
 ## Fish show
 
-**Open menu... > Fish show**. There are three shows a day (your PC's date), each with its own
+**Open menu... > Competition > Fish show**. There are three shows a day (your PC's date), each with its own
 theme such as *Best Koi pattern*, *Best Halfmoon*, *Best Giant* or *Best Blue fish*, and five rival fish.
 Pick a show, one of your fish and a routine, and enter it. A window shows the whole evening: the others take their
 turns, yours goes on last under the spotlight, the judges hold up their cards, and the first three go on the podium.
@@ -204,7 +226,7 @@ turns, yours goes on last under the spotlight, the judges hold up their cards, a
 - **Who can enter:** a healthy, fed adult swimming in your real tank (not put away). Each show takes one fish, and the same fish may enter
   all three. If nobody can enter, the page says why. Not in the sandbox.
 - **Prizes** (for each show): 1st 250 coins and a ribbon, 2nd 120, 3rd 60. Each ribbon adds 10% to that fish's sell
-  value (up to 5), and its details show how many it has won.
+  value (see **Selling**), and its details show how many it has won.
 
 ## Fish codes
 
@@ -235,7 +257,7 @@ and sandbox fish never count. A save from before the book fills it from the fish
 
 ### Eggs in the bubble nest
 
-When a nest is **full**, right-click its builder, or a healthy adult of the other gender, and choose
+When a nest is **full**, right-click its builder, or the fish it is paired with, and choose
 **Spawn in the nest**. The pair dance under the nest, then lay eggs. It is free, unlike **Breed with...**,
 which builds the nest for you:
 
@@ -279,9 +301,9 @@ Choose **Try the sandbox** at the top of the main window, or in the right-click 
   sick after 4 hours. Medicine costs up to 20 coins, so you are never stuck.
 - **Under the weather:** now and then (about once in 40 hours of tank time for each fish, sooner in murky water, when
   hungry or in low condition) a fish falls ill, one at a time; failed training can do it too. It makes no coins and
-  can't train, compete, breed or be delivered until it has been in **Open menu... > Fish care** (or right-click it):
-  30 minutes, also while the game is closed, for up to 25 coins. It is fed there and rests in a bubble in its place in
-  the tank. After that no bad luck strikes it for 12 hours.
+  can't train, compete, breed or be delivered until it has been in **Open menu... > My fish > Fish care** (or right-click it):
+  30 minutes, also while the game is closed, for up to 25 coins. It leaves the tank meanwhile (its place is kept), is fed
+  there, and swims back in once it is well. After that no bad luck strikes it for 12 hours.
 - **No deaths:** it can't get sick while the app is closed, the PC is asleep, or a fullscreen app
   is hiding the tank.
 - **Coins:** a well-fed fish drops one about every minute (an adult) or a bit over a minute (a juvenile). Each fish's
@@ -320,13 +342,36 @@ Choose **Try the sandbox** at the top of the main window, or in the right-click 
   | Lazy | swims slowly, rests long and sleeps a lot | gets hungry 20% more slowly |
   | Curious | visits your cursor and pokes sleeping fish | finds a coin every 20 minutes or so |
   | Greedy | races for food | every fourth pellet counts as one meal more |
+- **Fins:** they all flow: a wave runs down the tail and along the top, bottom and belly fins, and the side fin beats.
+- **Galaxy fish:** a night sky with glowing clouds in the fish's brightest colour, and a few big stars that twinkle as it swims.
 - **Bubble nest:** a fed, healthy adult builds one at the top of the screen. Click it to pop it.
   It also breaks up when its builder gets hungry.
 - **Bubbles:** after eating, when it dashes or flicks its tail, and while it rests or sleeps.
 
 ## Shop
 
-**Shop > Decor** sells the decorations. Drag one to move it afterwards.
+**Shop > Decor** sells the decorations. Drag one to move it afterwards. Right-click it to put it away;
+**Shop > Decor** brings it back, in the same place.
+They stand on the desktop itself, so any window you open covers them; the fish swim in front of everything.
+The plants sway with the water, and now and then bubbles come out of the castle gate.
+
+Each one helps while it stands in the tank, on top of what your wallpaper does (put away it does nothing):
+
+| Decoration | Effect | Who uses it |
+|---|---|---|
+| Green plant | fish get hungry 15% more slowly | fish hide among the leaves |
+| Coral garden | fish grow fond of you twice as fast | fish peck at it |
+| Stone arch | algae grows 40% more slowly | fish swim through it, coin collectors climb it |
+| Castle | stamina comes back 25% faster while the game runs | fish hide inside, coin collectors climb its wall |
+
+Shy and curious fish go there most, and the loser of a face-off hides in the castle or the plants. Fish and collectors only
+use a decoration you can see, not one behind a window.
+
+### Selling
+
+A baby always sells for 10 coins. A juvenile sells for 30% of its type's first price and an adult for 80%, more with a rare
+pattern, shimmer or giant size. Every first place in a show, tournament or race adds 10% (up to 10 times), and training
+adds 3 coins for each stat point above 120 in all.
 
 **Shop > Fish** shows the shape of every type. You choose the **type**; the colours and pattern are a surprise, so two of the same type rarely match.
 
@@ -336,11 +381,11 @@ Choose **Try the sandbox** at the top of the main window, or in the right-click 
 | Wild Type | 125 | | Snail (collects coins) | 100 |
 | Round Tail | 125 | | Hermit crab (collects coins, a bit faster; after the snail) | 250 |
 | Plakat | 150 | | Auto feeder (feeds every fish in the tank) | 1000 |
-| Delta | 175 | | Green plant | 30 |
-| Halfmoon | 200 | | Red plant | 40 |
-| Comb Tail | 225 | | Rock | 25 |
-| Spade Tail | 250 | | Castle | 80 |
-| Crowntail | 300 | | Ghost crab (collects coins, the fastest; after the hermit crab) | 600 |
+| Delta | 175 | | Green plant | 300 |
+| Halfmoon | 200 | | Coral garden | 400 |
+| Comb Tail | 225 | | Stone arch | 500 |
+| Spade Tail | 250 | | Castle | 1000 |
+| Crowntail | 300 | | Red crab (collects coins, the fastest; after the hermit crab) | 600 |
 | Half-sun | 350 | |  |  |
 | Over-halfmoon | 400 | |  |  |
 | Double Tail | 450 | |  |  |
@@ -375,8 +420,8 @@ which type and colours it is.
 | Fish | You get |
 |---|---|
 | Baby | 10 coins |
-| Juvenile | a quarter of its type's first price |
-| Adult | 60% of its type's first price |
+| Juvenile | 30% of its type's first price |
+| Adult | 80% of its type's first price |
 
 Juveniles and adults fetch 30% more for marble, 50% more for koi, 60% for samurai and dragon scale,
 80% for galaxy and alien, and 30% more again for shimmer or a giant. The
@@ -418,6 +463,15 @@ trails stardust and leaves it twinkling round the fish.
 - Different treats work together. Boosts pause while a fish is put away or the game is closed.
 - Sandbox mode has pellets only.
 
+**Stamina food** is sold there too, one at a time. It goes straight to the fish you choose: right-click it, or use the
+buttons on the Training, Tournament and Races pages. What you don't use keeps.
+
+| Food | Coins | Brings back | Sold a day |
+|---|---|---|---|
+| Algae wafer | 40 | 25 stamina | 3 |
+| Krill | 90 | 50 stamina | 2 |
+| Caviar | 200 | all of it | 1 |
+
 The **auto feeder** drops a pellet of your current stage from the top of the tank for each fish about every 20
 minutes, before it is ever peckish. While the tank is hidden or behind a fullscreen app it feeds them unseen. It can't
 cure a sick fish (give it medicine), and buff food is still yours to give.
@@ -429,7 +483,7 @@ A **Bigger tank** (one more place) costs 300 coins, then 500, 700 and so on.
 Two things go wrong now and then. Neither can hurt a fish for good, they only run while you can see the
 tank, and **Crab raids and algae** in the menu switches both off (the sandbox never has them).
 
-- **Crab raider.** Every 15 to 35 minutes a red crab scuttles in along the floor and takes the coins
+- **Crab raider.** Every 15 to 35 minutes a ghost crab scuttles in along the floor and takes the coins
   lying there (up to three, then it heads home). **Click it** to shoo it away: it drops what it stole,
   you get that back and a 5 coin bounty. A healthy juvenile or adult that isn't shy may also charge at it
   on its own (Feisty fish most often), and a good scare also gets your coins back, but no bounty. If it
@@ -443,7 +497,7 @@ tank, and **Crab raids and algae** in the menu switches both off (the sandbox ne
 The **snail** and the **hermit crab** crawl along the bottom, collecting the coins that land and
 eating algae, whichever is nearer. They are
 separate helpers: own both and they work side by side, each going for its own coin or patch when it can. The
-hermit crab is a bit faster (and sold once you own the snail). The **ghost crab**, sold after the hermit
+hermit crab is a bit faster (and sold once you own the snail). The **red crab**, sold after the hermit
   crab for 600 coins, is the fastest. Right-click a collector to put it away; **Tank** in the menu brings it back.
 
 In **Open menu... > Tank**, **Coin collectors** lets you show or hide each one. A hidden one collects nothing.
@@ -463,11 +517,33 @@ the fish's picture, type, pattern, special traits, stage and gender. Its looks a
 The nine pictures in `background/` each have their own price (100 to 700 coins), and the day's price
 moves a little either way. Once you buy it, nothing else is on sale until tomorrow.
 
+Each one does something for your fish while it is on your desktop (your own wallpaper does nothing):
+
+| Wallpaper | Effect |
+|---|---|
+| Sunlit Seascape | coins come 10% faster |
+| Tranquil Reef | +1 agility from a training session that goes well |
+| Sunken Ruins | +1 strength from a training session that goes well |
+| Treasure Chest Ruins | 50% more bottles, chests and visitors |
+| Sunset Seabed | stamina comes back 50% faster while the game runs |
+| Cherry Blossom Garden | fish fall ill half as often |
+| Moonlit Depths | +1 focus from a training session that goes well |
+| Frozen Pond | +1 toughness from a training session that goes well |
+| Crystal Cavern | gold coins are 50% more likely |
+| Kelp Forest | fish get hungry 10% more slowly |
+| Mangrove Roots | eggs hatch 25% sooner (as they are laid) |
+| Lotus Pond | pairs bond 50% faster |
+| Glowing Jellyfish Bay | fish grow fond of you 50% faster |
+| Volcano Vents | training is 10% cheaper |
+| Lost City of Atlantis | 10% bigger prizes in shows, races and tournaments |
+
 - Buying a wallpaper sets it as your desktop picture straight away. The game remembers what you had
   before, so **Your own wallpaper** on the Wallpapers page (once you own one) puts it back.
 - The Wallpapers page previews today's wallpaper large. Your own wallpapers show as thumbnails; the ones you
   haven't met yet are "?" cards, so they stay a surprise until they are on sale.
-- Switch between the wallpapers you own in **Open menu... > Wallpapers**.
+- Switch between the wallpapers you own in **Open menu... > Wallpapers**. After switching, the next switch has to wait
+  30 minutes. A wallpaper you just bought goes on at once and starts that wait too. Your own wallpaper can always go
+  back on. The tank theme waits its turn too: a change that falls in those 30 minutes comes right after them.
 - It changes Windows' wallpaper only, not its fit setting (use *Fill* so the picture covers the screen).
 - Sandbox mode has no shop, so no wallpapers are sold there.
 
@@ -479,7 +555,7 @@ moves a little either way. Once you buy it, nothing else is on sale until tomorr
   test, 20 fish used about a third of a core and 40 about half.
 - Coins still on the floor are banked when you quit.
 - If the save file is damaged, the game keeps a copy beside it (`save.json.bak`) and tells you.
-- **Open menu... > Tank > Reset all progress...** starts over with one new fish, after asking. Your settings stay, and
+- **Open menu... > Tank > Reset all progress...** starts over with a new pair and 100 coins, after asking. Your settings stay, and
   the old save is kept beside the new one (`save.json.bak`, then `save.json.2.bak`...). To go back, quit the game,
   delete the new `save.json` and give that copy its name.
 - Progress is saved in `%APPDATA%\BettaTank\save.json`, with your painted fish beside it. Problems are
@@ -492,14 +568,16 @@ moves a little either way. Once you buy it, nothing else is on sale until tomorr
 | `game.py` | Rules: timers, prices, gold and diamond chances |
 | `betta_tank.py` | The app: feeder, coins, decorations, menus |
 | `mytank.py` | The small boxes: names, confirming, colours, fish codes, the share card |
-| `pages.py` | The My fish (with details), quests, wallpaper, collection and fish show pages |
+| `pairs.py` | Who bonds with whom, matching, and when pairs breed by themselves |
+| `pages.py` | The My fish (with details), pairs, quests, wallpaper, collection and fish show pages |
 | `fish.py` | How one fish looks, swims and eats |
 | `sprite.py` | The small transparent window everything is drawn in |
 | `bubbles.py` | Bubble effects |
+| `decor.py` | How fish and coin collectors use the decorations |
 | `social.py` | What fish do to each other, and the drop-in |
 | `nest.py` | The bubble nest and its eggs |
 | `hostile.py` | The crab raider and the algae |
-| `surprise.py` | The bottle, the treasure chest and the rare visitor |
+| `surprise.py` | The bottle, the treasure chest and the rare visitor (drawn in `source/surprise.jpg`, cut by `tools/slice_surprise.py`) |
 | `contest.py` | Stats, stamina, condition and mood, training and the tournament rules |
 | `arena.py` | The Training and Tournament pages |
 | `stage.py` | The windows a match and a training session are watched in |
@@ -527,20 +605,21 @@ python tools/make_lineup.py
 `--types` also clears `sprites/painted/`, so your own fish are painted again with the new drawing.
 If you change how `bred_art.py` paints, raise `ART_VERSION` in `genes.py` so everyone's fish are redone.
 
-The coin collectors are cut from `source/snail.webp`, `source/hermit.webp` and `source/ghostcrab.webp` by
+The coin collectors are cut from `source/snail.webp`, `source/hermit.webp` and `source/ghostcrab.webp` (the red crab) by
 `tools/slice_sheets.py`. All fish share `source/baby.webp` for their baby stage, tinted with their
 colours, and `source/fry.webp` for the fry stage before it (`tools/add_fry.py` adds it to the
 ready-made types; `tools/bred_art.py` paints it for bred fish).
 The trails and bursts of the better pellets are drawn by `tools/food_effects.py`,
-the last arena, the front row and the sounds of a match and a show by `tools/arena_art.py`. The other arenas, the
+the finish line and the sounds of a match and a show by `tools/arena_art.py`. The arenas, the crowd, the
 gym, the theatre, the race courses, the judges, the trophies and fish care are painted: `tools/slice_arena.py` cuts
 them from `source/` (both into `sprites/arena`). `ART_PROMPTS.md` has the prompts they were made with.
 The coins and diamond are cut from `source/coins.png`; `tools/make_items.py` also draws the pickup
-burst and writes the chimes. The crab, algae (`source/algae.webp`), foods and decorations are drawn pictures in `source/crab.webp`,
+burst and writes the chimes. The crab, algae (`source/algae.webp`), foods are drawn pictures in `source/crab.webp`,
 `source/items_pests.webp` and `source/items_goods.webp`, cut and shrunk by `tools/slice_items.py`
 (run it after changing one; it overwrites those sprites in `sprites/items/`).
+The decorations are cut from `source/decor.jpg` by `tools/slice_decor.py`, which also makes the plants sway.
 
 To build a Windows program that needs no Python, run `pip install pyinstaller` once, then
 `python build_exe.py`. It appears in `dist/BettaTank/`.
 
-Tests: `python -m unittest` (`test_game.py` has the rules, `test_app.py` the app and its windows, off screen)
+Tests: `python -m unittest` (`test_game.py` has the rules, `test_pairs.py` pairs, breeding and the wait between wallpapers, `test_quests.py` claiming rewards, `test_app.py` the app and its windows, off screen)

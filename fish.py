@@ -6,9 +6,12 @@ import time
 import tkinter as tk
 from fractions import Fraction
 
+import decor
 import game as g
 import genes
+import pairs
 import social
+import win
 from sprite import Sprite
 
 GIANT = {0.5: 0.75, 0.75: 1.0, 1.0: 1.5, 1.25: 1.75, 1.5: 2.0}   # a giant's size at each setting
@@ -72,6 +75,7 @@ class Fish:
         self.flare_drawn = None
         self.rival, self.rival_ready = None, 0.0
         self.winner = None                       # who wins the face-off, if anyone
+        self.cover = None                        # the decoration it is behind, if any
         self.errand, self.ready = None, {}       # a social script being followed, and its cooldowns
         self.prey = None                         # the pellet being chased
         self.nest_side, self.puffs, self.puff_at = 1, 0, 0.0
@@ -89,27 +93,10 @@ class Fish:
 
     def label(self):
         """The name, if the settings say.  Boost countdowns show only when the fish is clicked."""
-        text = f"{self.pet.name} {self.pet.sign}" if self.app.game.show_names else None
-        self.rest_shown = self.app.care_left(self.pet) if self.pet.care_until else None
-        if self.pet.care_until:
-            text = f"{text or self.pet.name}: {self.rest_shown}"
+        game = self.app.game
+        heart = " \u2665" if game.show_names and not game.sandbox and pairs.mate(game, self.pet) else ""
+        text = f"{self.pet.name} {self.pet.sign}{heart}" if game.show_names else None
         self.sprite.set_label(text)
-        self.draw_care()
-
-    def draw_care(self):
-        """The big bubble a fish rests in while it is in fish care, with a little red cross."""
-        canvas = self.sprite.canvas
-        canvas.delete("care")
-        if not self.pet.care_until:
-            return
-        (left, top), (w, h) = canvas.coords(self.sprite.item), self.sprite.size
-        canvas.create_oval(left + 1, top + 1, left + w - 2, top + h - 2, outline="#bfe8ff", width=2, tags="care")
-        canvas.create_arc(left + 6, top + 5, left + w - 7, top + h - 6, start=110, extent=45, style="arc",
-                          outline="#ffffff", width=2, tags="care")
-        x, y = left + w / 2, top + h - 10
-        canvas.create_oval(x - 9, y - 9, x + 9, y + 9, fill="#fff8e6", outline="#2a1a36", tags="care")
-        for a, b in ((6, 2), (2, 6)):
-            canvas.create_rectangle(x - a, y - b, x + a, y + b, fill="#d8504a", outline="", tags="care")
 
     @property
     def x(self):
@@ -191,10 +178,6 @@ class Fish:
             if abs(x - self.target[0]) < 5 or self.mode != "sick":
                 self.mode, self.target = "sick", (random.uniform(lo_x, hi_x), hi_y)
             return self.target, 0.6
-        if self.pet.care_until:                       # resting on the floor, in its care bubble
-            self.calm(now)
-            self.mode, self.prey = "sick", None
-            return (min(max(x, lo_x), hi_x), hi_y), 0.6
         self.prey = None
         if self.errand and self.errand[2]:            # urgent: not even food interrupts
             goal = self.follow(now)
@@ -305,6 +288,8 @@ class Fish:
     def meet(self, other, now):
         """Two fish close enough to annoy each other: line up mouth to mouth and flare."""
         if not (self.can_quarrel(now) and other.can_quarrel(now)):
+            return
+        if social.together(self, other):
             return
         if abs(self.x - other.x) > self.half[0] + other.half[0] + 60 or abs(self.y - other.y) > self.half[1]:
             return
@@ -418,7 +403,7 @@ class Fish:
         if grew:
             self.grew(secret)
         elif closer:
-            self.app.say(f"{self.pet.name} is getting fond of you.\n{self.app.hearts(self.pet)}", 4, self)
+            self.app.say(f"{self.pet.name} is getting fond of you.", 4, self, hearts=self.pet.hearts)
         self.vx += 3 * self.facing                    # the lunge
         self.app.bubbles.puff(self.mouth_point, random.randint(2, 3), gap=6)
 
@@ -431,10 +416,13 @@ class Fish:
     def step(self, now, ticks):
         """Move and animate; `ticks` is how many clock ticks this step covers."""
         if self.dragging:
+            self.come_out()
             self.animate(now, ticks)
             self.draw_flare()
             return
         (tx, ty), speed = self.choose_goal(now)
+        if self.cover and not self.stays_behind():
+            self.come_out()
         if self.mode == "chase":
             speed *= social.trait(self, "food")
         elif self.mode != "enter":
@@ -474,6 +462,22 @@ class Fish:
         self.animate(now, ticks)
         self.sprite.move(x, y)
         self.draw_flare()
+
+    # ------------------------------------------------------------ behind a decoration (see decor.py)
+    def go_behind(self, sprite):
+        if self.cover is not sprite:
+            self.cover = sprite
+            win.put_behind(self.sprite.handle, sprite.handle)
+
+    def come_out(self):
+        if self.cover:
+            self.cover = None
+            win.put_on_top(self.sprite.handle)
+
+    def stays_behind(self):
+        """Until it has swum clear of it, or has something better to do."""
+        return (self.cover in self.app.decor.values() and self.mode not in ("chase", "enter", "sick") and not self.app.overlay
+                and (bool(self.errand and self.errand[0] in ("visit", "hide")) or decor.touching(self, self.cover)))
 
     def animate(self, now, ticks):
         self.turning = bool(self.turn_queue)          # the picture shown now is a turn frame, even on its last tick

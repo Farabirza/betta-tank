@@ -7,11 +7,11 @@ KEY = "#010203"            # this colour is invisible
 class Sprite:
     hidden = False             # nothing may pop up while the tank is hidden
 
-    def __init__(self, root, image):
+    def __init__(self, root, image, topmost=True):
         self.win = tk.Toplevel(root)
         self.win.withdraw()
         self.win.overrideredirect(True)
-        self.win.attributes("-topmost", True)
+        self.win.attributes("-topmost", topmost)
         self.win.attributes("-transparentcolor", KEY)
         self.canvas = tk.Canvas(self.win, bg=KEY, highlightthickness=0, bd=0, cursor="hand2")
         self.canvas.pack()
@@ -72,6 +72,11 @@ class Sprite:
             self.win.geometry("%dx%d+%d+%d" % place)
             if not shown and not Sprite.hidden:
                 self.win.deiconify()
+
+    @property
+    def handle(self):
+        """The window, as Windows knows it."""
+        return int(self.win.frame(), 16)
 
     def destroy(self):
         self.win.destroy()

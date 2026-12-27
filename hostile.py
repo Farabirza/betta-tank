@@ -62,7 +62,7 @@ class Hostile:
             return
         if not app.overlay:
             self.raid_in -= TICK
-            self.algae_in -= TICK
+            self.algae_in -= TICK * app.game.boon("algae")
         if self.crab:
             self.move_crab(now)
         elif self.raid_in <= 0 and app.fishes:

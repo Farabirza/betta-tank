@@ -293,7 +293,7 @@ class Duel(Stage):
         self.landed, self.shown = 0, [float(contest.NERVE)] * 2      # blows shown, and the bars' slow part
         self.frames, self.pops, self.told = [0.0, 5.0], [], set()
         self.cheer, self.ahead = 0.0, None
-        self.fans = [app.picture(ARENA, f"fan_{n}.png") for n in range(6)]
+        self.fans = [app.picture(ARENA, f"fan_{n}.png") for n in range(8)]
         self.open()
 
     # ------------------------------------------------------------ where everyone is
@@ -449,7 +449,7 @@ class Duel(Stage):
         wild = 1.0 if t >= self.over else self.cheer
         for n in range(11):
             hop = abs(math.sin(t * (5 + n % 3) + n * 1.7)) * (3 + 17 * wild)
-            self.put(("fan", n), n * 62 - 20 + self.shake[0] * .4, HEIGHT - 34 - hop + 6 * (n % 2), self.fans[n * 5 % 6])
+            self.put(("fan", n), n * 62 - 20 + self.shake[0] * .4, HEIGHT - 34 - hop + 6 * (n % 2), self.fans[n * 5 % 8])
 
     def plates(self, dt):
         """Names and nerve: a white part shows what the last blow took."""
@@ -766,7 +766,7 @@ class Workout(Stage):
             button(self.row, "Fish care", self.care).pack(side="left", padx=4)
         else:
             why = contest.why_not_train(self.app.game, self.pet, time.time())
-            price = contest.train_price(self.pet, self.stat)
+            price = contest.train_price(self.app.game, self.pet, self.stat)
             can = not why and self.pet.stats[self.stat] < contest.STAT_CAP and self.app.game.coins >= price
             button(self.row, f"Again ({price} coins)", self.again, can).pack(side="left", padx=4)
         button(self.row, "Close", self.win.destroy, gold=False).pack(side="left", padx=4)

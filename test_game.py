@@ -1,4 +1,5 @@
 """Run:  python -m unittest test_game"""
+import hashlib
 import json
 import os
 import random
@@ -8,7 +9,9 @@ from unittest import mock
 
 import contest
 import game as g
+import bare_tank
 import genes
+import pairs
 import rivals
 import shows
 import social
@@ -18,10 +21,12 @@ PERKS = g.PERKS
 
 
 def setUpModule():
+    bare_tank.start()
     g.PERKS = {}          # natures are random: the older rules are tested without their perks
 
 
 def tearDownModule():
+    bare_tank.stop()
     g.PERKS = PERKS
 
 
@@ -156,12 +161,13 @@ class Extras(unittest.TestCase):
         pet = game.fish[0]
         for _ in range(8):
             game.fed_by_hand(pet)
-        self.assertEqual(game.coins, g.QUESTS["feed"][2])
+        self.assertEqual((game.coins, [r["coins"] for r in game.unpaid]), (0, [g.QUESTS["feed"][2]]))      # yours to claim
         for click in range(5):
             game.pet_fish(pet, click * g.PET_REST)
         game.progress_quest("crab")
         total = sum(g.QUESTS[k][2] for k in ("feed", "pet", "crab")) + g.ALL_QUESTS_BONUS
-        self.assertEqual((game.coins, len(game.finished)), (total, 4))
+        self.assertEqual((len(game.unpaid), len(game.finished)), (4, 4))
+        self.assertEqual((game.claim(game.unpaid), game.coins, game.unpaid), (total, total, []))
 
     def test_no_show_quest_once_every_show_is_entered(self):
         game = self.quests()
@@ -409,7 +415,7 @@ class Fish(unittest.TestCase):
 
     def test_shop(self):
         game = g.Game(0)
-        game.coins = 25
+        game.coins = g.DECOR["rock"][1]
         self.assertTrue(game.buy("rock"))
         self.assertFalse(game.buy("rock"))
         self.assertEqual(game.coins, 0)
@@ -635,7 +641,7 @@ class Balance(unittest.TestCase):
         game.own[:] = [g.Pet("veiltail", str(i), xp=50, shown=i < 3) for i in range(5)]
         game.quests = [{"kind": "crab", "have": 0}]
         game.progress_quest("crab")
-        self.assertEqual(game.coins, 3 * g.QUESTS["crab"][2])
+        self.assertEqual(game.unpaid[0]["coins"], 3 * g.QUESTS["crab"][2])
         game.own[:] = [g.Pet("veiltail", str(i), xp=50) for i in range(40)]
         self.assertEqual(game.quest_scale, g.QUEST_SCALE)
 
@@ -748,6 +754,7 @@ class NestEggs(unittest.TestCase):
         for sex in ("male", "female"):
             pet = game.new_fish(g.BRED, genes.plain("halfmoon"))
             pet.xp, pet.hunger, pet.sex = g.STAGES[-1][1], 0.0, sex
+        pairs.join(game, *game.own)
         return game.own
 
     def test_a_pair_lays_free_eggs_that_hatch_into_a_baby_later(self):
@@ -979,6 +986,20 @@ class FishShows(unittest.TestCase):
         self.assertEqual(game.sell_value(pet), round(base * 1.2))
         pet.ribbons = 50
         self.assertEqual(game.sell_value(pet), round(base * (1 + g.SELL_RIBBON * g.SELL_RIBBONS)))
+        pet.ribbons, pet.trophies, pet.race_trophies = 1, {"0:1": 2, "0:2": 5}, {"1:1": 1}
+        self.assertEqual((game.first_places(pet), game.sell_value(pet)), (4, round(base * 1.4)))
+
+    def test_training_raises_the_sell_value_but_never_earns_its_cost_back(self):
+        game = g.Game(0)
+        pet = self.adult(game, genes.plain("halfmoon"))
+        pet.stats = dict.fromkeys(contest.STATS, 30)               # the best a shop fish can have
+        game.backgrounds, game.wallpaper = {"volcano"}, "volcano"
+        base = game.sell_value(pet)
+        self.assertEqual(base, 160)
+        pet.stats["focus"] = 90
+        self.assertEqual(game.sell_value(pet), base + 180)
+        per_point = contest.train_price(game, pet, "agility") / contest.TRAIN_GAIN      # at its cheapest
+        self.assertLess(g.SELL_TRAINED, per_point)
 
     def test_show_and_ribbons_are_saved_and_a_damaged_show_is_forgotten(self):
         game = g.Game(0)
@@ -1119,6 +1140,7 @@ class Details(unittest.TestCase):
         game = g.Game(0)
         dad, mum = [g.Pet("veiltail", n, xp=60, hunger=0, sex=s) for n, s in (("Dad", "male"), ("Mum", "female"))]
         game.own[:] = [dad, mum]
+        pairs.join(game, dad, mum)
         game.lay(dad, mum, 0, 0)
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, "save.json")
@@ -1136,6 +1158,16 @@ class Giants(unittest.TestCase):
         self.assertEqual(genes.clean(old)["giant"], [False, False])
         self.assertEqual(genes.art_id(old), genes.art_id({**fish, "giant": [True, True]}))
 
+    def test_only_galaxy_fish_are_repainted_for_the_night_sky(self):
+        def before(fish):
+            drawn = {k: v for k, v in fish.items() if k != "giant"}
+            text = f"{genes.ART_VERSION}{json.dumps(drawn, sort_keys=True)}"
+            return hashlib.sha1(text.encode()).hexdigest()[:12]
+        fish = {p: genes.random_fish("halfmoon", random.Random(3), p) for p in ("galaxy", "koi", "solid")}
+        self.assertNotEqual(genes.art_id(fish["galaxy"]), before(fish["galaxy"]))
+        self.assertEqual(genes.art_id(fish["koi"]), before(fish["koi"]))
+        self.assertEqual(genes.art_id(fish["solid"]), before(fish["solid"]))
+
     def test_a_giant_needs_the_gene_from_both_parents(self):
         fish = genes.plain("plakat")
         self.assertFalse(genes.phenotype({**fish, "giant": [False, True]})["giant"])
@@ -1149,6 +1181,7 @@ class Breeding(unittest.TestCase):
         mum, dad = game.fish[0], game.new_fish("crowntail")
         mum.xp = dad.xp = 50
         mum.sex, dad.sex = "female", "male"
+        pairs.join(game, dad, mum)
         return game, mum, dad
 
     def test_two_healthy_adults_and_the_price(self):
@@ -1461,13 +1494,15 @@ class Treats(unittest.TestCase):
 
 
 class GenderAndRoom(unittest.TestCase):
-    def test_only_a_male_and_a_female_breed(self):
+    def test_only_a_male_and_a_female_that_are_a_pair_breed(self):
         game = g.Game(0)
         a, b = game.fish[0], game.new_fish("plakat")
         a.xp = b.xp = 50
         a.sex = b.sex = "male"
         self.assertEqual(game.partners(a), [])
         b.sex = "female"
+        self.assertEqual(game.partners(a), [])
+        pairs.join(game, a, b)
         self.assertEqual(game.partners(a), [b])
 
     def test_room_is_bought_and_dearer_each_time(self):
@@ -1706,6 +1741,7 @@ class Stages(unittest.TestCase):
         male.xp = female.xp = 50
         male.sex, female.sex = "male", "female"
         male.hunger = female.hunger = 0.0
+        pairs.join(game, male, female)
         return game, male, female
 
     def test_breeding_on_request_costs_when_the_eggs_are_laid_and_ends_as_a_fry(self):
@@ -1744,6 +1780,7 @@ class UnderTheWeather(unittest.TestCase):
         self.dad, self.mum = [g.Pet("veiltail", n, xp=60, hunger=0, sex=s, nature="Lazy")
                               for n, s in (("Dad", "male"), ("Mum", "female"))]
         self.game.own[:] = [self.dad, self.mum]
+        pairs.join(self.game, self.dad, self.mum)
 
     def test_an_unwell_fish_takes_part_in_nothing(self):
         game, dad = self.game, self.dad
@@ -1759,6 +1796,10 @@ class UnderTheWeather(unittest.TestCase):
         self.assertTrue(game.put_in_care(dad, 1000))
         self.assertFalse(game.put_in_care(dad, 1000))                # paid once
         self.assertEqual((able(), game.coins), ([False] * 4, 100 - g.CARE_COST))
+        self.assertEqual((game.tank, game.housed), ([self.mum], [dad, self.mum]))      # away, but its place is kept
+        self.assertFalse(game.can_toggle(self.mum) or game.release(self.mum))         # or nobody would swim there
+        game.recover(dad, 1000)
+        self.assertEqual(game.tank, [dad, self.mum])
 
     def test_care_ends_by_the_clock_also_while_the_game_is_closed(self):
         folder = tempfile.TemporaryDirectory()
@@ -1797,6 +1838,81 @@ class UnderTheWeather(unittest.TestCase):
         for pet in game.own:
             pet.well_until = 2000
         self.assertFalse(any(game.weather(1000, g.ILL_ROLL) for _ in range(60 * 150)))
+
+
+class SnacksAndWalls(unittest.TestCase):
+    def setUp(self):
+        self.game = g.Game(1000)
+        self.game.rng = random.Random(4)
+        self.pet = g.Pet("veiltail", "Dad", xp=60, hunger=0, sex="male", nature="Lazy")
+        self.game.own[:] = [self.pet]
+
+    def test_stamina_food_is_limited_each_day_and_saved(self):
+        game = self.game
+        game.refresh_daily(1000)
+        game.coins = 5000
+        for kind, (_, _, _, daily) in g.SNACKS.items():
+            self.assertEqual([game.buy_snack(kind) for _ in range(daily + 1)], [True] * daily + [False])
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "save.json")
+            game.save(path)
+            back = g.Game.load(path, 1000)
+        self.assertEqual((back.snacks, back.packs_left("caviar")), ({"wafer": 3, "krill": 2, "caviar": 1}, 0))
+        back.refresh_daily(1000 + 2 * 86400)
+        self.assertEqual(back.packs_left("caviar"), 1)
+
+    def test_stamina_food_restores_no_more_than_all_and_is_not_wasted(self):
+        game, pet = self.game, self.pet
+        game.snacks = {"wafer": 1, "caviar": 2}
+        self.assertEqual(game.give_snack(pet, "wafer", 1000), 0)          # rested already
+        pet.stamina, pet.stamina_at = 10.0, 1000
+        self.assertEqual((game.give_snack(pet, "wafer", 1000), contest.stamina(pet, 1000)), (25, 35))
+        pet.ill = True
+        self.assertEqual(game.give_snack(pet, "caviar", 1000), 0)
+        pet.ill = False
+        self.assertEqual((game.give_snack(pet, "caviar", 1000), contest.stamina(pet, 1000)), (65, 100))
+        self.assertEqual((game.snacks, game.give_snack(pet, "krill", 1000)), ({"caviar": 1}, 0))
+
+    def test_every_wallpaper_does_something(self):
+        self.assertEqual(set(g.WALL_EFFECTS), set(g.BACKGROUNDS))
+        self.assertEqual(self.game.boon("coins"), 1)
+        self.game.wallpaper = "sunlit"
+        self.assertEqual((self.game.boon("coins"), self.game.boon("gold")), (1.1, 1))
+
+    def test_decorations_help_while_they_stand_in_the_tank(self):
+        game, pet = self.game, self.pet
+        self.assertEqual(set(g.DECOR_EFFECTS), set(g.DECOR))
+        game.owned |= set(g.DECOR)
+        self.assertEqual((game.boon("hunger"), game.boon("love"), game.boon("algae"), game.boon("rest")), (.85, 2, .6, 1.25))
+        game.wallpaper = "sunset"                                  # both count
+        self.assertEqual(game.boon("rest"), 1.5 * 1.25)
+        self.assertEqual(game.boon("focus", 0), 0)
+        pet.love, pet.petted = 0, None
+        game.pet_fish(pet, 1000)
+        self.assertEqual(pet.love, 2 * g.LOVE_PET)
+        game.show_decor("redplant", False)                         # put away it does nothing
+        self.assertEqual(game.boon("love"), 1)
+
+    def test_a_wallpaper_helps_one_stat_and_one_speeds_up_rest(self):
+        def gain(wallpaper, stat):
+            game, pet = self.game, self.pet
+            game.rng, game.wallpaper, game.coins = random.Random(1), wallpaper, 500
+            pet.stats, pet.stamina, pet.stamina_at, pet.ill = dict.fromkeys(contest.STATS, 20), 100.0, 1000, False
+            with mock.patch.object(contest, "form", lambda *a: (2, 2)):
+                return contest.train(game, pet, stat, 1000)["gain"]
+
+        self.assertEqual(gain("reef", "agility"), gain("", "agility") + 1)
+        self.assertEqual(gain("reef", "focus"), gain("", "focus"))
+        rested = []
+        for wallpaper in ("", "sunset"):
+            game, pet = self.game, self.pet
+            game.wallpaper, game.last = wallpaper, 1000
+            pet.stamina, pet.stamina_at, pet.hunger = 0.0, 1000, 0.0
+            for now in range(1010, 1000 + 3601, 10):
+                game.tick(now)
+            rested.append(contest.stamina(pet, 4600))
+        self.assertAlmostEqual(rested[0], 12.5)
+        self.assertAlmostEqual(rested[1], 18.75)
 
 
 if __name__ == "__main__":

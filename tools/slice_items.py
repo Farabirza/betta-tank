@@ -4,11 +4,12 @@ Run:  python tools/slice_items.py      (needs Pillow and numpy, only to build)
 
 - source/algae.webp         the algae: a 4 x 4 green-screen sheet, cut to algae_0..15.png
 - source/items_pests.webp   daphnia, mealworm (its two algae pictures are no longer used)
-- source/items_goods.webp   bloodworm, brine shrimp, castle, grass, red plant, rock (labels are ignored)
-- source/crab.webp          the crab raider: a 4 x 4 green-screen sheet, cut to crab_0..15.png
+- source/items_goods.webp   bloodworm, brine shrimp (labels are ignored; its four decorations
+                            are no longer used: slice_decor.py cuts the new ones)
+- source/crab.webp          the crab raider, a ghost crab: a 4 x 4 green-screen sheet, cut to crab_0..15.png
 
 Each picture is found on the sheet, then shrunk to fit its size in FIT (width, height) with its
-bottom edge kept, so the decorations still stand on the floor.
+bottom edge kept.
 """
 import os
 import sys
@@ -22,10 +23,9 @@ import slice_sheets as sheets  # noqa: E402
 ROOT = sheets.ROOT
 ITEMS = os.path.join(ROOT, "sprites", "items")
 SHEETS = {"items_pests": [None, None, "daphnia", "mealworm"],   # None: not used
-          "items_goods": ["bloodworm", "brineshrimp", "castle", "grass", "redplant", "rock"]}
+          "items_goods": ["bloodworm", "brineshrimp", None, None, None, None]}
 FIT = {"daphnia": (21, 24), "mealworm": (30, 12),
-       "bloodworm": (27, 18), "brineshrimp": (21, 21), "castle": (114, 117), "grass": (63, 126),
-       "redplant": (66, 114), "rock": (84, 51)}
+       "bloodworm": (27, 18), "brineshrimp": (21, 21)}
 ALGAE = (72, 56)
 CRAB = 0.5                  # of the crab sheet: about 75 pixels wide
 

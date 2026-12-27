@@ -2,8 +2,8 @@
 
 Run:  python tools/slice_arena.py      (needs Pillow and numpy, only to build)
 
-The show, the gym, three of the four arenas, the race courses, the judges, the trophies and the blows are
-painted; tools/arena_art.py draws what is not (the last arena, the front row, the finish line and the sounds).
+Everything you see in a show, a match, a race and training is painted, but for the finish line: that and the
+sounds are made by tools/arena_art.py.
 """
 import os
 import sys
@@ -163,15 +163,26 @@ def blows():
             save(f"hit_{size}_{n}", shrink(img, scale, (0, 0, img.width, img.height)), 64)
 
 
+def crowd():
+    """The front row, from behind, each in the middle of a strip as wide as the next."""
+    sheet = source("crowd")
+    for n in range(8):
+        img = shrink(cut(cell(sheet, 4, 2, n)), .13 if n == 1 else .115)       # the puffer is short
+        strip = Image.new("RGBA", (72, img.height))
+        strip.paste(img, ((72 - img.width) // 2, 0))
+        save(f"fan_{n}", strip, 64)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
-    for n in range(3):
+    for n in range(4):
         place(f"arena_{n + 1}", f"level_{n}")
     courses()
     show()
     gym()
     trophies()
     blows()
+    crowd()
     img = source("fish_care")                          # a strip of it, with the bed
     save("care", img.crop((0, 270, 1344, 670)).resize((860, 256), Image.BOX))
 

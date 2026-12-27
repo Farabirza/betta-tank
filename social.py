@@ -6,11 +6,16 @@ A script gets (fish, now) and returns ((x, y), speed), after setting the fish's 
 import math
 import random
 
+import decor
+import pairs
+
 NEST_REACH, NEST_DEPTH = 170, 200      # this close to a nest is trespassing
 GUARD_RANGE = 600                      # the owner only notices from this close
 GUARD_REST, SNATCH_REST, TAG_REST, WAKE_REST = 60.0, 20.0, 20.0, 120.0
 TAG_CHANCE, NUDGE_CHANCE = 0.35, 0.06  # share of new swims, for a baby and for anyone
+VISIT_CHANCE = 0.2                     # share of new swims that go to a decoration
 WIN_CHANCE = 0.5                       # share of face-offs that end with a winner
+SWIM_REST, SWIM_TIME, FOND = 25.0, 9.0, 0.4      # between a pair's swims together, how long one is, and the bond singles need
 COURT_TIME, COURT_LIMIT = 4.0, 12.0    # dancing together, and the longest the baby is held back
 
 
@@ -21,13 +26,14 @@ USUAL = {"speed": 1.0, "food": 1.0,          # swimming and food-chasing speed
          "seek": 0.05,                       # share of swims that go looking for a rival
          "cursor": 0.15,                     # share of swims that visit your cursor
          "nudge": 1.0, "win": 1.0,           # waking sleepers, winning face-offs
+         "visit": 1.0,                       # how often it goes to a decoration
          "guard": 1.0, "avoid": False}       # how far it defends a nest; keeps away from others
 NATURES = {
     "Feisty": {"wait": 0.3, "calm": 0.3, "seek": 0.3, "win": 3.0, "guard": 1.4},
-    "Shy": {"flare": False, "avoid": True, "cursor": 0.0, "speed": 0.9, "nudge": 0.0},
+    "Shy": {"visit": 2.0, "flare": False, "avoid": True, "cursor": 0.0, "speed": 0.9, "nudge": 0.0},
     "Zippy": {"speed": 1.6, "idle": 0.4, "sleepy": 0.5},
     "Lazy": {"speed": 0.65, "idle": 2.2, "sleepy": 3.0, "calm": 2.0, "seek": 0.0},
-    "Curious": {"cursor": 0.45, "nudge": 4.0, "idle": 0.7},
+    "Curious": {"visit": 2.0, "cursor": 0.45, "nudge": 4.0, "idle": 0.7},
     "Greedy": {"food": 1.5, "wait": 1.5},
 }
 SHY_REACH, SHY_REST = 1.8, 5.0       # how near is too near (in fish widths), and between retreats
@@ -191,11 +197,7 @@ def settle(winner, loser, now):
     winner.calm(now)
     loser.calm(now)
     app = loser.app
-    if app.decor:
-        x = min((d.x for d in app.decor.values()), key=lambda x: abs(x - loser.x))
-    else:
-        x = app.left if winner.x > loser.x else app.right
-    spot = clamp(loser, x, app.bottom)
+    spot = clamp(loser, app.left if winner.x > loser.x else app.right, app.bottom)
     start = now
 
     def hide(fish, now):
@@ -208,7 +210,8 @@ def settle(winner, loser, now):
         fish.mode = "act"
         return (loser.x, loser.y), 4.0
 
-    loser.run_errand("hide", now + 10, hide)
+    if not decor.hide(loser, now, 10, 4.5):
+        loser.run_errand("hide", now + 10, hide)
     winner.run_errand("chase", now + 2.5, chase)
 
 
@@ -229,6 +232,8 @@ def idea(fish, now):
         if sleepers:
             nudge(fish, random.choice(sleepers), now)
             return True
+    if fish.ready_for("visit", now) and random.random() < VISIT_CHANCE * trait(fish, "visit"):
+        return decor.visit(fish, now)
     return False
 
 
@@ -266,15 +271,49 @@ def nudge(fish, sleeper, now):
     fish.run_errand("nudge", now + 10, run)
 
 
+def together(a, b):
+    """Are these two a pair?"""
+    game = a.app.game
+    return not game.sandbox and pairs.look(game, a.pet, b.pet)["paired"]
+
+
+def swim_along(fish, other, now):
+    """Keep to its side for a while, a little behind."""
+    side = 1 if fish.y >= other.y else -1
+
+    def run(fish, now):
+        if not present(other) or other.mode in ("sleep", "enter", "chase") or other.pet.unfit:
+            return None
+        fish.mode = "act"
+        return clamp(fish, other.x - other.facing * other.half[0] * 0.5, other.y + side * (fish.half[1] + other.half[1]) * 0.55), 2.2
+
+    fish.run_errand("along", now + SWIM_TIME, run)
+
+
+def seek_company(fish, now):
+    """One of a pair joins the other; so do two that are close to becoming one."""
+    game = fish.app.game
+    if game.sandbox or not game.bonds or not fish.ready_for("along", now) or not free(fish, now) or fish.mode == "nest":
+        return
+    fish.rest("along", now, SWIM_REST * random.uniform(0.6, 1.4))
+    mates = [(pairs.look(game, fish.pet, f.pet)["bond"], n, f) for n, f in enumerate(fish.app.fishes) if f is not fish]
+    bond, _, other = max(mates, default=(0, 0, None))
+    if bond >= FOND and free(other, now):
+        swim_along(fish, other, now)
+
+
 def mingle(app, now):
     """Things one fish can only notice by looking at the others."""
     for fish in app.fishes:
+        seek_company(fish, now)
         if trait(fish, "avoid") and free(fish, now) and fish.ready_for("shy", now):
             other = next((f for f in app.fishes
-                          if f is not fish and near(fish, f, SHY_REACH)), None)
+                          if f is not fish and near(fish, f, SHY_REACH) and not together(fish, f)), None)
             if other:
                 fish.rest("shy", now, SHY_REST)
-                flee(fish, other, now, 2.5, "shy")
+                if not (fish.ready_for("visit", now) and decor.hide(fish, now, 9, 3.0)):
+                    flee(fish, other, now, 2.5, "shy")
+                fish.rest("visit", now, decor.VISIT_REST)
     nest = app.nest
     if not nest:
         return
@@ -285,7 +324,7 @@ def mingle(app, now):
     if trait(owner, "avoid"):               # a shy one leaves its nest to fate
         return
     for other in app.fishes:
-        if (other is not owner and other.pet.stage != "baby" and free(other, now) and abs(other.x - nest.x) < NEST_REACH * trait(owner, "guard")
+        if (other is not owner and not together(owner, other) and other.pet.stage != "baby" and free(other, now) and abs(other.x - nest.x) < NEST_REACH * trait(owner, "guard")
                 and other.y - app.top < NEST_DEPTH + other.half[1]):
             guard(owner, other, now)
             return

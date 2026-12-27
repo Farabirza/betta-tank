@@ -84,7 +84,7 @@ def race(game, pet, level, kinds, names):
         if s.get("rival"):
             before = rivals.greeting(game, s["rival"])
             said[n] = before, rivals.met(game, s["rival"], order.index(n) >= place)
-    prize = prizes[place - 1] if place <= 3 else 0
+    prize = game.prize(prizes[place - 1]) if place <= 3 else 0
     if prize:
         game.coins += prize
         key = f"{level}:{place}"

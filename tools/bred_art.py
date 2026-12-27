@@ -25,6 +25,7 @@ import genes  # noqa: E402
 import paths  # noqa: E402
 import slice_sheets as sheets  # noqa: E402
 
+FLUTTER = .11          # how far the side fin swings each way, in radians
 ADULT_SCALE = 0.7      # template pixels -> adult sprite, to match the shop fish (about 170 x 120)
 JUVENILE = 0.75        # of the adult, as for the shop fish
 CYAN = (60, 220, 230)
@@ -110,13 +111,14 @@ EYE = (258, 90)              # the rest
 
 
 def set_roots():
-    global TAIL_ROOT, DORSAL_ROOT, ANAL_ROOT, SIDE_ROOT, TAIL_X, DORSAL_Y, CENTRE
+    global TAIL_ROOT, DORSAL_ROOT, ANAL_ROOT, SIDE_ROOT, TAIL_X, DORSAL_Y, CENTRE, BELLY_X, HEAD_X
     TAIL_ROOT = at(129, 88)          # where the tail rays fan out from
     DORSAL_ROOT = at(192, 78)
     ANAL_ROOT = at(197, 47)          # virtual point the anal / ventral rays run away from
     SIDE_ROOT = at(224, 101)         # where the side fin joins, by the gill
     TAIL_X, DORSAL_Y = at(134, 88)
     CENTRE = at(197, 88)
+    BELLY_X, HEAD_X = SIDE_ROOT[0] - 13, SIDE_ROOT[0] + 24     # the belly fins start here, and no fin is beyond this
 AMP = {"plakat": 2.2, "halfmoon": 3.0, "double": 3.0, "dumbo": 3.0, "crowntail": 3.2, "veiltail": 4.0,
        "delta": 3.0, "spade": 3.2, "rosetail": 2.8,
        "halfsun": 3.0, "overhalfmoon": 2.8, "round": 2.2, "comb": 3.0, "feathertail": 2.8, "wild": 2.0}
@@ -139,6 +141,8 @@ class Tpl:
         ImageDraw.Draw(self.still).polygon(side, fill=255)
         self.side = Image.new("L", self.img.size, 0)
         ImageDraw.Draw(self.side).polygon(side, fill=255)
+        self.under = mask.copy()                 # the whole body, also where the side fin lies over it
+        self.hinge = SIDE_ROOT                   # the edge of the side fin that holds it
         draw.polygon(side, fill=0)               # side fin takes the fin colour
         self.body = mask.load()
         self.away = distances(self.still)
@@ -215,6 +219,68 @@ def drawn(name):
     return {xy: (kind, clamp(.5 + (l - middle[kind]) * 1.6)) for xy, (kind, l) in found.items()}
 
 
+def glow_of(p):
+    """The most colourful of a fish's three colours, never too dark to glow."""
+    h, s, v = max((colorsys.rgb_to_hsv(*[q / 255 for q in p[c]]) for c in ("fin", "accent", "body")),
+                  key=lambda hsv: hsv[1] * hsv[2])
+    return tuple(round(q * 255) for q in colorsys.hsv_to_rgb(h, s, max(v, .8)))
+
+
+def nebula(p, glow, x, y, t, f, face, sheen):
+    """A galaxy fish's colour here: night sky, glowing clouds and faint stars.
+    f: how far out on a fin (0 on the body).  face: 0 on the body, 1 on the head.
+    sheen: a shimmering fish's scales catch the light where the sky is dark, never over the clouds."""
+    seed = p["seed"]
+    sky = gradient((42, 34, 104), t * .8)
+    if sheen:
+        sky = mix(sky, gradient(CYAN, t), clamp((t - .4) * 2) * .45)
+    n = .65 * noise(x + .5 * y, y * 1.3, 26, seed) + .35 * noise(x, y, 10, seed + 7)
+    col = mix(sky, gradient(glow, t + .08), clamp((n - .5) * 4.5) * .85)
+    col = mix(col, gradient(tuple(mix(glow, (255, 255, 255), .45)), t + .15), clamp((n - .64) * 6) * .8)   # bright hearts
+    col = mix(col, gradient(glow, t + .15), clamp((f - .72) * 2.6) * .75)     # the fins' edges glow
+    col = mix(col, gradient(tuple(mix(glow, p["body"], .3)), t + .06), face * .6)     # a face you can read
+    cx, cy = x // 9, y // 9
+    if face < .5 and _hash(cx, cy, seed + 21) < .42:
+        sx, sy = (int((c + .1 + .8 * _hash(cx, cy, seed + s)) * 9) for c, s in ((cx, 22), (cy, 23)))
+        if 0 <= x - sx <= 1 and 0 <= y - sy <= 1:
+            col = mix(col, (225, 235, 255), .35 + .5 * _hash(cx, cy, seed + 24))
+    return col
+
+
+def big_stars(tpl, seed):
+    """Where a galaxy fish's few big stars go: well apart, off the head, the side fin and the edges."""
+    px, (W, H), found = tpl.img.load(), tpl.img.size, []
+    for i in range(4000):
+        x, y = int(_hash(i, 1, seed) * W), int(_hash(i, 2, seed) * H)
+        inside = all(0 <= a < W and 0 <= b < H and px[a, b][3] and not tpl.side.getpixel((a, b))
+                     for a, b in ((x, y), (x + 6, y), (x - 6, y), (x, y + 6), (x, y - 6)))
+        if inside and x < tpl.eye[0] - 42 and all(math.hypot(x - a, y - b) > 30 for a, b in found):
+            found.append((x, y))
+            if len(found) == 7:
+                break
+    return found
+
+
+def twinkle(img, stars, glow, frame):
+    """A copy with the big stars on it, each brightening and fading in its own time."""
+    out = img.copy()
+    px = out.load()
+    for n, (x, y) in enumerate(stars):
+        light = .6 + .4 * math.sin(2 * math.pi * (frame / 16 + n * .38))
+        for b in range(max(0, y - 6), min(out.height, y + 7)):
+            for a in range(max(0, x - 6), min(out.width, x + 7)):
+                if not px[a, b][3]:
+                    continue
+                dx, dy = abs(a - x), abs(b - y)
+                col = mix(px[a, b][:3], gradient(glow, 1), clamp(1 - math.hypot(dx, dy) / 6) * .6 * light)
+                if dx + dy <= 1:
+                    col = mix(col, (255, 255, 255), .5 + .5 * light)
+                elif min(dx, dy) == 0 and max(dx, dy) <= 5:                 # the four points
+                    col = mix(col, (255, 255, 255), light * (1.15 - max(dx, dy) * .17))
+                px[a, b] = (*[max(0, min(255, round(c))) for c in col], 255)
+    return out
+
+
 def recolor(genome, tpl):
     p = genes.phenotype(genome)
     W, H = tpl.img.size
@@ -238,6 +304,7 @@ def recolor(genome, tpl):
     longest = max(out_of.values())
     pat, seed, acc_c = p["pattern"], p["seed"], p["accent"]
     art = drawn(DRAWN[pat]) if pat in DRAWN else None
+    glow = glow_of(p)
     out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     po = out.load()
     for (x, y), L in lum.items():
@@ -275,15 +342,12 @@ def recolor(genome, tpl):
                     col = [c * .7 for c in gradient(p["body"], shade * .7)]
                 elif pat != "dragon scale":                      # flecks take the fin colour
                     col = gradient(p["fin"], shade * .6)
-            elif pat == "galaxy":                                # koi patches under bright speckles
-                n = noise(blot_x, blot_y, 4.5, seed)
-                if n > .62:
-                    col = acc
-                elif n < .28:
-                    col = gradient((40, 34, 96), t)
-                speck = noise(x, y, 1.7, seed + 21)
-                if speck > .74:
-                    col = gradient(CYAN, t + .25) if speck < .84 else (248, 250, 255)
+            elif pat == "galaxy":
+                if part == "fin" and tpl.side.getpixel((x, y)):
+                    col = gradient(glow, t + .1)                 # the side fin stands out
+                else:
+                    col = nebula(p, glow, x, y, t, f, clamp((x - tpl.eye[0] + 32) / 14) if part == "body" else 0,
+                                 p["shimmer"] and part == "body")
             elif pat == "alien":                                 # dark fins, bright rays
                 col = mix(gradient((28, 26, 44), t), gradient(acc_c, t), clamp((t - .4) * 2.2))
             elif pat == "marble":
@@ -300,7 +364,7 @@ def recolor(genome, tpl):
                 col = mix(col, gradient(acc_c, .08), clamp((.3 - t) * 1.6) * .4)
             elif t > .8:
                 col = mix(col, mix(gradient(acc_c, 1.0), (255, 255, 255), .3), clamp((t - .8) * 3) * .5)
-            if p["shimmer"] and part == "body" and noise(x, y, 3, seed + 5) > .55:
+            if p["shimmer"] and part == "body" and pat != "galaxy" and noise(x, y, 3, seed + 5) > .55:
                 col = mix(col, gradient(CYAN, t + .1), .6)
             res[part] = col
         col = res["fin"] if w == 0 else res["body"] if w == 1 else mix(res["fin"], res["body"], w)
@@ -317,9 +381,53 @@ def recolor(genome, tpl):
     return out
 
 
-def swim(base, frame, tpl):
-    """Fake swim: one broad wave down the fins, reaching further towards their tips."""
+def bare(base, tpl):
+    """The fish without its side fin: the scales just behind it, copied over the place, and below the body
+    the fin that hangs there."""
+    out = base.copy()
+    src, po, side, body = base.load(), out.load(), tpl.side.load(), tpl.under.load()
+    x0, y0, x1, y1 = tpl.side.getbbox()
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            if side[x, y]:
+                far = x
+                while far > 0 and side[far, y]:
+                    far -= 1
+                far -= x - far                            # mirrored, so the pattern runs on without a seam
+                if body[x, y] and far > 0 and body[far, y]:
+                    po[x, y] = src[far, y]
+                    continue
+                low = y
+                while low < y1 and side[x, low]:
+                    low += 1
+                low = min(low + low - y, base.height - 1)
+                po[x, y] = src[x, low]
+    return out
+
+
+def flutter(out, base, frame, tpl):
+    """The side fin over it, beating twice while the others wave once."""
+    src, po, side = base.load(), out.load(), tpl.side.load()
+    beat = 2 * math.pi * 2 * frame / 16
+    x0, y0, x1, y1 = tpl.side.getbbox()
+    rx, ry = tpl.hinge
+    long = max(math.hypot(x - rx, y - ry) for x in (x0, x1) for y in (y0, y1))
+    for y in range(max(0, y0 - 8), min(out.height, y1 + 8)):
+        for x in range(max(0, x0 - 8), min(out.width, x1 + 8)):
+            dx, dy = x - rx, y - ry
+            tip = math.hypot(dx, dy) / long
+            turn = -FLUTTER * math.sin(beat - tip * 1.1) * min(1.0, tip * 1.5) - FLUTTER * math.sin(tip * 1.1) * min(1.0, tip * 1.5)
+            sx = round(rx + dx * math.cos(turn) - dy * math.sin(turn))
+            sy = round(ry + dx * math.sin(turn) + dy * math.cos(turn))
+            if 0 <= sx < out.width and 0 <= sy < out.height and side[sx, sy] and src[sx, sy][3]:
+                po[x, y] = src[sx, sy]
+
+
+def swim(base, frame, tpl, under=None):
+    """Fake swim: one broad wave down all the fins, reaching further towards their tips.  The top, bottom and
+    belly fins are shorter than the tail, so they give sooner, and a ripple runs along them from the front."""
     W, H = base.size
+    side, base = base, under or base
     src = base.load()
     out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     po = out.load()
@@ -330,11 +438,15 @@ def swim(base, frame, tpl):
             if d == 0:
                 po[x, y] = src[x, y]
                 continue
-            w = min(1.0, d / 40) ** 1.35 * (1.0 if x < TAIL_X else .6)
-            sx = round(x - tpl.amp * 1.7 * w * math.sin(t - y * .025 - x * .012))
-            sy = round(y - tpl.amp * 1.2 * w * math.sin(t + x * .028 + 1.2))
+            fin = min(1.0, max(0.0, (x - TAIL_X + 6) / 16))         # 0 in the tail, 1 in the other fins
+            w = min(1.0, d / (40 - 10 * fin)) ** 1.35 * min(1.0, max(0.0, (HEAD_X - x) / 10))
+            ripple = fin * w * tpl.amp * min(1.0, max(0.0, (BELLY_X - x) / 12))        # the thin belly fins only wave
+            sx = round(x - tpl.amp * 1.7 * w * math.sin(t - y * .025 - x * .012) - ripple * .5 * math.sin(t + x * .09))
+            sy = round(y - tpl.amp * 1.2 * w * math.sin(t + x * .028 + 1.2) - ripple * .8 * math.sin(t + x * .09 + .6))
             if 0 <= sx < W and 0 <= sy < H and tpl.away[(sx, sy)] > 0:
                 po[x, y] = src[sx, sy]
+    if under:
+        flutter(out, side, frame, tpl)
     return out
 
 
@@ -415,7 +527,13 @@ def paint(genome, out_name):
     """All three growth stages into sprites/<out_name>; returns what goes in its meta.json."""
     tpl = template_for(genome)
     base = recolor(genome, tpl)
-    swim_big = [swim(base, i, tpl) for i in range(16)]
+    under = bare(base, tpl)
+    p = genes.phenotype(genome)
+    if p["pattern"] == "galaxy":
+        stars, glow = big_stars(tpl, p["seed"]), glow_of(p)
+        swim_big = [swim(twinkle(base, stars, glow, i), i, tpl, twinkle(under, stars, glow, i)) for i in range(16)]
+    else:
+        swim_big = [swim(base, i, tpl, under) for i in range(16)]
     stages = {"adult": [outline(shrink(f, ADULT_SCALE)) for f in swim_big]}
     stages["juvenile"] = [outline(shrink(f, ADULT_SCALE * JUVENILE)) for f in swim_big]
     fry = sheets.cut("baby", False, sheets.BABY_SIZE)          # the same fry as every other fish

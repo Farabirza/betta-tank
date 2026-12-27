@@ -28,9 +28,22 @@ def risk_text(game, pet, now):
     return f"{risk}% risk of failing and falling ill: better let it rest today.", BAD if risk >= 25 else LOW
 
 
-def stamina_text(pet, now):
-    left, wait = contest.stamina(pet, now), contest.full_in(pet, now)
+def stamina_text(game, pet, now):
+    left, wait = contest.stamina(pet, now), contest.full_in(pet, now, game.boon("rest"))
     return f"Stamina {int(left)}/{contest.STAMINA}" + (f"  (full in {contest.clock(wait)})" if wait else "")
+
+
+def snack_row(app, box, pet, now, done):
+    """Buttons to give a tired fish the stamina food you have.  done: what to call after one."""
+    if not app.game.snacks or not app.game.can_snack(pet, now):
+        return
+    row = tk.Frame(box, bg=PANEL)
+    row.pack(fill="x", pady=(4, 0))
+    label(row, "Restore stamina:", fg=DIM, font=SMALL).pack(side="left", padx=(0, 6))
+    for kind, (name, _, gain, _) in g.SNACKS.items():
+        if kind in app.game.snacks:
+            button(row, f"{name} +{gain}  ({app.game.snacks[kind]})",
+                   lambda k=kind: (app.give_snack(pet, k), done()), gold=False).pack(side="left", padx=(0, 6))
 
 
 def trophy_text(pet):
@@ -82,6 +95,8 @@ class Training:
               "can fail, and may even end up unwell.", fg=DIM, anchor="w", justify="left", wraplength=850).pack(fill="x")
         self.news = label(parent, fg=GOLD, font=BOLD, anchor="w")
         self.news.pack(fill="x")
+        self.wall = label(parent, fg=TEAL, font=SMALL, anchor="w")
+        self.wall.pack(fill="x")
         area, self.canvas, self.body = scroller(parent)
         area.pack(fill="both", expand=True, pady=8)
         self.shown = None
@@ -93,9 +108,11 @@ class Training:
         busy = self.app.training()
         if not busy:                             # not before you have seen it
             self.news.config(text=self.app.trained)
-        state = busy, tuple((id(p), p.name, tuple(p.stats.values()), stamina_text(p, now), form_text(game, p, now),
+        helping = [text for what, _, text in game.effects if what in ("rest", "training") or what in contest.STATS]
+        self.wall.config(text=f"Your wallpaper and decorations: {'. '.join(helping)}." if helping else "")
+        state = busy, tuple(game.snacks.items()), tuple((id(p), p.name, tuple(p.stats.values()), stamina_text(game, p, now), form_text(game, p, now),
                              contest.why_not_train(game, p, now),
-                             tuple(game.coins >= contest.train_price(p, s) for s in contest.STATS)) for p in pets)
+                             tuple(game.coins >= contest.train_price(game, p, s) for s in contest.STATS)) for p in pets)
         if state == self.shown:
             return
         self.shown = state
@@ -109,7 +126,7 @@ class Training:
             why = contest.why_not_train(game, pet, now)
             box = card(self.body)
             label(box, f"{pet.name} {pet.sign}", font=BOLD, anchor="w").pack(fill="x")
-            label(box, f"{stamina_text(pet, now)}    {form_text(game, pet, now)}" + (f"    ({why})" if why else ""),
+            label(box, f"{stamina_text(game, pet, now)}    {form_text(game, pet, now)}" + (f"    ({why})" if why else ""),
                   fg=DIM, font=SMALL, anchor="w").pack(fill="x")
             if not why:
                 text, colour = risk_text(game, pet, now)
@@ -117,10 +134,11 @@ class Training:
             row = tk.Frame(box, bg=PANEL)
             row.pack(fill="x")
             for stat in contest.STATS:
-                price, full = contest.train_price(pet, stat), pet.stats[stat] >= contest.STAT_CAP
+                price, full = contest.train_price(game, pet, stat), pet.stats[stat] >= contest.STAT_CAP
                 button(row, f"{stat.title()} {pet.stats[stat]}\n" + ("at its best" if full else f"train: {price} coins"),
                        lambda p=pet, s=stat: self.train(p, s),
                        not why and not full and game.coins >= price).pack(side="left", padx=(0, 6))
+            snack_row(self.app, box, pet, now, self.refresh)
 
     def train(self, pet, stat):
         self.app.train(pet, stat)
@@ -146,7 +164,7 @@ class Tournament:
         elif cup:
             state = ("cup", id(cup), cup["round"])
         else:
-            state = (self.level, tuple((id(p), p.name, p.rank, stamina_text(p, now), form_text(game, p, now),
+            state = (self.level, tuple(game.snacks.items()), tuple((id(p), p.name, p.rank, stamina_text(game, p, now), form_text(game, p, now),
                                         contest.why_not_enter(game, p, self.level, now)) for p in game.own))
         if state == self.shown:
             return
@@ -173,7 +191,7 @@ class Tournament:
                       command=lambda k=n: self.pick(k)).pack(side="left", padx=(0, 4))
         name, cost, prizes, usual = contest.LEVELS[self.level]
         tk.Label(row, image=art(self.app, f"cup_{self.level}_small"), bg=BG).pack(side="left", padx=8)
-        label(self.body, f"Gold {prizes[0]}, silver {prizes[1]}, bronze {prizes[2]} coins.  Entry: {cost} stamina.  "
+        label(self.body, f"Gold {game.prize(prizes[0])}, silver {game.prize(prizes[1])}, bronze {game.prize(prizes[2])} coins.  Entry: {cost} stamina.  "
               f"Rivals have stats around {usual}.", fg=GOLD, font=BOLD, anchor="w").pack(fill="x", pady=(0, 4))
         adults = sorted((p for p in game.own if p.stage == "adult"), key=lambda p: -sum(p.stats.values()))
         if not adults:
@@ -185,8 +203,9 @@ class Tournament:
             label(box, f"{pet.name} {pet.sign}" + (f"    {why}" if why else ""), font=BOLD, anchor="w").pack(fill="x")
             label(box, "   ".join(f"{s.title()} {v}" for s, v in pet.stats.items()), font=SMALL,
                   anchor="w").pack(fill="x")
-            label(box, f"{form_text(game, pet, now)}    {stamina_text(pet, now)}", fg=DIM, font=SMALL,
+            label(box, f"{form_text(game, pet, now)}    {stamina_text(game, pet, now)}", fg=DIM, font=SMALL,
                   anchor="w").pack(fill="x")
+            snack_row(self.app, box, pet, now, self.refresh)
 
     def pick(self, level):
         self.level = level
@@ -243,8 +262,8 @@ class Races:
         if self.app.racing():
             state = "racing"
         else:
-            state = (self.level, game.races, tuple(game.rivals), self.app.raced, tuple(
-                (id(p), p.name, p.race_rank, tuple(p.stats.values()), stamina_text(p, now), form_text(game, p, now),
+            state = (self.level, tuple(game.snacks.items()), game.races, tuple(game.rivals), self.app.raced, tuple(
+                (id(p), p.name, p.race_rank, tuple(p.stats.values()), stamina_text(game, p, now), form_text(game, p, now),
                  races.why_not_race(game, p, self.level, now)) for p in game.own))
         if state == self.shown:
             return
@@ -271,7 +290,7 @@ class Races:
                       command=lambda k=n: self.pick(k)).pack(side="left", padx=(0, 4))
         name, cost, prizes, usual, course = races.LEVELS[self.level]
         tk.Label(row, image=art(self.app, f"race_{self.level}_small"), bg=BG).pack(side="left", padx=8)
-        label(self.body, f"1st {prizes[0]}, 2nd {prizes[1]}, 3rd {prizes[2]} coins.  Entry: {cost} stamina.  "
+        label(self.body, f"1st {game.prize(prizes[0])}, 2nd {game.prize(prizes[1])}, 3rd {game.prize(prizes[2])} coins.  Entry: {cost} stamina.  "
               f"The others have stats around {usual}.", fg=GOLD, font=BOLD, anchor="w").pack(fill="x")
         parts = ", ".join(f"{s} {round(100 * v)}%" for s, v in races.shares(self.level).items())
         label(self.body, f"Course: {', '.join(course)}.  What counts: {parts}.", font=SMALL, anchor="w").pack(fill="x")
@@ -291,8 +310,9 @@ class Races:
             button(box, "Race", lambda p=pet: self.enter(p), not why).pack(side="right")
             label(box, f"{pet.name} {pet.sign}" + (f"    {why}" if why else ""), font=BOLD, anchor="w").pack(fill="x")
             label(box, "   ".join(f"{s.title()} {pet.stats[s]}" for s in weights), font=SMALL, anchor="w").pack(fill="x")
-            label(box, f"{form_text(game, pet, now)}    {stamina_text(pet, now)}", fg=DIM, font=SMALL,
+            label(box, f"{form_text(game, pet, now)}    {stamina_text(game, pet, now)}", fg=DIM, font=SMALL,
                   anchor="w").pack(fill="x")
+            snack_row(self.app, box, pet, now, self.refresh)
 
     def pick(self, level):
         self.level = level
@@ -302,45 +322,3 @@ class Races:
         self.app.race(pet, self.level)
         self.refresh()
 
-
-class Rivals:
-    """The named fish you keep meeting, and how it stands with each."""
-
-    def __init__(self, menu, parent):
-        self.menu, self.app = menu, menu.app
-        label(parent, "Two of them turn up in every tournament and race and one in every fish show, at whatever level you compete. They remember how it "
-              "went, and train harder after every meeting, most of all when you beat them.", fg=DIM, anchor="w",
-              justify="left", wraplength=850).pack(fill="x")
-        area, self.canvas, self.body = scroller(parent)
-        area.pack(fill="both", expand=True, pady=8)
-        self.pets = {key: g.Pet(who["kind"], who["name"], xp=g.STAGES[-1][1], genome=rivals.genome(key))
-                     for key, who in rivals.RIVALS.items()}
-        self.shown = None
-        self.refresh()
-
-    def refresh(self):
-        game = self.app.game
-        if self.app.racing() or self.app.watching() or self.app.showing():      # it would tell you how that ends
-            if self.shown != "busy":
-                self.shown = "busy"
-                clear(self.body)
-                label(self.body, "A race is on..." if self.app.racing() else "A show is on..." if self.app.showing() else "A match is on...", pady=30).pack()
-            return
-        thumbs = {key: self.menu.thumb(pet, 130, 72) for key, pet in self.pets.items()}
-        state = [(key, tuple(rivals.record(game, key).values()), str(thumbs[key])) for key in self.pets]
-        if state == self.shown:
-            return
-        self.shown = state
-        clear(self.body)
-        for key, who in rivals.RIVALS.items():
-            record, box = rivals.record(game, key), card(self.body)
-            tk.Label(box, bg=PANEL, fg=DIM, **({"image": thumbs[key]} if thumbs[key] else {"text": "Painting..."})
-                     ).pack(side="left", padx=(0, 12))
-            label(box, f"{who['name']}, {who['title']}", font=BOLD, anchor="w").pack(fill="x")
-            lean = sorted(who["lean"], key=lambda s: -who["lean"][s])
-            strong = "good at everything" if len(set(who["lean"].values())) == 1 else f"best at {lean[0]}, weakest at {lean[-1]}"
-            label(box, f"{who['nature']}, {strong}", fg=DIM, font=SMALL, anchor="w").pack(fill="x")
-            label(box, score(record).capitalize() + (f".  Trained +{record['grow']}" if record["last"] else ""),
-                  fg=GOLD if record["last"] else DIM, font=SMALL, anchor="w").pack(fill="x")
-            if record["last"]:
-                label(box, f"\u201c{rivals.greeting(game, key)}\u201d", font=SMALL, anchor="w").pack(fill="x")

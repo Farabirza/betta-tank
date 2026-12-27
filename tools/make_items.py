@@ -4,7 +4,6 @@ Run:  python tools/make_items.py    (needs Pillow, only to build; run slice_shee
 """
 import math
 import os
-import random
 import wave
 
 from PIL import Image, ImageDraw
@@ -62,6 +61,16 @@ def treats():
     save("daphnia", grid(["o.....o", ".o...o.", "..ooo..", ".ohhmo.", ".ohomo.", ".ommmo.", "..ooo..", "...o..."], green))
     tan = {"m": (196, 140, 58, 255), "h": (244, 204, 116, 255)}
     save("mealworm", grid([".oooooooo.", "ohohohohho", "omomomommo", ".oooooooo."], tan))
+
+
+def snacks():
+    """The stamina foods: a green wafer, a krill and a heap of caviar."""
+    green = {"m": (74, 156, 84, 255), "h": (160, 226, 130, 255), "d": (42, 104, 66, 255)}
+    save("wafer", grid(["..ooooo..", ".ohhhmmo.", "ohhmdmmmo", "ohmmmmdmo", "ommdmmmdo", ".ommmddo.", "..ooooo.."], green))
+    red = {"m": (240, 92, 84, 255), "h": (255, 176, 150, 255), "e": (20, 14, 30, 255)}
+    save("krill", grid(["......oo.o", "..ooooohoo", ".ohhhhhemo", "ohmmmmmmoo", "omoomomoo.", "omo.o.o.o.", "ohmo......", ".ooo......"], red))
+    gold = {"m": (240, 130, 30, 255), "h": (255, 226, 130, 255), "d": (186, 78, 20, 255), "c": (222, 232, 250, 255), "s": (140, 156, 196, 255)}
+    save("caviar", grid(["...oooo...", "..ohmhmo..", ".ohmdhmdo.", "ohmhmdhmdo", "occcccccso", ".occcccso.", "..oooooo.."], gold))
 
 
 KINDS = ("bronze", "silver", "gold", "diamond")      # left to right on source/coins.png
@@ -198,49 +207,6 @@ def bubbles():
         save(name, img, zoom=2)
 
 
-def plant(name, seed, blades, height, shades, width=34):
-    rnd = random.Random(seed)
-    img = Image.new("RGBA", (width, height + 2), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    for i in range(blades):
-        base = width / 2 + rnd.uniform(-7, 7)
-        tall = height * rnd.uniform(0.55, 0.97)
-        lean, phase = rnd.uniform(-7, 7), rnd.uniform(0, 6)
-        pts = [(base + lean * (t / 20) + 2.2 * math.sin(phase + t / 3.2),
-                height - tall * t / 20) for t in range(21)]
-        colour = shades[i % len(shades)]
-        for t, (a, b) in enumerate(zip(pts, pts[1:])):
-            d.line([a, b], fill=colour, width=3 if t < 9 else 2 if t < 16 else 1)
-    save(name, outline(img))
-
-
-def rock():
-    img = Image.new("RGBA", (30, 18), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.polygon([(2, 16), (3, 9), (9, 3), (17, 2), (25, 7), (27, 16)], fill=(120, 118, 140, 255))
-    d.polygon([(5, 9), (10, 4), (16, 3), (13, 9), (7, 11)], fill=(162, 162, 184, 255))
-    d.polygon([(17, 9), (24, 9), (26, 16), (14, 16)], fill=(86, 82, 108, 255))
-    save("rock", outline(img))
-
-
-def castle():
-    img = Image.new("RGBA", (38, 40), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    stone, dark, light, roof = (176, 160, 150, 255), (128, 112, 112, 255), (214, 200, 184, 255), (190, 70, 84, 255)
-    for x0, top in ((2, 16), (26, 12)):
-        d.rectangle([x0, top, x0 + 9, 38], fill=stone)
-        d.rectangle([x0 + 7, top, x0 + 9, 38], fill=dark)
-        d.polygon([(x0 - 1, top), (x0 + 4.5, top - 10), (x0 + 10, top)], fill=roof)
-    d.rectangle([11, 22, 26, 38], fill=light)
-    for x in range(11, 27, 4):
-        d.rectangle([x, 19, x + 1, 22], fill=light)
-    d.rectangle([15, 30, 22, 38], fill=LINE)
-    d.ellipse([15, 26, 22, 34], fill=LINE)
-    for x, y in ((6, 22), (30, 18), (30, 28), (6, 31)):
-        d.rectangle([x, y, x + 1, y + 3], fill=LINE)
-    save("castle", outline(img))
-
-
 def cursor():
     """Food shaker tipped toward the pointer; the hotspot is where the pellet appears."""
     img = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
@@ -291,53 +257,14 @@ def app_icon():
               sizes=[(n, n) for n in (16, 24, 32, 48, 64, 128, 256)])
 
 
-def surprises():
-    """The drifting bottle and the sunken chest."""
-    save("bottle", grid([
-        "........oooo....",
-        "........occo....",
-        ".......oooooo...",
-        ".......ohggo....",
-        "......ohgggo....",
-        "....oohgggggoo..",
-        "...ohgppppgggo..",
-        "...ohgprrpgggo..",
-        "...ohgppppgggo..",
-        "...ohgprrpgggo..",
-        "...ohgppppgggo..",
-        "...ohggggggggo..",
-        "....oooooooooo..",
-    ], {"c": (176, 118, 66, 255), "h": (210, 250, 232, 255), "g": (96, 190, 160, 255),
-        "p": (244, 232, 196, 255), "r": (170, 130, 90, 255)}))
-    save("chest", grid([
-        "....oooooooooo....",
-        "..oohhhhhhhhhhoo..",
-        ".ohwwwwwwwwwwwwho.",
-        ".oywwwwwwwwwwwwyo.",
-        "oyyyyyyyyyyyyyyyyo",
-        "oooooooooooooooooo",
-        "owwwwwwyyyywwwwwwo",
-        "owwwwwwyooywwwwwwo",
-        "oddddddyooyddddddo",
-        "owwwwwwyyyywwwwwwo",
-        "owwwwwwwwwwwwwwwwo",
-        "oyyyyyyyyyyyyyyyyo",
-        ".oooooooooooooooo.",
-    ], {"w": (164, 94, 48, 255), "d": (120, 66, 38, 255), "h": (214, 140, 78, 255), "y": (242, 193, 78, 255)}))
-
-
 def main():
     os.makedirs(OUT, exist_ok=True)
     pellets()
     treats()
+    snacks()
     coins()
     sounds()
     bubbles()
-    plant("grass", 3, 11, 42, [(62, 176, 96, 255), (36, 128, 84, 255), (132, 210, 96, 255)])
-    plant("redplant", 8, 9, 36, [(214, 72, 100, 255), (150, 40, 92, 255), (244, 128, 106, 255)])
-    rock()
-    castle()
-    surprises()
     cursor()
     tray()
     app_icon()

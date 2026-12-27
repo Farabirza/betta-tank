@@ -1,9 +1,8 @@
-"""Draws what is not painted: the last arena, the front row, the finish line, and the sounds of a match and a show.
+"""Draws the finish line, and makes the sounds of a match and a show.
 
 Run:  python tools/arena_art.py    (needs Pillow, only to build)
 
-The painted places and props are cut by slice_arena.py.  A backdrop is a little larger than the window it fills,
-so it can shake.
+Everything else in sprites/arena is painted, and cut by slice_arena.py.
 """
 import math
 import os
@@ -16,112 +15,6 @@ import make_items
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "sprites", "arena")
-W, H = 332, 192                  # drawn at half size
-FLOOR = 158
-DITHER = ((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5))
-
-
-def mix(a, b, t):
-    return tuple(round(x + (y - x) * t) for x, y in zip(a, b))
-
-
-def water(top, low, bands=9):
-    """A dithered fade, so it looks drawn and not blurred."""
-    img = Image.new("RGB", (W, H))
-    px = img.load()
-    for y in range(H):
-        for x in range(W):
-            t = y / H * bands + DITHER[y % 4][x % 4] / 16
-            px[x, y] = mix(top, low, min(1, int(t) / bands))
-    return img
-
-
-def light(img, beams, colour, strength=.16):
-    """Shafts from above: (x at the top, width, lean)."""
-    for x, width, lean in beams:
-        mask = Image.new("L", img.size, 0)
-        ImageDraw.Draw(mask).polygon([(x, 0), (x + width, 0), (x + width * 2.2 + lean, FLOOR + 8), (x - width * .6 + lean, FLOOR + 8)],
-                                     fill=round(255 * strength))
-        img.paste(Image.new("RGB", img.size, colour), (0, 0), mask)
-
-
-def ground(img, colours, rng, wave_size=3):
-    d = ImageDraw.Draw(img)
-    light_one, mid, dark = colours
-    for x in range(W):
-        y = FLOOR + round(wave_size * math.sin(x / 31) + wave_size * .5 * math.sin(x / 11))
-        d.line([x, y, x, H], fill=mid)
-        d.line([x, y, x, y + 1], fill=light_one)
-    for _ in range(170):
-        x, y = rng.randrange(W), rng.randrange(FLOOR + 8, H)
-        d.line([x, y, x + rng.randrange(2, 7), y], fill=rng.choice((light_one, dark, dark)))
-
-
-def stands(img, y, rows, colour, rng, crowd):
-    """Tiers of onlookers, far off: a dot for each head."""
-    d = ImageDraw.Draw(img)
-    for row in range(rows):
-        top = y + row * 9
-        d.rectangle([0, top, W, top + 9], fill=mix(colour, (0, 0, 0), .10 + .10 * (row % 2)))
-        d.line([0, top, W, top], fill=mix(colour, (255, 255, 255), .22))
-        for x in range(rng.randrange(4), W, 5):
-            if rng.random() < .85:
-                h = rng.choice((0, 0, 1))
-                c = mix(rng.choice(crowd), colour, .45 - row * .08)
-                d.rectangle([x, top + 3 - h, x + 2, top + 6], fill=c)
-                d.point([x - 1, top + 4], fill=c)
-
-
-def column(img, x, top, width, colour):
-    d = ImageDraw.Draw(img)
-    for i in range(width):
-        shade = math.sin(math.pi * (i + 1) / (width + 1))
-        d.line([x + i, top + 6, x + i, FLOOR + 4], fill=mix(mix(colour, (0, 0, 0), .55), colour, shade if i % 4 else shade * .7))
-    for y, more in ((top, 4), (top + 4, 2), (FLOOR + 2, 4)):
-        d.rectangle([x - more, y, x + width + more, y + 3], fill=mix(colour, (255, 255, 255), .15))
-        d.line([x - more, y + 3, x + width + more, y + 3], fill=mix(colour, (0, 0, 0), .5))
-
-
-def crystal(img, x, tall, lean, colour):
-    d = ImageDraw.Draw(img)
-    y, w = FLOOR + 7, max(4, tall // 5)
-    tip = (x + lean, y - tall)
-    d.polygon([(x - w, y), (x - w + lean * .7, y - tall * .72), tip, (x + lean * .7, y - tall * .66), (x, y)], fill=mix(colour, (255, 255, 255), .28))
-    d.polygon([(x, y), (x + lean * .7, y - tall * .66), tip, (x + w + lean * .7, y - tall * .74), (x + w, y)], fill=mix(colour, (0, 0, 30), .35))
-    d.line([(x, y), (x + lean * .7, y - tall * .66), tip], fill=mix(colour, (255, 255, 255), .7))
-
-
-def ring_floor(img, colour):
-    """Where they face off: a worn ring on the ground."""
-    d = ImageDraw.Draw(img)
-    for grow, t in ((0, .75), (3, .35)):
-        d.ellipse([W / 2 - 92 - grow, FLOOR + 5 - grow / 3, W / 2 + 92 + grow, FLOOR + 27 + grow / 3], outline=mix(img.getpixel((W // 2, H - 3)), colour, t))
-
-
-FANS = [(255, 150, 90), (120, 210, 255), (255, 226, 120), (240, 120, 170), (150, 230, 150), (240, 240, 255)]
-
-
-def grand(rng):
-    img = water((26, 24, 78), (6, 8, 34), 12)
-    d = ImageDraw.Draw(img)
-    for _ in range(90):                                                # plankton like stars
-        d.point([rng.randrange(W), rng.randrange(92)], fill=rng.choice(((140, 170, 255), (255, 240, 190), (90, 100, 190))))
-    gold = (222, 172, 72)
-    for r, c in ((100, (92, 66, 40)), (94, gold), (90, (120, 86, 44)), (84, (18, 16, 58))):       # the great arch
-        d.ellipse([W / 2 - r, 98 - r, W / 2 + r, 98 + r], fill=c)
-    for _ in range(50):
-        a, r = rng.uniform(math.pi, math.tau), rng.uniform(0, 80)
-        d.point([W / 2 + r * math.cos(a), 98 + r * math.sin(a)], fill=(170, 190, 255))
-    light(img, [(20, 16, 110), (76, 14, 62), (240, 14, -58), (296, 16, -112)], (255, 236, 170), .2)
-    stands(img, 90, 8, (48, 38, 88), rng, FANS + [(255, 214, 110)] * 3)
-    ground(img, ((120, 112, 190), (62, 56, 122), (38, 34, 84)), rng, 1)
-    for x in (62, 254):
-        column(img, x, 30, 14, gold)
-    for x, tall, lean, c in ((12, 86, 7, (110, 220, 255)), (32, 54, 11, (190, 130, 255)), (2, 48, -4, (120, 160, 255)), (320, 90, -8, (255, 130, 220)),
-                             (300, 56, -12, (120, 210, 255)), (331, 46, 3, (190, 130, 255))):
-        crystal(img, x, tall, lean, c)
-    ring_floor(img, (255, 220, 130))
-    return img
 
 
 def line_post():
@@ -154,20 +47,6 @@ def noises():
             f.writeframes(b"".join(int(v / peak * volume * 32767).to_bytes(2, "little", signed=True) for v in data))
 
 
-def fans():
-    """The front row, seen from behind: dark, with a rim of light and one bright fin."""
-    for n, colour in enumerate(FANS):
-        img = Image.new("RGBA", (30, 26), (0, 0, 0, 0))
-        d = ImageDraw.Draw(img)
-        body = mix(colour, (14, 14, 40), .62) + (255,)
-        d.polygon([(15, 0), (8 + n % 3, 9), (22 - n % 2, 9)], fill=mix(colour, (14, 14, 40), .25) + (255,))
-        d.ellipse([4, 5, 25, 34], fill=body)
-        d.arc([4, 5, 25, 34], 195, 345, fill=colour + (255,))
-        d.polygon([(4, 16), (0, 11 + n % 4), (1, 22)], fill=body)
-        d.polygon([(25, 16), (29, 11 + n % 3), (28, 22)], fill=body)
-        save(f"fan_{n}", img)
-
-
 def save(name, img, zoom=2):
     img = img.resize((img.width * zoom, img.height * zoom), Image.NEAREST)
     img.save(os.path.join(OUT, name + ".png"), optimize=True)
@@ -190,10 +69,8 @@ def thump(name, low, seconds, hiss, volume):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    save("level_3", grand(random.Random(6)))
     noises()
     line_post()
-    fans()
     thump("hit", 92, .22, 1.6, .30)
     thump("big_hit", 70, .34, 2.2, .40)
     thump("last_hit", 48, .8, 2.6, .50)

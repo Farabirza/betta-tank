@@ -61,6 +61,23 @@ def forfeit(app, pet):
             + ("\nIt is guarding eggs: they will be lost." if game.clutch and pet is game.keeper else ""))
 
 
+def confirm_separate(app, a, b):
+    d = box(app, "Separate a pair")
+    tk.Label(d, padx=25, pady=12, text=f"Separate {a.name} and {b.name}?\n"
+             "They lose their bond, and only pair up again\nif you match them.").pack()
+    row = tk.Frame(d)
+    row.pack(pady=(0, 12))
+
+    def yes():
+        d.destroy()
+        app.separate(a, b)
+
+    tk.Button(row, text="Separate", width=10, command=yes).pack(side="left", padx=6)
+    tk.Button(row, text="Keep", width=10, command=d.destroy).pack(side="left", padx=6)
+    centre(app, d)
+    d.yes = yes
+
+
 def confirm_release(app, pet):
     d = box(app, "Release fish")
     tk.Label(d, padx=25, pady=12, text=f"Release {pet.name}, your {pet.type_name}?\n"

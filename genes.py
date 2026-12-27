@@ -239,7 +239,7 @@ def repaint(genome, body, fin, accent, pattern):
     return {**genome, "body": two(body), "fin": two(fin), "accent": two(accent), "pattern": [pattern] * 2}
 
 
-ART_VERSION = 3            # raise it when bred_art.py paints differently: fish are repainted
+ART_VERSION = 4            # raise it when bred_art.py paints differently: fish are repainted
 
 
 def art_id(genome):
@@ -248,6 +248,8 @@ def art_id(genome):
     text = f"{ART_VERSION}{json.dumps(drawn, sort_keys=True)}"
     if phenotype({**drawn, "giant": [False, False]})["pattern"] in ("samurai", "alien", "dragon scale"):
         text += "drawn"                                    # repaint those painted before the drawings
+    elif phenotype({**drawn, "giant": [False, False]})["pattern"] == "galaxy":
+        text += "sheen" if all(drawn["shimmer"]) else "nebula"     # and those before their night sky
     return hashlib.sha1(text.encode()).hexdigest()[:12]
 
 

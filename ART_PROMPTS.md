@@ -19,9 +19,8 @@ pictures. They match the painted sheets already in `source/` and `background/`.
 - Reject a picture with a gradient or shadow on the plain background, uneven spacing, cut-off edges or any writing.
 - Places must be empty: the game draws the fish, the crowd and the words on top.
 
-**Where things stand:** everything here is in the game except arena 4 (Grand Final), the crowd (7) and the rival
-portraits (9, left out on purpose). To change a picture, replace its file in `source/` (`.jpg`, `.webp` or `.png`) and
-run `python tools/slice_arena.py`. Arena 4 and the crowd still need wiring in once they exist.
+**Where things stand:** everything here is in the game except the rival portraits (9, left out on purpose). To change a picture, replace its file in `source/` (`.jpg`, `.webp` or `.png`) and
+run `python tools/slice_arena.py` (for the decorations, 12: `python tools/slice_decor.py`).
 
 ## Style block (goes before every prompt)
 
@@ -182,4 +181,23 @@ on a ribbon. No numbers or writing. Nothing green.
 A cosy underwater clinic for fish, seen straight on, empty: a soft bed of moss in a big open clam shell in the middle,
 shelves of little medicine bottles, a warm lantern, gentle bubbles, pale mint and cream colours. Calm and comforting.
 No characters.
+```
+
+## Decorations
+
+### 12. The four decorations: `source/decor.png`, 3:2, 2K or larger
+
+Each is a little scene of its own with an uneven foot of sand and pebbles, so it settles into any wallpaper instead of
+looking pasted on.
+
+```text
+A sprite sheet on a flat pure magenta #FF00FF background, a strict grid of 2 columns and 2 rows, one large aquarium
+decoration centred in each cell with clear magenta space around it, seen straight on. Each stands on its own low,
+irregular mound of pale sand with pebbles, small shells and tufts of sea grass, so its bottom edge is uneven and natural.
+Top left: a lush planted thicket, tall flowing emerald and lime ribbon leaves of different heights, with broad leaves and
+small ferns at the foot. Top right: a wide fan of crimson and orange coral with feathery red plants and a small yellow
+sponge. Bottom left: an arch of stacked mossy stones a fish could swim through, with teal and amber corals growing on it.
+Bottom right: a weathered fairy-tale castle ruin with tall towers, slate blue roofs, warm light in its windows, an open
+gate, ivy and coral climbing the walls. Rich detail, strong shapes. Nothing pink, purple or magenta in the decorations.
+No fish, no shadows on the background.
 ```

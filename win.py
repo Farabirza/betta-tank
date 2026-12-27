@@ -52,6 +52,11 @@ kernel32.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
 kernel32.OpenProcess.restype = wt.HANDLE
 kernel32.QueryFullProcessImageNameW.argtypes = [wt.HANDLE, wt.DWORD, wt.LPWSTR, ctypes.POINTER(wt.DWORD)]
 kernel32.CloseHandle.argtypes = [wt.HANDLE]
+user32.GetWindow.argtypes = [wt.HWND, wt.UINT]
+user32.GetWindow.restype = wt.HWND
+user32.WindowFromPoint.argtypes = [wt.POINT]
+user32.WindowFromPoint.restype = wt.HWND
+user32.SetWindowPos.argtypes = [wt.HWND, wt.HWND] + [ctypes.c_int] * 4 + [wt.UINT]
 user32.GetWindowRect.argtypes = [wt.HWND, ctypes.POINTER(wt.RECT)]
 user32.GetWindowLongW.argtypes = [wt.HWND, ctypes.c_int]
 user32.IsZoomed.argtypes = [wt.HWND]
@@ -160,6 +165,40 @@ def foreground_app():
 # Full-screen parts of Windows itself, which must not hide the tank.
 DESKTOP = ("Progman", "WorkerW", "XamlExplorerHostIslandWindow")      # the last is Alt+Tab and Task View
 SHELL_APPS = ("searchhost.exe", "startmenuexperiencehost.exe", "shellexperiencehost.exe", "snippingtool.exe")
+
+
+def in_front():
+    """The window you are using."""
+    return user32.GetForegroundWindow()
+
+
+def put_behind(hwnd, other):
+    """Right behind another window of ours."""
+    user32.SetWindowPos(hwnd, other, 0, 0, 0, 0, 0x13)
+
+
+def put_on_top(hwnd):
+    """In front of everything again, and to stay there."""
+    user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x13)
+
+
+def ours_at(x, y):
+    """Is what you see at this place on the screen a window of this program?"""
+    pid = wt.DWORD()
+    user32.GetWindowThreadProcessId(user32.WindowFromPoint(wt.POINT(int(x), int(y))), ctypes.byref(pid))
+    return pid.value == os.getpid()
+
+
+def put_on_desktop(hwnd):
+    """Behind every other window, just in front of the desktop."""
+    after, front = 1, in_front()                    # the very back
+    if front and window_info(front)[2] in DESKTOP[:2]:
+        # "Show desktop" lifts the desktop above ordinary windows: go right in front of it, wherever it is
+        above = user32.GetWindow(front, 3)
+        if above == hwnd:
+            return
+        after = above or 0
+    user32.SetWindowPos(hwnd, after, 0, 0, 0, 0, 0x13)              # no move, no resize, no focus
 
 
 def fullscreen_busy(state):

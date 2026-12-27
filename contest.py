@@ -88,9 +88,15 @@ def spend(pet, cost, now):
     return True
 
 
-def full_in(pet, now):
+def rest(pet, seconds, now):
+    """As if it had recovered for this much longer."""
+    if stamina(pet, now) < STAMINA:
+        pet.stamina = min(STAMINA, pet.stamina + seconds * STAMINA / RECOVER)
+
+
+def full_in(pet, now, pace=1):
     """Seconds until it is rested."""
-    return max(0.0, (STAMINA - stamina(pet, now)) * RECOVER / STAMINA)
+    return max(0.0, (STAMINA - stamina(pet, now)) * RECOVER / STAMINA / pace)
 
 
 def form(game, pet, now):
@@ -115,8 +121,8 @@ def unfit(pet):
             else "sick: give it medicine" if pet.sick else "")
 
 
-def train_price(pet, stat):
-    return TRAIN_COINS + pet.stats[stat] // 2
+def train_price(game, pet, stat):
+    return round((TRAIN_COINS + pet.stats[stat] // 2) * game.boon("training"))
 
 
 def train_risk(condition, mood):
@@ -149,10 +155,11 @@ def train(game, pet, stat, now):
     """One session, settled and paid for here; the window only shows it.  None if it could not train."""
     if stat not in STATS or why_not_train(game, pet, now) or pet.stats[stat] >= STAT_CAP:
         return None
-    before, cost = pet.stats[stat], train_price(pet, stat)
+    before, cost = pet.stats[stat], train_price(game, pet, stat)
     if game.coins < cost:
         return None
     game.coins -= cost
+    game.progress_step("train")
     spend(pet, TRAIN_COST, now)
     condition, mood = form(game, pet, now)
     failed = game.rng.random() < train_risk(condition, mood)
@@ -166,7 +173,7 @@ def train(game, pet, stat, now):
                 boost = times
                 break
             luck -= chance
-        gain = min(usual * boost, room)
+        gain = min(usual * boost + game.boon(stat, 0), room)      # and what the wallpaper adds
         pet.stats[stat] += gain
     elif condition <= UNFIT:
         pet.ill = True
@@ -326,7 +333,7 @@ def finish(game, place):
     if not place:
         return 0
     level = cup["level"]
-    prize = LEVELS[level][2][place - 1]
+    prize = game.prize(LEVELS[level][2][place - 1])
     game.coins += prize
     key = f"{level}:{place}"
     pet.trophies[key] = pet.trophies.get(key, 0) + 1

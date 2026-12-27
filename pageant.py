@@ -34,7 +34,7 @@ class Pageant(Stage):
         self.paddles = [app.picture(ARENA, f"paddle_{n}.png") for n in range(2)]
         self.block, self.lamp = app.picture(ARENA, "podium.png"), app.picture(ARENA, "lamp.png")
         self.desk, self.rosette = app.picture(ARENA, "desk.png"), app.picture(ARENA, "rosette.png")
-        self.fans = [app.picture(ARENA, f"fan_{n}.png") for n in range(6)]
+        self.fans = [app.picture(ARENA, f"fan_{n}.png") for n in range(8)]
         mine = {"name": result["pet"], "genes": result["genes"], "cards": result["cards"], "score": result["score"],
                 "routine": result["routine"], "mine": True}
         self.acts = [*show["rivals"], mine]      # in the order they come on
@@ -250,7 +250,7 @@ class Pageant(Stage):
         wild = self.t > self.prizes or self.mine + POSES < self.t < self.mine + CARDS[0]
         for n in range(11):
             hop = abs(math.sin(self.t * (5 + n % 3) + n * 1.7)) * (13 if wild else 3)
-            self.put(("fan", n), n * 62 - 30, HEIGHT - 20 - hop + 5 * (n % 2), self.fans[n * 5 % 6])
+            self.put(("fan", n), n * 62 - 30, HEIGHT - 20 - hop + 5 * (n % 2), self.fans[n * 5 % 8])
 
     def scores(self):
         """The table so far, best first."""
@@ -282,14 +282,17 @@ class Pageant(Stage):
             if s < 0:
                 self.hide(("fish", n), (("fish", n), "flare"))
                 continue
-            _, _, image = self.swimmer(n, x, -70 + (top - 40 + 70) * spring(s / .5), flare=place == 1 and s > .5)
+            rest = top + 8 - self.art[n][0]["swim"][1][0].height() / 2         # above its step, fins and all
+            self.swimmer(n, x, -70 + (rest + 70) * spring(s / .5), flare=place == 1 and s > .5)
+            self.lift(("fish", n), (("fish", n), "flare"))
             who = self.acts[n]
-            self.words(("winner", place), x, up + mark + 21, who["name"], 14, TEAL if n == self.me else CREAM)
+            self.words(("winner", place), x, up + mark + (21 if place > 1 else 48), who["name"], 14, TEAL if n == self.me else CREAM)
             if place == 1:
                 size = clip((s - .5) / .3)
-                if size > 0:                     # pinned on
-                    self.put("rosette", x + 12, top - 52 - 40 * (1 - ease_out(size)), self.rosette)
-                    self.lift("rosette")
+                if size > 0:                     # pinned on the step, round the number, clear of the fish
+                    drop = 40 * (1 - ease_out(size))
+                    self.put("rosette", x - self.rosette.width() / 2, up + mark - 22 - drop, self.rosette)
+                    self.lift("rosette", ("mark", 1))
             if self.once(("called", place)) and not self.quiet:
                 self.spray(x, top - 40, 18 if place > 1 else 50, CONFETTI, 240 if place > 1 else 380, 1.1, size=7)
                 self.jolt = 4 if place > 1 else 9
@@ -352,7 +355,7 @@ class Pageant(Stage):
             text = f"{said[0]}: \u201c{said[1]}\u201d"
         if text:
             x0, x1 = (CENTRE - 170, CENTRE + 170) if not self.done else (CENTRE - 180, CENTRE + 180)
-            y = 338 if not self.done else 128            # on the front of the desk, clear of the fish
+            y = 338 if not self.done else 100            # on the front of the desk, or above the winners
             self.shape("bubble", "rectangle", x0, y - 14, x1, y + 14, fill="#fff8e6", outline="#2a1a36", width=2)
             self.shape("line", "text", CENTRE, y, text=text, font=("Segoe UI", 11, "bold"), fill="#2a1a36")
             self.lift("bubble", "line")

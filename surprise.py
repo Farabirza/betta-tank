@@ -14,12 +14,15 @@ from fish import load_frames
 from sprite import Sprite
 
 GAP = (10 * 60, 20 * 60)        # seconds of tank you can see between surprises
+FIRST = (90, 150)               # but the very first, always a chest, is there soon
+OPEN_FOR = 1.6                  # how long an opened one stays to be seen
 CHEST_STAY = 90.0               # a chest sinks and waits; the others swim across and away
 PACE = {"bottle": 1.0, "visitor": 2.2}       # pixels a tick across the screen
 TICK = 0.04
 HELLO = {"bottle": "A bottle is drifting by!\nClick it to open it.",
          "chest": "Something is sinking...\na treasure chest! Click it.",
          "visitor": "A rare visitor is passing through!\nClick it to say hello."}
+FRAMES = 12
 ITEMS = os.path.join(paths.BUNDLE, "sprites", "items")
 
 
@@ -28,15 +31,29 @@ class Surprises:
         self.app = app
         self.thing = None               # the sprite on screen
         self.guest = None               # a visitor whose pictures are still being painted
-        self.wait = random.uniform(*GAP) / 2
+        self.opened = None              # the one just clicked, showing what was inside
+        self.again()
+
+    def again(self):
+        """The first wait, in a new tank or after starting the game."""
+        self.wait = random.uniform(*FIRST) if self.new_here() else random.uniform(*GAP) / 2
+
+    def new_here(self):
+        return not self.app.game.step_done("surprise")
 
     def sprites(self):
-        return [self.thing] if self.thing else []
+        return [s for s in (self.thing, self.opened) if s]
 
     def clear(self):
         if self.thing:
             self.thing.destroy()
         self.thing = self.guest = None
+        self.put_away()
+
+    def put_away(self):
+        if self.opened:
+            self.opened.destroy()
+        self.opened = None
 
     def tick(self, now):
         """Once a tick, while the tank is on show."""
@@ -44,6 +61,10 @@ class Surprises:
         if not app.game.surprises or app.game.sandbox:
             self.clear()
             return
+        if self.opened:
+            self.opened.age += TICK
+            if self.opened.age > OPEN_FOR:
+                self.put_away()
         if self.thing:
             self.move()
             return
@@ -52,9 +73,9 @@ class Surprises:
         if self.guest:
             self.arrive()
             return
-        self.wait -= TICK
+        self.wait -= TICK * app.game.boon("surprise")
         if self.wait <= 0:
-            self.start(random.choice(list(g.SURPRISES)))
+            self.start("chest" if self.new_here() else random.choice(list(g.SURPRISES)))
 
     def start(self, kind):
         self.clear()
@@ -113,6 +134,7 @@ class Surprises:
         app, thing = self.app, self.thing
         thing.age += TICK
         if thing.kind == "chest":
+            thing.set_image(self.frame("chest", thing.age))
             floor = app.floor(thing)
             thing.move(thing.x, min(thing.y + 2.0, floor))
             if thing.age > CHEST_STAY:
@@ -121,10 +143,25 @@ class Surprises:
         x = thing.x + thing.way * PACE[thing.kind]
         if thing.kind == "visitor":
             thing.set_image(thing.frames["swim"][thing.way][app.ticks // 3 % 16])
+        else:
+            thing.set_image(self.frame("bottle", thing.age))
         thing.move(x, thing.base + math.sin(thing.age * 2) * 10)
         gone = x > app.right + thing.size[0] if thing.way > 0 else x < app.left - thing.size[0]
         if gone:
             self.clear()
+
+    def frame(self, kind, age):
+        """A bottle rocks in the current; a glint runs over a chest now and then."""
+        n = int(age * 8) % FRAMES if kind == "bottle" else min(int(age * 12) % 36, FRAMES - 1)
+        return self.app.picture(ITEMS, f"{kind}_{n}.png")
+
+    def show_open(self, kind, x, y):
+        """Leave it there a moment, open, standing where it stood."""
+        shown = Sprite(self.app.root, self.app.picture(ITEMS, kind + "_open.png"))
+        shown.age = 0.0
+        closed = self.app.picture(ITEMS, kind + ".png")
+        shown.move(x, y + (closed.height() - shown.size[1]) / 2)
+        self.opened = shown
 
     def click(self, event=None):
         app, thing = self.app, self.thing
@@ -136,6 +173,8 @@ class Surprises:
         coins, treat = app.game.open_surprise(thing.kind)
         x, y, kind = thing.x, thing.y, thing.kind
         self.clear()
+        if kind != "visitor":
+            self.show_open(kind, x, y)
         app.bubbles.puff(lambda: (x + random.uniform(-20, 20), y), 4, gap=2, limit=14)
         if treat:
             text = f"{g.CHEST_PIECES} x {g.TREATS[treat][0].lower()} inside!\nPick it under Food."

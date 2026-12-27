@@ -1,8 +1,9 @@
 """The pages of the main window that keep themselves up to date: My fish, Quests, Wallpapers, Collection,
-Fish show.
+Fish show; and the small window with one fish's details.
 
 Each takes (menu, parent), fills parent, and has refresh(), called about once a second: it changes only
 what is different, so nothing flickers and lists stay where you scrolled them."""
+import os
 import time
 import tkinter as tk
 from tkinter import ttk
@@ -11,13 +12,14 @@ import contest
 import game as g
 import genes
 import mytank
+import pairs
 import paths
 import races
 import shows
 from theme import BG, PANEL, EDGE, CREAM, DIM, GOLD, TEAL, GREY, FONT, BOLD, button, scroller
 
 SMALL = ("Segoe UI", 9)
-GOOD, LOW, BAD = "#5cc46a", "#e8c040", "#d8504a"
+GOOD, LOW, BAD, HEART = "#5cc46a", "#e8c040", "#d8504a", "#ff5a5f"
 MEDALS = {1: "#f2c14e", 2: "#c4c8d4", 3: "#cd8b55"}
 NATURE_NOTES = {"Feisty": "flares quickly and often wins face-offs. Scores higher in shows",
                 "Shy": "keeps away from others, never flares. Once bonded, brings presents twice as often",
@@ -53,121 +55,53 @@ def plural(n, word):
     return f"{n} {word}{'' if n == 1 else 's'}"
 
 
-class MyFish:
-    """Every fish you own, swimming or put away, and all there is to know about the one you pick."""
-    COLUMNS = (("name", "Name", 110), ("sex", "Gender", 75), ("type", "Type", 170), ("stage", "Stage", 70),
-               ("mood", "State", 65), ("where", "Where", 70))
+class Pictures:
+    """Previews of fish and things, for a window with an `app` and a dict `pics`, freed with it."""
 
-    def __init__(self, menu, parent):
-        self.menu, self.app = menu, menu.app
-        app, sandbox = self.app, self.app.game.sandbox
-        self.head = label(parent, fg=DIM, anchor="w")
-        self.head.pack(fill="x", pady=(0, 6))
-        side = tk.Frame(parent, bg=PANEL, width=310, highlightthickness=1, highlightbackground=EDGE)
-        side.pack(side="right", fill="y", padx=(10, 0))
-        side.pack_propagate(False)
-        area, self.canvas, self.info = scroller(side, PANEL)
-        area.pack(fill="both", expand=True, padx=(10, 2), pady=8)
+    def fit(self, key, file, w=150, h=70, like=None):
+        """A preview, shrunk (or doubled if tiny) to fit a card; None if the file is not there.
+        like: size it as this other picture would be sized, so the two stay in proportion."""
+        if key not in self.pics:
+            if not os.path.exists(file):
+                return None
+            img = tk.PhotoImage(file=file)
+            ref = tk.PhotoImage(file=like) if like and os.path.exists(like) else img
+            k = max(1, -(-ref.width() // w), -(-ref.height() // h))
+            if k > 1:
+                img = img.subsample(k, k)
+            elif ref.width() * 2 <= w and ref.height() * 2 <= h:
+                img = img.zoom(2, 2)
+            self.pics[key] = img
+        return self.pics[key]
 
-        main = tk.Frame(parent, bg=BG)
-        main.pack(side="left", fill="both", expand=True)
-        row = tk.Frame(main, bg=BG)
-        row.pack(side="bottom", fill="x", pady=(8, 0))
-        frame = tk.Frame(main, bg=BG)
-        frame.pack(fill="both", expand=True)
-        self.tree = ttk.Treeview(frame, columns=[c[0] for c in self.COLUMNS], show="headings", selectmode="browse")
-        for key, title, width in self.COLUMNS:
-            self.tree.heading(key, text=title, anchor="w")
-            self.tree.column(key, width=width, minwidth=50, anchor="w")
-        bar = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview)
-        self.tree.config(yscrollcommand=bar.set)
-        bar.pack(side="right", fill="y")
-        self.tree.pack(side="left", fill="both", expand=True)
-        self.tree.bind("<<TreeviewSelect>>", lambda e: (self.buttons(), self.details()))
-        self.tree.bind("<Double-1>", lambda e: self.toggle())
+    def painted(self, pet):
+        """The folder of this fish's own pictures, "" while they are being painted, or its type's
+        plain ones if they can't be."""
+        art = self.app.art_for(pet)
+        return art if pet.hidden or art.startswith("painted") or pet.painted in self.app.unpainted else ""
 
-        self.toggle_button = button(row, "", self.toggle)
-        self.rename_button = button(row, "Rename...", lambda: mytank.ask_name(app, self.picked()))
-        self.share_button = button(row, "Share...", lambda: app.share_fish(self.picked()))
-        self.sell_button = self.add_button = None
-        if sandbox:                              # nothing to lose here, so no "are you sure"
-            self.release_button = button(row, "Remove", lambda: app.release(self.picked()))
-            self.add_button = tk.Menubutton(row, text="Add a fish")
-            menu = tk.Menu(self.add_button, tearoff=0)
-            for key, (name, _) in g.FISH.items():
-                menu.add_command(label=name, command=lambda k=key: app.add_free(k))
-            self.add_button.config(menu=menu)
-        else:
-            self.sell_button = button(row, "Sell...", lambda: mytank.confirm_sell(app, self.picked()))
-            self.release_button = button(row, "Release...", lambda: mytank.confirm_release(app, self.picked()))
-        for b in (self.toggle_button, self.rename_button, self.share_button, self.sell_button, self.release_button,
-                  self.add_button):
-            if b:
-                b.pack(side="left", padx=(0, 5))
-        self.pets, self.drawn, self.live = {}, None, []
-        self.refresh()
+    def thumb(self, pet, w, h, stage=None):
+        """A preview of a fish, or None while it is being painted."""
+        art, stage = self.painted(pet), stage or pet.stage
+        if art and pet.fry > 0 and "fry" in self.app.meta.get(art, {}):
+            stage = "fry"
+        if not art:
+            return None
+        folder = paths.art_dir(art)                 # sized by the grown fish: a baby must look smaller
+        return self.fit((art, stage, w, h), os.path.join(folder, stage, "swim_0.png"), w, h,
+                        os.path.join(folder, "adult", "swim_0.png"))
 
-    # ------------------------------------------------------------ the list
-    def picked(self):
-        chosen = self.tree.selection()
-        return self.pets.get(chosen[0]) if chosen else None
 
-    def pick(self, pet):
-        if str(id(pet)) in self.pets:
-            self.tree.selection_set(str(id(pet)))
-            self.tree.see(str(id(pet)))
-            self.buttons()
-            self.details()
+class FishInfo:
+    """All there is to know about picked(), in the column `info` (on `canvas`).  `menu` makes the pictures."""
 
-    def refresh(self):
-        game = self.app.game
-        self.pets = {str(id(p)): p for p in game.fish}
-        for row in self.tree.get_children():
-            if row not in self.pets:
-                self.tree.delete(row)
-        for index, (row, p) in enumerate(self.pets.items()):
-            values = (p.name, f"{p.sign} {p.sex.title()}", p.type_name, "Fry" if p.fry > 0 else p.stage.title(),
-                      p.mood, "In tank" if p.shown else "Put away")
-            if not self.tree.exists(row):
-                self.tree.insert("", index, iid=row, values=values)
-            elif tuple(self.tree.item(row, "values")) != values:
-                self.tree.item(row, values=values)
-        if not self.picked():
-            self.tree.selection_set(self.tree.get_children()[0])
-        self.head.config(text=f"{len(game.tank)} of {game.capacity} places in the tank used   \u2022   "
-                              f"{len(game.fish)} fish {'in the sandbox' if game.sandbox else 'owned'}")
-        self.buttons()
-        self.details()
-
-    def buttons(self):
-        pet, game = self.picked(), self.app.game
-
-        def enable(b, ok, **kw):
-            b.config(state="normal" if ok else "disabled", bg=GOLD if ok else GREY, **kw)
-
-        enable(self.toggle_button, pet and game.can_toggle(pet), text="Put away" if pet and pet.shown else "Show in tank")
-        enable(self.rename_button, pet)
-        enable(self.share_button, pet and not pet.hidden and not game.sandbox)
-        can_go = pet and (not pet.shown or len(game.tank) > 1)
-        enable(self.release_button, can_go)
-        if self.sell_button:
-            enable(self.sell_button, can_go, text=f"Sell ({game.sell_value(pet)})..." if pet else "Sell...")
-        if self.add_button:
-            self.add_button.config(state="normal" if len(game.tank) < game.capacity else "disabled")
-
-    def toggle(self):
-        pet = self.picked()
-        if pet and self.app.game.can_toggle(pet):
-            self.app.set_shown(pet, not pet.shown)
-
-    # ------------------------------------------------------------ everything about one fish
     def details(self):
         pet = self.picked()
         if not pet:
             return
         picture = self.menu.thumb(pet, 190, 130)
         drawn = (id(pet), pet.name, pet.sex, pet.stage, pet.fry > 0, pet.hidden, pet.painted, tuple(pet.genome["giant"]),
-                 self.app.ribbons(pet), str(picture))
+                 self.app.ribbons(pet), pet.bonded, id(pairs.mate(self.app.game, pet)), str(picture))
         if drawn != self.drawn:
             same = self.drawn and self.drawn[0] == drawn[0]
             self.drawn, self.live = drawn, []
@@ -181,12 +115,12 @@ class MyFish:
     def section(self, text):
         label(self.info, text, fg=GOLD, font=BOLD, anchor="w").pack(fill="x", pady=(10, 2))
 
-    def line(self, name, value):
+    def line(self, name, value, fg=CREAM):
         """A fact: `value` is a text, or a function when it changes by itself."""
         row = tk.Frame(self.info, bg=PANEL)
         row.pack(fill="x")
         label(row, name, fg=DIM, font=SMALL, width=11, anchor="nw").pack(side="left", anchor="n")
-        shown = label(row, "" if callable(value) else value, font=SMALL, anchor="w", justify="left", wraplength=180)
+        shown = label(row, "" if callable(value) else value, fg=fg, font=SMALL, anchor="w", justify="left", wraplength=180)
         shown.pack(side="left", fill="x")
         if callable(value):
             self.live.append(lambda: shown.config(text=value()))
@@ -228,7 +162,11 @@ class MyFish:
         self.line("Gender", pet.sex.title())
         self.line("Personality", f"{pet.nature}: {NATURE_NOTES[pet.nature]}")
         if not game.sandbox:
-            self.line("Bond", lambda: self.app.hearts(pet) + ("  brings presents" if pet.bonded else ""))
+            self.line("Bond", lambda: self.app.hearts(pet.hearts), HEART)
+            if pet.bonded:
+                self.line("", "brings you presents")
+            mate = pairs.mate(game, pet)
+            self.line("Partner", lambda: f"\u2665 {mate.name}" if mate else "none yet")
         if pet.parents:
             self.line("Parents", " and ".join(pet.parents))
         if not game.sandbox:
@@ -317,8 +255,239 @@ class MyFish:
             return text + "The auto feeder feeds it."
         if pet.hunger >= g.HUNGRY:
             return text + "Feed it now!"
-        pace = (1 + g.MURK_RATE * game.murk) * pet.perk("hunger", 1)     # algae makes them hungry sooner
+        pace = (1 + g.MURK_RATE * game.murk) * game.hunger_pace(pet)     # algae makes them hungry sooner
         return text + f"Hungry in {plural(max(1, round((g.HUNGRY - pet.hunger) / pace / 60)), 'minute')}."
+
+
+class FishWindow(Pictures, FishInfo):
+    """The details of one fish in a small window of their own."""
+
+    def __init__(self, app, pet):
+        self.app, self.pet, self.menu, self.pics = app, pet, self, {}
+        self.drawn, self.live = None, []
+        self.win = mytank.box(app, "Fish details")
+        self.win.configure(bg=PANEL)
+        self.win.geometry("330x540")
+        row = tk.Frame(self.win, bg=PANEL)
+        row.pack(side="bottom", fill="x", padx=10, pady=8)
+        button(row, "Close", self.close).pack(side="right")
+        button(row, "All my fish...", self.all_fish, gold=False).pack(side="left")
+        area, self.canvas, self.info = scroller(self.win, PANEL)
+        area.pack(fill="both", expand=True, padx=(10, 2), pady=(8, 0))
+        self.win.bind("<MouseWheel>", self.wheel)
+        self.details()
+        mytank.centre(app, self.win)
+        self.win.after(1000, self.tick)
+
+    def alive(self):
+        return bool(self.win.winfo_exists())
+
+    def close(self):
+        self.win.destroy()
+
+    def picked(self):
+        return self.pet if self.pet in self.app.game.fish else None
+
+    def all_fish(self):
+        pet = self.pet
+        self.close()
+        self.app.show_game_menu("fish", pet)
+
+    def wheel(self, event):
+        if self.canvas.scrolls():
+            self.canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
+
+    def tick(self):
+        if not self.alive():
+            return
+        if not self.picked():                 # sold, or gone some other way
+            self.close()
+            return
+        if self.win.winfo_viewable():
+            self.details()
+        self.win.after(1000, self.tick)
+
+
+class MyFish(FishInfo):
+    """Every fish you own, swimming or put away, and all there is to know about the one you pick."""
+    COLUMNS = (("name", "Name", 110), ("sex", "Gender", 75), ("type", "Type", 170), ("stage", "Stage", 70),
+               ("mood", "State", 65), ("where", "Where", 70))
+
+    def __init__(self, menu, parent):
+        self.menu, self.app = menu, menu.app
+        app, sandbox = self.app, self.app.game.sandbox
+        self.head = label(parent, fg=DIM, anchor="w")
+        self.head.pack(fill="x", pady=(0, 6))
+        side = tk.Frame(parent, bg=PANEL, width=310, highlightthickness=1, highlightbackground=EDGE)
+        side.pack(side="right", fill="y", padx=(10, 0))
+        side.pack_propagate(False)
+        area, self.canvas, self.info = scroller(side, PANEL)
+        area.pack(fill="both", expand=True, padx=(10, 2), pady=8)
+
+        main = tk.Frame(parent, bg=BG)
+        main.pack(side="left", fill="both", expand=True)
+        row = tk.Frame(main, bg=BG)
+        row.pack(side="bottom", fill="x", pady=(8, 0))
+        frame = tk.Frame(main, bg=BG)
+        frame.pack(fill="both", expand=True)
+        self.tree = ttk.Treeview(frame, columns=[c[0] for c in self.COLUMNS], show="headings", selectmode="browse")
+        for key, title, width in self.COLUMNS:
+            self.tree.heading(key, text=title, anchor="w")
+            self.tree.column(key, width=width, minwidth=50, anchor="w")
+        bar = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview)
+        self.tree.config(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        self.tree.pack(side="left", fill="both", expand=True)
+        self.tree.bind("<<TreeviewSelect>>", lambda e: (self.buttons(), self.details()))
+        self.tree.bind("<Double-1>", lambda e: self.toggle())
+
+        self.toggle_button = button(row, "", self.toggle)
+        self.rename_button = button(row, "Rename...", lambda: mytank.ask_name(app, self.picked()))
+        self.share_button = button(row, "Share...", lambda: app.share_fish(self.picked()))
+        self.sell_button = self.add_button = None
+        if sandbox:                              # nothing to lose here, so no "are you sure"
+            self.release_button = button(row, "Remove", lambda: app.release(self.picked()))
+            self.add_button = tk.Menubutton(row, text="Add a fish")
+            menu = tk.Menu(self.add_button, tearoff=0)
+            for key, (name, _) in g.FISH.items():
+                menu.add_command(label=name, command=lambda k=key: app.add_free(k))
+            self.add_button.config(menu=menu)
+        else:
+            self.sell_button = button(row, "Sell...", lambda: mytank.confirm_sell(app, self.picked()))
+            self.release_button = button(row, "Release...", lambda: mytank.confirm_release(app, self.picked()))
+        for b in (self.toggle_button, self.rename_button, self.share_button, self.sell_button, self.release_button,
+                  self.add_button):
+            if b:
+                b.pack(side="left", padx=(0, 5))
+        self.pets, self.drawn, self.live = {}, None, []
+        self.refresh()
+
+    # ------------------------------------------------------------ the list
+    def picked(self):
+        chosen = self.tree.selection()
+        return self.pets.get(chosen[0]) if chosen else None
+
+    def pick(self, pet):
+        if str(id(pet)) in self.pets:
+            self.tree.selection_set(str(id(pet)))
+            self.tree.see(str(id(pet)))
+            self.buttons()
+            self.details()
+
+    def refresh(self):
+        game = self.app.game
+        self.pets = {str(id(p)): p for p in game.fish}
+        for row in self.tree.get_children():
+            if row not in self.pets:
+                self.tree.delete(row)
+        for index, (row, p) in enumerate(self.pets.items()):
+            values = (p.name, f"{p.sign} {p.sex.title()}", p.type_name, "Fry" if p.fry > 0 else p.stage.title(),
+                      p.mood, "In care" if p.care_until else "In tank" if p.shown else "Put away")
+            if not self.tree.exists(row):
+                self.tree.insert("", index, iid=row, values=values)
+            elif tuple(self.tree.item(row, "values")) != values:
+                self.tree.item(row, values=values)
+        if not self.picked():
+            self.tree.selection_set(self.tree.get_children()[0])
+        self.head.config(text=f"{len(game.housed)} of {game.capacity} places in the tank used   \u2022   "
+                              f"{len(game.fish)} fish {'in the sandbox' if game.sandbox else 'owned'}")
+        self.buttons()
+        self.details()
+
+    def buttons(self):
+        pet, game = self.picked(), self.app.game
+
+        def enable(b, ok, **kw):
+            b.config(state="normal" if ok else "disabled", bg=GOLD if ok else GREY, **kw)
+
+        enable(self.toggle_button, pet and game.can_toggle(pet), text="Put away" if pet and pet.shown else "Show in tank")
+        enable(self.rename_button, pet)
+        enable(self.share_button, pet and not pet.hidden and not game.sandbox)
+        can_go = pet and game.can_spare(pet)
+        enable(self.release_button, can_go)
+        if self.sell_button:
+            enable(self.sell_button, can_go, text=f"Sell ({game.sell_value(pet)})..." if pet else "Sell...")
+        if self.add_button:
+            self.add_button.config(state="normal" if len(game.housed) < game.capacity else "disabled")
+
+    def toggle(self):
+        pet = self.picked()
+        if pet and self.app.game.can_toggle(pet):
+            self.app.set_shown(pet, not pet.shown)
+
+
+class Pairs:
+    """Who belongs together, who is getting closer, and trying to pair two fish at once."""
+    MOST = 12                      # couples of singles in the list, the closest first
+
+    def __init__(self, menu, parent):
+        self.menu, self.app = menu, menu.app
+        label(parent, "Only a pair can breed. A healthy male and female adult that swim in the tank together become one by themselves in "
+              f"about {pairs.BOND_TIME // 3600} hours. Matching them costs {pairs.MATCH_COST} coins and can fail: the closer they are, the better "
+              f"the chance. After a squabble the same two need {pairs.MATCH_REST // 60} minutes.",
+              fg=DIM, anchor="w", justify="left", wraplength=850).pack(fill="x")
+        area, self.canvas, self.body = scroller(parent)
+        area.pack(fill="both", expand=True, pady=8)
+        self.shown = None
+        self.refresh()
+
+    def refresh(self):
+        game, now = self.app.game, time.time()
+        couples = pairs.couples(game)
+        singles = [(a, b) for a in game.tank if a.sex == "male" for b in pairs.suitors(game, a)]
+        singles.sort(key=lambda two: -pairs.look(game, *two)["bond"])
+        more, singles = max(0, len(singles) - self.MOST), singles[:self.MOST]
+        thumbs = {id(p): self.menu.thumb(p, 90, 52) for two in couples + singles for p in two}
+        waits = [pairs.why_not_breed(game, *two, now) for two in couples]
+        blocks = [pairs.why_not_match(game, *two, now) for two in singles]
+        rich = game.coins >= pairs.MATCH_COST, game.coins >= game.breed_cost
+        state = (rich, more, game.auto_breed, [(id(a), id(b), a.name, b.name) for a, b in couples + singles], waits, blocks,
+                 [round(100 * pairs.look(game, *two)["bond"]) for two in singles], [self.app.why_not_breed(*two) for two in couples],
+                 [str(t) for t in thumbs.values()])
+        if state == self.shown:
+            return
+        self.shown = state
+        clear(self.body)
+        self.heading("Pairs", "Breeding by themselves is on: each pair rests 6 hours after laying eggs." if game.auto_breed
+                     else "They can breed by themselves too: switch it on under Tank.")
+        if not couples:
+            label(self.body, "No pairs yet.", fg=DIM, anchor="w").pack(fill="x", pady=(0, 6))
+        for (a, b), wait in zip(couples, waits):
+            box = self.row(a, b, thumbs)
+            button(box, "Separate...", lambda a=a, b=b: mytank.confirm_separate(self.app, a, b), gold=False).pack(side="right", padx=(6, 0))
+            why = self.app.why_not_breed(a, b)
+            button(box, f"Breed  ({game.breed_cost} coins)", lambda a=a, b=b: (self.app.breed(a, b), self.refresh()),
+                   not why and rich[1]).pack(side="right")
+            label(box, f"{a.name} {a.sign}  \u2665  {b.name} {b.sign}", font=BOLD, anchor="w").pack(fill="x")
+            note = why or (("By themselves: " + (wait or "any moment now")) if game.auto_breed else "Ready to breed")
+            label(box, note, fg=DIM if why or wait else TEAL, font=SMALL, anchor="w").pack(fill="x")
+        self.heading("Singles", f"The closest {self.MOST}; {more} more could be matched from a fish's right-click menu." if more else "")
+        if not singles:
+            label(self.body, "It takes a single male and a single female, both adults and in the tank.", fg=DIM, anchor="w").pack(fill="x")
+        for (a, b), why in zip(singles, blocks):
+            box, bond = self.row(a, b, thumbs), pairs.look(game, a, b)
+            button(box, f"Match  ({pairs.MATCH_COST} coins)", lambda a=a, b=b: (self.app.matchmake(a, b), self.refresh()),
+                   not why and rich[0]).pack(side="right")
+            label(box, f"{a.name} {a.sign}  and  {b.name} {b.sign}", font=BOLD, anchor="w").pack(fill="x")
+            label(box, why.capitalize() if why else f"Bond {round(100 * bond['bond'])}%   \u2022   chance to match {round(100 * pairs.chance(game, a, b))}%"
+                  + ("   \u2022   separated: they won't pair up by themselves" if bond["apart"] else ""),
+                  fg=LOW if why else TEAL if bond["bond"] >= .5 else DIM, font=SMALL, anchor="w").pack(fill="x")
+
+    def heading(self, title, note):
+        label(self.body, title, font=BOLD, fg=GOLD, anchor="w").pack(fill="x", pady=(6, 0))
+        if note:
+            label(self.body, note, fg=DIM, font=SMALL, anchor="w").pack(fill="x", pady=(0, 4))
+
+    def row(self, a, b, thumbs):
+        box = tk.Frame(self.body, bg=PANEL, padx=12, pady=6, highlightthickness=1, highlightbackground=EDGE)
+        box.pack(fill="x", pady=3, padx=(0, 6))
+        for pet in (a, b):
+            picture = thumbs[id(pet)]
+            holder = tk.Frame(box, bg=PANEL, width=94, height=54)
+            holder.pack(side="left", padx=(0, 6))
+            holder.pack_propagate(False)
+            tk.Label(holder, bg=PANEL, **({"image": picture} if picture else {})).pack(expand=True)
+        return box
 
 
 class FishCare:
@@ -329,7 +498,7 @@ class FishCare:
         label(parent, "Now and then a fish is under the weather: by bad luck, more often in murky water or when it goes "
               "hungry, or from training when its condition is low. It makes no coins and can't train, compete, breed or "
               f"be sold to a customer until it has rested here for {contest.clock(g.CARE_TIME)}, also while the game is "
-              "closed. It is fed here, and stays in its place in your tank.",
+              "closed. It leaves the tank meanwhile, is fed here, and swims back in once it is well.",
               fg=DIM, anchor="w", justify="left", wraplength=850).pack(fill="x")
         self.room = tk.Canvas(parent, width=860, height=210, bg=PANEL, highlightthickness=0)
         self.room.pack(anchor="w", pady=(8, 0))
@@ -385,13 +554,15 @@ class Quests:
         game, now = self.app.game, time.time()
         game.refresh_quests(now)
         matching = [[p for p in game.own if game.matches(p, o)] for o in game.orders]
-        state = (game.quest_scale, tuple((q["kind"], q["have"]) for q in game.quests), tuple(id(o) for o in game.orders), game.can_skip(now), tuple(game.helpers),
-                 tuple(tuple((id(p), p.name, game.order_pay(p, o), p.shown, len(game.tank) > 1) for p in pets)
+        state = (game.quest_scale, tuple(game.steps.items()), tuple(map(id, game.unpaid)), tuple((q["kind"], q["have"]) for q in game.quests), tuple(id(o) for o in game.orders), game.can_skip(now), tuple(game.helpers),
+                 tuple(tuple((id(p), p.name, game.order_pay(p, o), game.can_spare(p)) for p in pets)
                        for o, pets in zip(game.orders, matching)))
         if state == self.shown:
             return
         self.shown = state
         clear(self.body)
+        self.earlier()
+        self.first_steps()
         self.today()
         self.heading("Customer requests", "Deliver a healthy adult for its sell value plus a bonus. No rush: "
                      "they wait for you.")
@@ -404,23 +575,54 @@ class Quests:
         label(self.body, title, fg=GOLD, font=BOLD, anchor="w").pack(fill="x", pady=(8, 0))
         label(self.body, note, fg=DIM, font=SMALL, anchor="w", justify="left", wraplength=850).pack(fill="x")
 
+    def earlier(self):
+        """What there is to claim: a button for all of it, and what is left from before today."""
+        game = self.app.game
+        if len(game.unpaid) > 1:
+            button(self.body, f"Claim all  (+{sum(r['coins'] for r in game.unpaid)})", lambda: self.app.claim(game.unpaid)
+                   ).pack(anchor="e", padx=(0, 6))
+        old = [r for r in game.unpaid if r["of"] != "step" and r["day"] != game.quests_day]
+        if old:
+            self.heading("From earlier days", "Finished, but not claimed yet.")
+        for reward in old:
+            self.goal(game.reward_name(reward), 1, 1, 0, "", reward)
+
+    def first_steps(self):
+        game = self.app.game
+        left = [kind for kind in g.STEPS if not game.step_done(kind) or game.unclaimed("step", kind)]
+        if not left:
+            return
+        done = sum(map(game.step_done, g.STEPS))
+        self.heading("First steps", f"Try these once, in any order. {done} of {len(g.STEPS)} done.")
+        for kind in left:
+            text, need, coins, how = g.STEPS[kind]
+            self.goal(text.format(n=need), game.steps.get(kind, 0), need, coins, how, game.unclaimed("step", kind))
+
     def today(self):
         game = self.app.game
-        self.heading("Today's quests", f"Paid as soon as you finish one, and {g.ALL_QUESTS_BONUS * game.quest_scale} "
-                     f"coins more for all {g.QUESTS_A_DAY}. Every adult in your tank raises the pay, up to "
+        self.heading("Today's quests", f"Claim the coins once you finish one; they wait for you. Every adult in your tank raises the pay, up to "
                      f"{g.QUEST_SCALE} times. New ones tomorrow.")
         for quest in game.quests:
             _, need, coins = g.QUESTS[quest["kind"]]
-            done = game.quest_done(quest)
-            box = tk.Frame(self.body, bg=PANEL, padx=14, pady=6, highlightthickness=1, highlightbackground=EDGE)
-            box.pack(fill="x", pady=3, padx=(0, 6))
-            label(box, "" if done else f"+{coins * game.quest_scale}", fg=GOLD, font=BOLD, width=6, anchor="e").pack(side="right")
-            label(box, "done" if done else f"{quest['have']}/{need}", fg=GOOD if done else DIM, font=BOLD,
-                  width=6).pack(side="right")
-            label(box, game.quest_name(quest), font=BOLD, anchor="w").pack(fill="x")
-            note = "" if done else self.hint(quest["kind"])
-            if note:
-                label(box, note, fg=DIM, font=SMALL, anchor="w").pack(fill="x")
+            self.goal(game.quest_name(quest), quest["have"], need, coins * game.quest_scale, self.hint(quest["kind"]),
+                      game.unclaimed("quest", quest["kind"]))
+        if len(game.quests) == g.QUESTS_A_DAY:
+            self.goal(f"Finish all {g.QUESTS_A_DAY}", sum(map(game.quest_done, game.quests)), g.QUESTS_A_DAY,
+                      g.ALL_QUESTS_BONUS * game.quest_scale, "", game.unclaimed("all", "all"))
+
+    def goal(self, text, have, need, coins, note, reward=None):
+        """One thing to do.  reward: it is done, and these coins wait to be claimed."""
+        done = have >= need
+        box = tk.Frame(self.body, bg=PANEL, padx=14, pady=6, highlightthickness=1, highlightbackground=EDGE)
+        box.pack(fill="x", pady=3, padx=(0, 6))
+        if reward:
+            button(box, f"Claim  (+{reward['coins']})", lambda: self.app.claim([reward])).pack(side="right")
+        else:
+            label(box, "" if done else f"+{coins}", fg=GOLD, font=BOLD, width=6, anchor="e").pack(side="right")
+        label(box, "done" if done else f"{have}/{need}", fg=GOOD if done else DIM, font=BOLD, width=6).pack(side="right")
+        label(box, text, font=BOLD, anchor="w").pack(fill="x")
+        if note and not done:
+            label(box, note, fg=DIM, font=SMALL, anchor="w").pack(fill="x")
 
     def hint(self, kind):
         if kind in ("algae", "coins") and self.app.game.helpers:
@@ -441,7 +643,7 @@ class Quests:
             label(box, "None of your fish match yet. Buy or breed one, and raise it.", fg=DIM, font=SMALL,
                   anchor="w").pack(fill="x", pady=(6, 0))
         for pet in pets:
-            can_go = not pet.shown or len(game.tank) > 1
+            can_go = game.can_spare(pet)
             button(box, f"Deliver {pet.name} {pet.sign}  -  {game.order_pay(pet, order)} coins",
                    lambda p=pet: mytank.confirm_order(self.app, p, order), can_go).pack(anchor="w", pady=(6, 0))
 
@@ -475,7 +677,8 @@ class Wallpapers:
         game = self.app.game
         sale = game.daily_background
         can_buy = bool(sale) and not game.sandbox and game.coins >= sale["price"]
-        state = (id(sale), can_buy, tuple(sorted(game.backgrounds)), game.wallpaper, bool(game.original_wallpaper))
+        state = (id(sale), can_buy, tuple(sorted(game.backgrounds)), game.wallpaper, bool(game.original_wallpaper),
+                 contest.clock(wait) if (wait := game.wall_until - time.time()) > 0 else "")
         if state == self.shown:
             return
         self.shown = state
@@ -485,6 +688,7 @@ class Wallpapers:
             tk.Label(self.sale, image=self.picture(sale["key"], self.BIG), bd=0).pack(side="left", padx=(0, 16))
             label(self.sale, "On sale today", fg=GOLD, font=BOLD, anchor="w").pack(fill="x", pady=(30, 0))
             label(self.sale, g.BACKGROUNDS[sale["key"]][0], font=("Segoe UI", 14, "bold"), anchor="w").pack(fill="x")
+            label(self.sale, g.WALL_EFFECTS[sale["key"]][2], fg=TEAL, font=BOLD, anchor="w").pack(fill="x")
             label(self.sale, "Nothing is sold in the sandbox." if game.sandbox else "A new one every day.", fg=DIM,
                   anchor="w").pack(fill="x", pady=(0, 10))
             button(self.sale, f"Buy and use  -  {sale['price']} coins", self.buy, can_buy).pack(anchor="w")
@@ -493,12 +697,15 @@ class Wallpapers:
             label(self.sale, "Sold for today. Come back tomorrow." if left else "You have every wallpaper.",
                   pady=20).pack()
         label(self.gallery, "Your collection", font=BOLD).grid(row=0, column=0, columnspan=self.ACROSS, sticky="w")
+        label(self.gallery, "Each wallpaper of the game does something for your fish while it is on your desktop. "
+              + (f"You can switch again in {state[-1]}." if state[-1] else "After switching, the next one has to wait 30 minutes."), fg=DIM,
+              font=SMALL).grid(row=1, column=0, columnspan=self.ACROSS, sticky="w")
         # what you own is shown; today's is above; the rest stay a surprise
         keys = [k for k in g.BACKGROUNDS if k in game.backgrounds or not (sale and sale["key"] == k)]
         cards = [""] if game.backgrounds and (game.original_wallpaper or not game.wallpaper) else []
         for n, key in enumerate(cards + sorted(keys, key=lambda k: k not in game.backgrounds)):
             card = tk.Frame(self.gallery, bg=PANEL, padx=5, pady=5, highlightthickness=1, highlightbackground=EDGE)
-            card.grid(row=1 + n // self.ACROSS, column=n % self.ACROSS, padx=(0, 6), pady=3, sticky="nsew")
+            card.grid(row=2 + n // self.ACROSS, column=n % self.ACROSS, padx=(0, 6), pady=3, sticky="nsew")
             if key in game.backgrounds:
                 tk.Label(card, image=self.picture(key, self.SMALL), bd=0).pack()
             else:
@@ -507,11 +714,14 @@ class Wallpapers:
                                   font=("Segoe UI", 24 if key else 12, "bold"))
                 water.pack()
             name = "Your own wallpaper" if not key else g.BACKGROUNDS[key][0] if key in game.backgrounds else "Mystery"
-            label(card, name, font=SMALL, fg=DIM if name == "Mystery" else CREAM).pack(pady=(3, 3))
+            label(card, name, font=SMALL, fg=DIM if name == "Mystery" else CREAM).pack(pady=(3, 0))
             if name != "Mystery":
                 on = game.wallpaper == key
-                button(card, "In use" if on else "Use", lambda k=key: (self.app.use_wallpaper(k), self.refresh()),
-                       not on).pack(fill="x")
+                label(card, g.WALL_EFFECTS[key][2] if key else "No effect", font=SMALL, fg=TEAL if key else DIM, wraplength=139,
+                      height=2).pack(pady=(0, 3))
+                wait = state[-1] if key and not on else ""        # back to your own at any time
+                button(card, "In use" if on else f"Wait {wait}" if wait else "Use",
+                       lambda k=key: (self.app.use_wallpaper(k), self.refresh()), not on and not wait).pack(fill="x")
 
     def buy(self):
         self.app.buy_wallpaper()
@@ -646,8 +856,9 @@ class Show:
         self.app.game.refresh_shows(time.time())
         self.top = tk.Frame(parent, bg=BG)
         self.top.pack(fill="x")
-        label(parent, f"1st wins {g.SHOW_PRIZES[1]} coins and a ribbon (+{round(g.SELL_RIBBON * 100)}% sell value), 2nd "
-              f"{g.SHOW_PRIZES[2]}, 3rd {g.SHOW_PRIZES[3]}.  Three judges give up to 10 each: for colour and pattern, for fins and "
+        prize = [self.app.game.prize(g.SHOW_PRIZES[n]) for n in (1, 2, 3)]
+        label(parent, f"1st wins {prize[0]} coins and a ribbon (+{round(g.SELL_RIBBON * 100)}% sell value), 2nd "
+              f"{prize[1]}, 3rd {prize[2]}.  Three judges give up to 10 each: for colour and pattern, for fins and "
               "shape (fitting the theme pleases both), and for the routine, where training, mood and condition count.", fg=DIM, font=SMALL, anchor="w", justify="left",
               wraplength=850).pack(fill="x", pady=8)
         self.body = tk.Frame(parent, bg=BG)
