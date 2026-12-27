@@ -4,7 +4,7 @@ import io
 import tkinter as tk
 
 import genes
-import theme
+import paper
 
 
 def box(app, title):
@@ -129,7 +129,7 @@ def confirm_reset(app):
         d.destroy()
         app.reset()
 
-    tk.Button(row, text="Reset everything", bg="#d8504a", fg=theme.CREAM, command=yes).pack(side="left", padx=6)
+    tk.Button(row, text="Reset everything", bg="#d8504a", fg="#ffffff", command=yes).pack(side="left", padx=6)
     keep = tk.Button(row, text="Keep my tank", command=d.destroy)
     keep.pack(side="left", padx=6)
     centre(app, d)
@@ -227,13 +227,13 @@ def ask_code(app):
         price = app.game.code_price(genome) if genome else 0
         if genome:
             look = genes.phenotype(genome)
-            shown.config(text=genes.title(genome) + (f"  -  {price} coins" if price else ""), font=("Segoe UI", 10, "bold"), fg=theme.CREAM)
+            shown.config(text=genes.title(genome) + (f"  -  {price} coins" if price else ""), font=("Segoe UI", 10, "bold"), fg=paper.INK)
             for part in ("body", "fin", "accent"):
                 tk.Label(swatches, width=2, bg="#%02x%02x%02x" % tuple(look[part]), relief="solid", bd=1).pack(
                     side="left", padx=2)
         else:
             shown.config(text="" if not entry.get().strip() else "That is not a whole fish code.",
-                         font=("Segoe UI", 9), fg="#ff8a80")
+                         font=("Segoe UI", 9), fg=paper.BAD)
         add.config(state="normal" if genome and app.game.coins >= price else "disabled")
 
     def paste():
@@ -278,14 +278,14 @@ class Share:
         line.pack(fill="x", padx=14)
         entry = tk.Entry(line, width=34)
         entry.insert(0, code)
-        entry.config(state="readonly", readonlybackground=theme.PANEL, fg=theme.CREAM)
+        entry.config(state="readonly", readonlybackground=paper.CARD, fg=paper.INK)
         entry.pack(side="left", fill="x", expand=True, ipady=3)
         tk.Button(line, text="Copy code", command=lambda: app.copy_code(pet)).pack(side="left", padx=(6, 0))
         row = tk.Frame(self.win)
         row.pack(fill="x", padx=14, pady=10)
         tk.Button(row, text="Copy picture", command=lambda: app.copy_card(image)).pack(side="left")
         tk.Button(row, text="Save picture", command=lambda: app.save_card(pet, path)).pack(side="left", padx=6)
-        tk.Label(row, text="Friends add the fish with the code.", fg=theme.DIM).pack(side="right")
+        tk.Label(row, text="Friends add the fish with the code.", fg=paper.SOFT).pack(side="right")
         centre(app, self.win)
 
     def alive(self):

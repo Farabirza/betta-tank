@@ -17,8 +17,8 @@ import genes
 import mytank
 import paths
 from fish import load_frames
-from pages import BAD, GOOD, LOW, clear, ordinal
-from theme import BG, CREAM, EDGE, GOLD, TEAL, button
+from pages import clear, ordinal
+from theme import BAD, GOOD, LOW, BG, CREAM, EDGE, GOLD, TEAL, button
 
 WIDTH, HEIGHT = 640, 360
 EDGE_ROOM = 12                 # how much larger than the window a backdrop is, each side

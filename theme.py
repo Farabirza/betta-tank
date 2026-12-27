@@ -1,34 +1,39 @@
-"""The game's look for every window: dark purple panels, cream text, gold buttons.
+"""The look of the windows you watch something in (matches, races, shows, training): dark purple, cream, gold.
 
-Installed once as Tk defaults, so each window picks it up without styling its own widgets;
-anything that sets a colour itself (the speech bubble, swatches, picture frames) keeps it."""
+install() sets what a widget looks like that has no colours of its own: ink on paper, like the main window
+(paper.py), for the small boxes that ask something."""
 import tkinter as tk
 from tkinter import ttk
 
+import paper
+
 BG, PANEL, EDGE = "#1d1b2e", "#2a2742", "#3b3760"
 CREAM, DIM, GOLD, TEAL, GREY = "#f3ead2", "#a09bbd", "#f2c14e", "#2ec4b6", "#4a4668"
+GOOD, LOW, BAD = "#5cc46a", "#e8c040", "#d8504a"
 FONT, BOLD = ("Segoe UI", 10), ("Segoe UI", 10, "bold")
 
 
 def install(root):
+    ink, page, card, line, soft = paper.INK, paper.PAPER, paper.CARD, paper.EDGE, paper.SOFT
+
     def opt(pattern, **kw):
         for key, value in kw.items():
             root.option_add(f"*{pattern}.{key}", value)
 
-    opt("Toplevel", background=BG)
-    opt("Frame", background=BG)
-    opt("Label", background=BG, foreground=CREAM, font=FONT)
-    opt("Button", background=GOLD, foreground=BG, activeBackground=TEAL, activeForeground=BG,
-        disabledForeground=DIM, relief="flat", borderWidth=0, font=BOLD, padX=10, padY=3)
+    opt("Toplevel", background=page)
+    opt("Frame", background=page)
+    opt("Label", background=page, foreground=ink, font=FONT)
+    opt("Button", background=paper.GOLD, foreground=ink, activeBackground=paper.MINT, activeForeground=ink,
+        disabledForeground=soft, relief="flat", borderWidth=0, font=BOLD, padX=10, padY=3)
     for kind in ("Checkbutton", "Radiobutton"):
-        opt(kind, background=BG, foreground=CREAM, activeBackground=BG, activeForeground=GOLD,
-            selectColor=PANEL, font=FONT)
-    opt("Entry", background=PANEL, foreground=CREAM, insertBackground=CREAM, relief="flat",
-        highlightThickness=1, highlightBackground=EDGE, highlightColor=TEAL, font=FONT)
-    opt("Spinbox", background=PANEL, foreground=CREAM, font=FONT)
+        opt(kind, background=page, foreground=ink, activeBackground=page, activeForeground=paper.SEA,
+            selectColor=card, font=FONT)
+    opt("Entry", background=card, foreground=ink, insertBackground=ink, relief="flat",
+        highlightThickness=1, highlightBackground=line, highlightColor=paper.SEA, font=FONT)
+    opt("Spinbox", background=card, foreground=ink, font=FONT)
 
-    opt("Menubutton", background=GOLD, foreground=BG, activeBackground=TEAL, activeForeground=BG,
-        disabledForeground=DIM, relief="flat", borderWidth=0, highlightThickness=0, font=BOLD, padX=10, padY=4)
+    opt("Menubutton", background=paper.GOLD, foreground=ink, activeBackground=paper.MINT, activeForeground=ink,
+        disabledForeground=soft, relief="flat", borderWidth=0, highlightThickness=0, font=BOLD, padX=10, padY=4)
 
     st = ttk.Style(root)
     st.theme_use("clam")

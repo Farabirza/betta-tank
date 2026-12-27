@@ -63,9 +63,9 @@ def visit(fish, now, kind=None):
         return False
     fish.rest("visit", now, VISIT_REST)
     if kind in STAY:
-        fish.run_errand("visit", now + 40, through(fish, kind, sprite, *way))
+        fish.run_errand("visit", now + 100, through(fish, kind, sprite, *way))
     else:
-        fish.run_errand("visit", now + 20, peck(fish, kind, sprite))
+        fish.run_errand("visit", now + 80, peck(fish, kind, sprite))         # a slow fish needs up to a minute to get there
     return True
 
 

@@ -1,4 +1,4 @@
-"""Claiming quest rewards: the buttons, the red dot, and what is kept."""
+"""Claiming quest rewards: the buttons, the seal, and what is kept."""
 import test_app  # first: it points the game at a temporary folder, away from your real save
 from test_app import AppCase, buttons, every
 
@@ -62,18 +62,18 @@ class Rules(unittest.TestCase):
 
 
 class Page(AppCase):
-    def test_the_buttons_and_the_red_dot(self):
+    def test_the_buttons_and_the_seal(self):
         app = self.start(0)
         game = app.game
         app.show_game_menu("fish")
         menu = app.game_menu
-        self.assertEqual(menu.dot.winfo_manager(), "")
+        self.assertEqual(menu.waiting, False)
         game.quests = [{"kind": k, "have": g.QUESTS[k][1] - 1} for k in ("pet", "feed", "bubbles")]
         pay = {k: g.QUESTS[k][2] * game.quest_scale for k in ("pet", "feed", "bubbles")}
         game.progress_quest("pet")
         app.rules(time.time())
         self.assertTrue(any("to claim" in s for s in self.said))
-        self.assertEqual((menu.dot.winfo_manager(), game.coins), ("place", 0))
+        self.assertEqual((menu.waiting, game.coins), (True, 0))
         app.show_game_menu("quests")
 
         def claims():
@@ -81,25 +81,25 @@ class Page(AppCase):
 
         self.assertEqual([x["text"] for x in claims()], [f"Claim  (+{pay['pet']})"])
         claims()[0].invoke()
-        self.assertEqual((game.coins, claims(), menu.dot.winfo_manager()), (pay["pet"], [], ""))
+        self.assertEqual((game.coins, claims(), menu.waiting), (pay["pet"], [], False))
         game.progress_quest("feed")
         game.progress_quest("bubbles")
         menu.refresh()
         self.assertEqual(len(claims()), 4)                   # all, two quests, and the bonus
         claims()[0].invoke()
         self.assertEqual(game.coins, sum(pay.values()) + g.ALL_QUESTS_BONUS * game.quest_scale)
-        self.assertEqual((claims(), menu.dot.winfo_manager(), self.errors), ([], "", []))
+        self.assertEqual((claims(), menu.waiting, self.errors), ([], False, []))
 
-    def test_no_dot_in_the_sandbox_and_a_click_on_it_opens_the_page(self):
+    def test_no_seal_in_the_sandbox_and_a_click_on_it_opens_the_page(self):
         app = self.start(0)
         app.game.reward("quest", "pet", 40)
         app.show_game_menu("fish")
         menu = app.game_menu
-        self.assertEqual((menu.dot.winfo_manager(), menu.dot["bg"]), ("place", menu.nav["Quests"]["bg"]))
+        self.assertEqual(menu.waiting, True)
         menu.nav["Quests"].invoke()
-        self.assertEqual((menu.page, menu.dot["bg"]), ("quests", menu.nav["Quests"]["bg"]))
+        self.assertEqual((menu.page, menu.waiting), ("quests", True))
         app.set_sandbox(True)
-        self.assertEqual(menu.dot.winfo_manager(), "")
+        self.assertEqual(menu.waiting, False)
 
     def test_a_finished_first_step_stays_until_claimed(self):
         app = self.start(0)

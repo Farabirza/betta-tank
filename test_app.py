@@ -51,6 +51,11 @@ class Shell:
 _box = mytank.box
 
 
+def still(*_):
+    """Instead of a tick.  It has a name: Tk names a timer after its function, and one left over from a closed
+    window would run any later lambda that has the same id."""
+
+
 def box(app, title):
     d = _box(app, title)
     d.withdraw()
@@ -348,7 +353,7 @@ class Arena(AppCase):
             duel.landed = sum(duel.t >= at + long * duel.HIT for at, long in duel.times)
             return duel.place(side)[:3]
 
-        with mock.patch.object(stage.Stage, "tick", lambda *_: None):
+        with mock.patch.object(stage.Stage, "tick", still):
             for seed in range(6):
                 dad.stamina, app.game.cup, app.game.cup_pet = 100.0, None, None
                 app.game.rng.seed(seed)
@@ -373,7 +378,7 @@ class Arena(AppCase):
         app = self.start(1000)
         dad = app.game.own[0]
         app.hidden = False
-        with mock.patch.object(stage.Stage, "tick", lambda *_: None), \
+        with mock.patch.object(stage.Stage, "tick", still), \
                 mock.patch.object(contest, "form", lambda *_: (2, 1)), \
                 mock.patch.object(app.game.rng, "random", lambda: 0.0):
             for stat in contest.STATS:
@@ -487,7 +492,7 @@ class Racing(AppCase):
         app = self.start(0)
         app.hidden = False
         dad = app.game.own[0]
-        with mock.patch.object(stage.Stage, "tick", lambda *_: None):
+        with mock.patch.object(stage.Stage, "tick", still):
             for seed in range(4):
                 app.game.rng.seed(seed)
                 dad.stamina, dad.race_rank = 100.0, 3
@@ -514,7 +519,7 @@ class Racing(AppCase):
         cup["entrants"][foe] = contest.known_rival(app.game, "zip", 19, app.game.rng)
         app.show_game_menu("cup")
         self.assertTrue(any("Zip, the Quick" in t for t in texts(app.game_menu.view)))
-        with mock.patch.object(stage.Stage, "tick", lambda *_: None):
+        with mock.patch.object(stage.Stage, "tick", still):
             app.play_match()
             duel = app.match
             line = lambda: duel.canvas.itemcget(duel.items["line"], "text")
@@ -922,31 +927,87 @@ class Menu(AppCase):
         app.root.update()
         return app, app.game_menu
 
-    def test_the_shop_stays_scrolled_when_coins_change(self):
+    def test_the_shop_stays_on_its_page_when_coins_change(self):
         app, menu = self.fish_tab()
-        menu.canvas.yview_moveto(1)
-        app.root.update()
-        at, canvas = menu.canvas.yview()[0], menu.canvas
-        self.assertGreater(at, 0)
+        first = list(texts(menu.view))
+        next(x for x in buttons(menu.view) if x["text"].startswith("Next page")).invoke()
+        self.assertEqual((menu.spread, menu.spreads), (1, 2))
+        self.assertNotEqual(list(texts(menu.view)), first)
+        view = menu.view
         app.game.coins += 1
         menu.refresh()
-        self.assertIs(menu.canvas, canvas)            # not even redrawn, only the total
+        self.assertIs(menu.view, view)                # not even redrawn, only the total
         self.assertEqual(menu.coins.cget("text"), "5001 coins")
         app.game.coins = 130                          # most things are too dear now
         menu.refresh()
-        app.root.update()
-        self.assertIsNot(menu.canvas, canvas)
-        self.assertAlmostEqual(menu.canvas.yview()[0], at, places=2)
+        self.assertIsNot(menu.view, view)
+        self.assertEqual(menu.spread, 1)
+        menu.pick_tab("food")
+        self.assertEqual(menu.spread, 0)
 
-    def test_the_wheel_is_harmless_on_a_page_without_cards(self):
+    def test_every_thing_for_sale_is_on_some_page(self):
         app, menu = self.fish_tab()
-        menu.win.focus_force()
-        menu.win.event_generate("<MouseWheel>", delta=-120)
-        app.root.update()
-        self.assertGreater(menu.canvas.yview()[0], 0)
+        seen = set(texts(menu.view))
+        menu.turn(1)
+        self.assertTrue({row[0] for row in g.FISH.values()} <= seen | set(texts(menu.view)))
+
+    def test_the_wheel_turns_pages_and_is_harmless_without_cards(self):
+        app, menu = self.fish_tab()
+        for delta, spread in ((-120, 1), (-120, 1), (120, 0)):
+            menu.wheel(mock.Mock(delta=delta, x_root=-1, y_root=-1))
+            self.assertEqual(menu.spread, spread)
         menu.show("tank")
-        menu.win.event_generate("<MouseWheel>", delta=-120)
+        menu.wheel(mock.Mock(delta=-120, x_root=-1, y_root=-1))
         app.root.update()
+        self.assertEqual(self.errors, [])
+
+    def test_everything_on_the_cover_reacts_to_the_mouse(self):
+        app = self.start(500)
+        app.show_game_menu("fish")
+        menu = app.game_menu
+        menu.win.update()
+
+        def click(x, y):
+            menu.body.event_generate("<Motion>", x=x, y=y)
+            menu.body.event_generate("<Button-1>", x=x, y=y)
+            app.root.update()
+
+        for name, keys in (*gamemenu.GROUPS, gamemenu.GROUPS[0]):
+            for x in (30, 80, 140):                          # its tail, its name, and close to the cover
+                other = "tank" if name != "Tank" else "fish"
+                menu.show(other)
+                menu.win.update()
+                left, top = menu.nav[name].at
+                click(x, top + 23)
+                self.assertIn(menu.page, keys, (name, x))
+        menu.photo.config(state="normal")                    # it is off while the tank is hidden
+        with mock.patch.object(menu.photo, "command") as photo, mock.patch.object(menu.hide, "command") as hide, \
+                mock.patch.object(menu.sandbox, "command") as sandbox:
+            for piece, called in ((menu.photo, photo), (menu.hide, hide), (menu.sandbox, sandbox)):
+                click(piece.at[0] + 80, piece.at[1] + 17)
+                called.assert_called_once()
+        click(menu.close.at[0] + 18, menu.close.at[1] + 18)
+        self.assertFalse(menu.alive())
+        self.assertEqual(self.errors, [])
+
+    def test_the_book_moves_with_its_shadow_and_closes(self):
+        app, menu = self.fish_tab()
+        menu.grab(mock.Mock(x_root=menu.win.winfo_x() + 30, y_root=menu.win.winfo_y() + 10))
+        menu.drag(mock.Mock(x_root=-5000, y_root=210))
+        app.root.update()
+        shadow = menu.shadow
+        self.assertTrue(shadow.works)
+        self.assertEqual((menu.win.winfo_x(), menu.win.winfo_y()), (-5030, 200))
+        self.assertEqual((shadow.win.winfo_x(), shadow.win.winfo_y()), (-5030 - shadow.margin, 200 - shadow.margin))
+        menu.win.withdraw()
+        app.root.update()
+        self.assertEqual(shadow.win.state(), "withdrawn")
+        menu.win.deiconify()
+        app.root.update()
+        self.assertEqual(shadow.win.state(), "normal")
+        menu.close.invoke()
+        app.root.update()
+        self.assertFalse(menu.alive() or shadow.win.winfo_exists())
         self.assertEqual(self.errors, [])
 
     def test_the_sandbox_has_no_shop(self):
@@ -1019,17 +1080,16 @@ class Menu(AppCase):
 
 
 class OneWindow(AppCase):
-    def test_it_comes_back_when_minimised_or_put_away_with_the_tank(self):
+    def test_it_comes_back_when_put_away_with_the_tank(self):
         app = self.start(100)
         app.show_game_menu("fish")
         window = app.game_menu.win
-        for away in (window.withdraw, window.iconify):
-            away()
-            app.root.update()
-            self.assertNotEqual(window.state(), "normal")
-            app.show_game_menu("fish")
-            app.root.update()
-            self.assertEqual(window.state(), "normal")
+        window.withdraw()
+        app.root.update()
+        self.assertNotEqual(window.state(), "normal")
+        app.show_game_menu("fish")
+        app.root.update()
+        self.assertEqual(window.state(), "normal")
         self.assertIs(app.game_menu.win, window)
         self.assertEqual(self.errors, [])
 
@@ -1126,7 +1186,7 @@ class OneWindow(AppCase):
             page.go(n)
             page.choose(dad)
             page.pick(routine)
-            with mock.patch.object(stage.Stage, "tick", lambda s: None):
+            with mock.patch.object(stage.Stage, "tick", still):
                 page.enter_button.invoke()
                 window = app.pageant
                 self.assertTrue(app.showing())
@@ -1178,7 +1238,7 @@ class OneWindow(AppCase):
         app = self.start(0)
         app.hidden = False
         app.game.refresh_shows(time.time())
-        with mock.patch.object(stage.Stage, "tick", lambda s: None):
+        with mock.patch.object(stage.Stage, "tick", still):
             app.enter_show(app.game.own[0])
             window = app.pageant
             window.skip()
@@ -1552,7 +1612,7 @@ class UsingDecor(AppCase):
         fish = app.fishes[0]
         fish.sprite.move(300, 400)
         self.assertTrue(b.social.decor.visit(fish, time.time()))
-        self.swim(app, fish, 40)
+        self.swim(app, fish, 80)
         self.assertLess(abs(fish.x - 950), 320)
         self.assertGreater(app.decor["redplant"].stirred, 0)
         self.assertIsNone(fish.cover)

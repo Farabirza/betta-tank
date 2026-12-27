@@ -40,7 +40,7 @@ To quit, right-click the fish or its tray icon and choose **Quit**.
 | `Ctrl+Alt+F` | Feeder on: click to drop pellets. `Esc`, right-click or the shortcut again to stop. It also stops after 30 s without a click. |
 | Right-click a fish | A short menu: status and hunger, feeder, medicine, breed, pair, **Fish details...** (a small window with everything about it), rename, **More** (share, sell, release, put away), **Take a photo**, **Open menu...**, sandbox |
 | Right-click the tray icon or the water | Feeder, **Add a fish from a code...**, **Take a photo**, **Open menu...**, sandbox, hide tank, quit |
-| **Open menu...** | The main window, with everything in one place: **My fish** (All fish, Pairs, Fish care), **Shop** (Today, Fish, Made to order, Food, Decor, Upgrades), **Quests**, **Competition** (Training, Tournament, Races, Fish show), **Collection**, **Wallpapers**, and **Tank** settings (names, sounds, crab raids, automatic breeding, fish size, collectors, theme, shortcut). **Take a photo** is at the bottom of the sidebar and the sandbox switch is at the top |
+| **Open menu...** | Your logbook, with everything in one place. The ribbons on its left are the pages, drag it by its cover, and close it with the round button. Where the Shop has more than fits, turn the page with its buttons or the mouse wheel: **My fish** (All fish, Pairs, Fish care), **Shop** (Today, Fish, Made to order, Food, Decor, Upgrades), **Quests**, **Competition** (Training, Tournament, Races, Fish show), **Collection**, **Wallpapers**, and **Tank** settings (names, sounds, crab raids, automatic breeding, fish size, collectors, theme, shortcut). **Take a photo** and **Hide tank** are the lowest ribbons and the sandbox switch is at the top |
 | Click a coin | Collect it: it bursts into sparks with a chime (switch **Coin sounds** off in the menu) |
 | Click a bubble | Pop it |
 | Click the crab or a patch of algae | Shoo the crab (5 coin bounty), wipe the algae off |
@@ -77,8 +77,8 @@ away when all are done and claimed. A tank that had only just begun when they ar
 
 **Today's quests** are three things to do yourself, new each day. Finishing all three pays 100 coins more.
 
-A finished quest or first step has a **Claim** button with its coins, and there is one to **claim all**. A red dot by
-**Quests** in the menu says that coins are waiting. They never run out, also not when new quests come the next day.
+A finished quest or first step has a **Claim** button with its coins, and there is one to **claim all**. A red seal on
+the **Quests** ribbon says that coins are waiting. They never run out, also not when new quests come the next day.
 
 | Quest | Coins |
 |---|---|
@@ -587,8 +587,9 @@ Each one does something for your fish while it is on your desktop (your own wall
 | `pageant.py` | The window a fish show is watched in |
 | `rivals.py` | The named rivals: who they are and what they remember |
 | `tools/card.py` | Draws the fish card on `sprites/items/card_frame.png` (Pillow, only when you open Share fish) |
-| `theme.py` | The colours and widget styles every window shares (dark purple, cream, gold) |
-| `gamemenu.py` | The main menu window (built when opened, destroyed when closed; no animation) |
+| `theme.py` | The colours of the windows you watch something in (dark purple, cream, gold), and the plain look of the small boxes |
+| `paper.py` | The look of the main window: paper, ink, raised buttons, and where everything is on the book |
+| `gamemenu.py` | The main menu: a logbook with ribbons, drawn from `sprites/book/` (built when opened, destroyed when closed; no animation) |
 | `genes.py` | Heredity: genes, breeding, random shop fish |
 | `tools/bred_art.py` | Paints each fish from `tools/templates/` |
 | `win.py` | Global shortcut, tray icon, fullscreen detection |
@@ -618,6 +619,8 @@ burst and writes the chimes. The crab, algae (`source/algae.webp`), foods are dr
 `source/items_pests.webp` and `source/items_goods.webp`, cut and shrunk by `tools/slice_items.py`
 (run it after changing one; it overwrites those sprites in `sprites/items/`).
 The decorations are cut from `source/decor.jpg` by `tools/slice_decor.py`, which also makes the plants sway.
+The logbook and its ribbons, tag, seal and buttons are cut from `source/logbook.jpg` and `source/logbook_pieces.jpg`
+by `tools/slice_logbook.py` (run it after changing one, or the sizes in `paper.py`).
 
 To build a Windows program that needs no Python, run `pip install pyinstaller` once, then
 `python build_exe.py`. It appears in `dist/BettaTank/`.

@@ -5,11 +5,12 @@ import tkinter as tk
 import contest
 import game as g
 import genes
+import paper
 import paths
 import races
 import rivals
-from pages import BAD, GOOD, LOW, SMALL, clear, label
-from theme import BG, PANEL, EDGE, CREAM, DIM, GOLD, TEAL, BOLD, button, scroller
+from pages import clear, snapshot
+from paper import AMBER, BAD, BOLD, CARD, FONT, GOOD, HEAD, INK, LINE, LOW, PAPER, SEA, SMALL, SOFT, Press, button, label, scroller
 
 
 def form_text(game, pet, now):
@@ -37,13 +38,13 @@ def snack_row(app, box, pet, now, done):
     """Buttons to give a tired fish the stamina food you have.  done: what to call after one."""
     if not app.game.snacks or not app.game.can_snack(pet, now):
         return
-    row = tk.Frame(box, bg=PANEL)
+    row = tk.Frame(box, bg=CARD)
     row.pack(fill="x", pady=(4, 0))
-    label(row, "Restore stamina:", fg=DIM, font=SMALL).pack(side="left", padx=(0, 6))
+    label(row, "Stamina:", fg=SOFT, font=SMALL).pack(side="left", padx=(0, 4))
     for kind, (name, _, gain, _) in g.SNACKS.items():
         if kind in app.game.snacks:
-            button(row, f"{name} +{gain}  ({app.game.snacks[kind]})",
-                   lambda k=kind: (app.give_snack(pet, k), done()), gold=False).pack(side="left", padx=(0, 6))
+            button(row, f"{name} +{gain} ({app.game.snacks[kind]})",
+                   lambda k=kind: (app.give_snack(pet, k), done()), gold=False).pack(side="left", padx=(0, 3))
 
 
 def trophy_text(pet):
@@ -80,9 +81,47 @@ def score(record):
 
 
 def card(parent):
-    box = tk.Frame(parent, bg=PANEL, padx=12, pady=8, highlightthickness=1, highlightbackground=EDGE)
-    box.pack(fill="x", pady=3, padx=(0, 6))
+    box = paper.card(parent)
+    box.outer.pack(fill="x", pady=3, padx=(0, 6))
     return box
+
+
+def level_picker(menu, parent, levels, chosen, pick, cup):
+    """The levels to choose from, and the cup you can win at the one that is chosen."""
+    row = tk.Frame(parent, bg=PAPER)
+    row.pack(fill="x", pady=(8, 4))
+    for n, (name, *_) in enumerate(levels):
+        Press(row, name, lambda k=n: pick(k), kind="sea" if n == chosen else "plain").pack(side="left", padx=(0, 4))
+    tk.Label(row, image=art(menu.app, f"{cup}_{chosen}_small"), bg=PAPER).pack(side="right", padx=4)
+
+
+def prize_line(parent, place, coins):
+    row = tk.Frame(parent, bg=PAPER)
+    row.pack(fill="x", pady=1)
+    label(row, place, font=BOLD, width=8, anchor="w").pack(side="left")
+    label(row, f"{coins} coins", fg=AMBER, font=BOLD).pack(side="left")
+
+
+def stats_text(pet, stats=contest.STATS):
+    return "   ".join(f"{s.title()} {pet.stats[s]}" for s in stats)
+
+
+def entrant(page, pet, why, now, verb, enter, stats=contest.STATS):
+    """One of your fish, that can be sent in unless there is a reason why not."""
+    game = page.app.game
+    box = card(page.body)
+    top = tk.Frame(box, bg=CARD)
+    top.pack(fill="x")
+    button(top, verb, enter, not why).pack(side="right")
+    picture = page.menu.thumb(pet, 90, 50)
+    if picture:
+        tk.Label(top, image=picture, bg=CARD).pack(side="left", padx=(0, 10))
+    label(top, f"{pet.name} {pet.sign}", font=BOLD, anchor="w").pack(fill="x")
+    if why:
+        label(top, why[0].upper() + why[1:], fg=LOW, font=SMALL, anchor="w", justify="left", wraplength=230).pack(fill="x")
+    for text in (stats_text(pet, stats), form_text(game, pet, now), stamina_text(game, pet, now)):
+        label(box, text, fg=INK if text.startswith(stats[0].title()) or "Agility" in text else SOFT, font=SMALL, anchor="w").pack(fill="x")
+    snack_row(page.app, box, pet, now, page.refresh)
 
 
 class Training:
@@ -92,13 +131,15 @@ class Training:
         self.menu, self.app = menu, menu.app
         label(parent, f"A session costs coins and {contest.TRAIN_COST} stamina, which comes back by itself (empty to full in "
               f"{contest.RECOVER // 3600} hours). A fish in good condition and mood learns more. One that is not up to it "
-              "can fail, and may even end up unwell.", fg=DIM, anchor="w", justify="left", wraplength=850).pack(fill="x")
-        self.news = label(parent, fg=GOLD, font=BOLD, anchor="w")
-        self.news.pack(fill="x")
-        self.wall = label(parent, fg=TEAL, font=SMALL, anchor="w")
-        self.wall.pack(fill="x")
-        area, self.canvas, self.body = scroller(parent)
-        area.pack(fill="both", expand=True, pady=8)
+              "can fail, and may even end up unwell.", fg=SOFT, font=SMALL, anchor="w", justify="left", wraplength=440).pack(fill="x", pady=(0, 10))
+        snapshot(self.app, parent, art(self.app, "gym"), 436, 230, (110, 90))
+        self.news = label(parent, fg=AMBER, font=BOLD, anchor="w", justify="left", wraplength=440)
+        self.news.pack(fill="x", pady=(12, 0))
+        self.wall = label(parent, fg=SEA, font=SMALL, anchor="w", justify="left", wraplength=440)
+        self.wall.pack(fill="x", pady=(6, 0))
+        menu.heading(menu.right, "Your fish")
+        area, self.canvas, self.body = scroller(menu.right)
+        area.pack(fill="both", expand=True)
         self.shown = None
         self.refresh()
 
@@ -126,18 +167,20 @@ class Training:
             why = contest.why_not_train(game, pet, now)
             box = card(self.body)
             label(box, f"{pet.name} {pet.sign}", font=BOLD, anchor="w").pack(fill="x")
-            label(box, f"{stamina_text(game, pet, now)}    {form_text(game, pet, now)}" + (f"    ({why})" if why else ""),
-                  fg=DIM, font=SMALL, anchor="w").pack(fill="x")
+            label(box, stamina_text(game, pet, now), fg=SOFT, font=SMALL, anchor="w").pack(fill="x")
+            label(box, form_text(game, pet, now), fg=SOFT, font=SMALL, anchor="w").pack(fill="x")
+            if why:
+                label(box, why[0].upper() + why[1:], fg=LOW, font=SMALL, anchor="w").pack(fill="x", pady=(0, 4))
             if not why:
                 text, colour = risk_text(game, pet, now)
-                label(box, text, fg=colour, font=SMALL, anchor="w").pack(fill="x", pady=(0, 4))
-            row = tk.Frame(box, bg=PANEL)
+                label(box, text, fg=colour, font=SMALL, anchor="w", justify="left", wraplength=410).pack(fill="x", pady=(0, 4))
+            row = tk.Frame(box, bg=CARD)
             row.pack(fill="x")
             for stat in contest.STATS:
                 price, full = contest.train_price(game, pet, stat), pet.stats[stat] >= contest.STAT_CAP
-                button(row, f"{stat.title()} {pet.stats[stat]}\n" + ("at its best" if full else f"train: {price} coins"),
+                button(row, f"{stat.title()} {pet.stats[stat]}\n" + ("at its best" if full else f"{price} coins"),
                        lambda p=pet, s=stat: self.train(p, s),
-                       not why and not full and game.coins >= price).pack(side="left", padx=(0, 6))
+                       not why and not full and game.coins >= price).pack(side="left", padx=(0, 4))
             snack_row(self.app, box, pet, now, self.refresh)
 
     def train(self, pet, stat):
@@ -150,7 +193,9 @@ class Tournament:
 
     def __init__(self, menu, parent):
         self.menu, self.app = menu, menu.app
-        area, self.canvas, self.body = scroller(parent)
+        self.about = tk.Frame(parent, bg=PAPER)
+        self.about.pack(fill="both", expand=True)
+        area, self.canvas, self.body = scroller(menu.right)
         area.pack(fill="both", expand=True)
         best = max((p.rank for p in self.app.game.own), default=0)
         self.level, self.shown = best, None
@@ -169,6 +214,7 @@ class Tournament:
         if state == self.shown:
             return
         self.shown = state
+        clear(self.about)
         clear(self.body)
         if state == "watching":
             label(self.body, "A match is on...", pady=30).pack()
@@ -180,32 +226,20 @@ class Tournament:
     # ------------------------------------------------------------ choosing
     def sign_up(self):
         game, now = self.app.game, time.time()
-        label(self.body, "A knockout of 8. Flare-offs only: nobody gets hurt. The top 3 win coins and a trophy, "
-              "and may enter the next level.", fg=DIM, anchor="w", justify="left", wraplength=850).pack(fill="x")
-        row = tk.Frame(self.body, bg=BG)
-        row.pack(fill="x", pady=8)
-        for n, (name, *_) in enumerate(contest.LEVELS):
-            on = n == self.level
-            tk.Button(row, text=name, relief="flat", bd=0, font=BOLD, padx=12, pady=4, bg=TEAL if on else PANEL,
-                      fg=BG if on else CREAM, activebackground=TEAL,
-                      command=lambda k=n: self.pick(k)).pack(side="left", padx=(0, 4))
+        label(self.about, "A knockout of 8. Flare-offs only: nobody gets hurt. The top 3 win coins and a trophy, "
+              "and may enter the next level.", fg=SOFT, font=SMALL, anchor="w", justify="left", wraplength=440).pack(fill="x")
+        level_picker(self.menu, self.about, contest.LEVELS, self.level, self.pick, "cup")
         name, cost, prizes, usual = contest.LEVELS[self.level]
-        tk.Label(row, image=art(self.app, f"cup_{self.level}_small"), bg=BG).pack(side="left", padx=8)
-        label(self.body, f"Gold {game.prize(prizes[0])}, silver {game.prize(prizes[1])}, bronze {game.prize(prizes[2])} coins.  Entry: {cost} stamina.  "
-              f"Rivals have stats around {usual}.", fg=GOLD, font=BOLD, anchor="w").pack(fill="x", pady=(0, 4))
+        snapshot(self.app, self.about, art(self.app, f"level_{self.level}"), 436, 200, (110, 100))
+        self.menu.heading(self.about, f"{name} cup", f"Entry costs {cost} stamina. Rivals have stats around {usual}.")
+        for place, coins in zip(("Gold", "Silver", "Bronze"), prizes):
+            prize_line(self.about, place, game.prize(coins))
+        self.menu.heading(self.body, "Who will you send in?")
         adults = sorted((p for p in game.own if p.stage == "adult"), key=lambda p: -sum(p.stats.values()))
         if not adults:
             label(self.body, "Only adult fish can enter. Keep feeding!", pady=20).pack()
         for pet in adults:
-            why = contest.why_not_enter(game, pet, self.level, now)
-            box = card(self.body)
-            button(box, "Enter", lambda p=pet: self.enter(p), not why).pack(side="right")
-            label(box, f"{pet.name} {pet.sign}" + (f"    {why}" if why else ""), font=BOLD, anchor="w").pack(fill="x")
-            label(box, "   ".join(f"{s.title()} {v}" for s, v in pet.stats.items()), font=SMALL,
-                  anchor="w").pack(fill="x")
-            label(box, f"{form_text(game, pet, now)}    {stamina_text(game, pet, now)}", fg=DIM, font=SMALL,
-                  anchor="w").pack(fill="x")
-            snack_row(self.app, box, pet, now, self.refresh)
+            entrant(self, pet, contest.why_not_enter(game, pet, self.level, now), now, "Enter", lambda p=pet: self.enter(p))
 
     def pick(self, level):
         self.level = level
@@ -220,27 +254,27 @@ class Tournament:
         game = self.app.game
         round_name, foe = contest.next_match(cup)
         them, me = cup["entrants"][foe], cup["entrants"][0]
-        label(self.body, f"{contest.LEVELS[cup['level']][0]} tournament", font=("Segoe UI", 13, "bold"),
-              anchor="w").pack(fill="x")
-        box = card(self.body)
-        button(box, f"Watch the {round_name.lower()}", self.watch).pack(side="right")
-        label(box, f"{round_name}: {me['name']}  vs  {them['name']}", font=BOLD, anchor="w").pack(fill="x")
+        self.menu.heading(self.about, f"{contest.LEVELS[cup['level']][0]} tournament")
+        snapshot(self.app, self.about, art(self.app, f"level_{cup['level']}"), 436, 200, (110, 100))
+        label(self.about, f"{round_name}: {me['name']}  vs  {them['name']}", font=HEAD, anchor="w", justify="left", wraplength=440).pack(
+            fill="x", pady=(10, 0))
         if them.get("rival"):
-            label(box, f"Your rival! {them['name']}, {rivals.RIVALS[them['rival']]['title']}: "
-                  f"{score(rivals.record(game, them['rival']))}.", fg=GOLD, font=SMALL, anchor="w").pack(fill="x")
+            label(self.about, f"Your rival! {them['name']}, {rivals.RIVALS[them['rival']]['title']}: "
+                  f"{score(rivals.record(game, them['rival']))}.", fg=AMBER, font=SMALL, anchor="w", justify="left", wraplength=440).pack(fill="x")
+        button(self.about, f"Watch the {round_name.lower()}", self.watch).pack(anchor="w", pady=10)
         for who in (me, them):
-            label(box, f"{who['name']}, {genes.title(who['genes'])}:  "
-                  f"{contest.CONDITIONS[who['condition']][0].lower()} condition, "
-                  f"{contest.MOODS[who['mood']][0].lower()};  "
-                  + ", ".join(f"{s} {v}" for s, v in who["stats"].items()), fg=DIM, font=SMALL,
-                  anchor="w").pack(fill="x")
+            box = card(self.body)
+            label(box, who["name"], font=BOLD, anchor="w").pack(fill="x")
+            label(box, f"{genes.title(who['genes'])}, {contest.CONDITIONS[who['condition']][0].lower()} condition, "
+                  f"{contest.MOODS[who['mood']][0].lower()}", fg=SOFT, font=SMALL, anchor="w", justify="left", wraplength=410).pack(fill="x")
+            label(box, "   ".join(f"{s.title()} {v}" for s, v in who["stats"].items()), font=SMALL, anchor="w").pack(fill="x")
         if cup["results"]:
-            label(self.body, "So far", fg=GOLD, font=BOLD, anchor="w").pack(fill="x", pady=(10, 2))
+            self.menu.heading(self.body, "So far")
         names = [e["name"] for e in cup["entrants"]]
         for number, a, b, winner in cup["results"]:
             loser = b if winner == a else a
             label(self.body, f"{contest.ROUNDS[number]}:  {names[winner]} beat {names[loser]}", font=SMALL,
-                  fg=CREAM if 0 in (a, b) else DIM, anchor="w").pack(fill="x")
+                  fg=INK if 0 in (a, b) else SOFT, anchor="w").pack(fill="x")
 
     def watch(self):
         self.app.play_match()
@@ -252,7 +286,9 @@ class Races:
 
     def __init__(self, menu, parent):
         self.menu, self.app = menu, menu.app
-        area, self.canvas, self.body = scroller(parent)
+        self.about = tk.Frame(parent, bg=PAPER)
+        self.about.pack(fill="both", expand=True)
+        area, self.canvas, self.body = scroller(menu.right)
         area.pack(fill="both", expand=True)
         self.level, self.shown = max((p.race_rank for p in self.app.game.own), default=0), None
         self.refresh()
@@ -268,6 +304,7 @@ class Races:
         if state == self.shown:
             return
         self.shown = state
+        clear(self.about)
         clear(self.body)
         if state == "racing":
             label(self.body, "A race is on...", pady=30).pack()
@@ -276,43 +313,31 @@ class Races:
 
     def sign_up(self):
         game, now = self.app.game, time.time()
-        label(self.body, "Six fish, five legs. Agility counts most: sprints are nearly all agility, hoops need focus too "
+        label(self.about, "Six fish, five legs. Agility counts most: sprints are nearly all agility, hoops need focus too "
               "(or it bumps into them), and currents need toughness and strength. The top 3 win coins and may enter the next "
-              "level.", fg=DIM, anchor="w", justify="left", wraplength=850).pack(fill="x")
+              "level.", fg=SOFT, font=SMALL, anchor="w", justify="left", wraplength=440).pack(fill="x")
         if self.app.raced:
-            label(self.body, self.app.raced, fg=GOLD, font=BOLD, anchor="w").pack(fill="x", pady=(4, 0))
-        row = tk.Frame(self.body, bg=BG)
-        row.pack(fill="x", pady=8)
-        for n, (name, *_) in enumerate(races.LEVELS):
-            on = n == self.level
-            tk.Button(row, text=name, relief="flat", bd=0, font=BOLD, padx=12, pady=4, bg=TEAL if on else PANEL,
-                      fg=BG if on else CREAM, activebackground=TEAL,
-                      command=lambda k=n: self.pick(k)).pack(side="left", padx=(0, 4))
+            label(self.about, self.app.raced, fg=AMBER, font=BOLD, anchor="w", justify="left", wraplength=440).pack(fill="x", pady=(4, 0))
+        level_picker(self.menu, self.about, races.LEVELS, self.level, self.pick, "race")
         name, cost, prizes, usual, course = races.LEVELS[self.level]
-        tk.Label(row, image=art(self.app, f"race_{self.level}_small"), bg=BG).pack(side="left", padx=8)
-        label(self.body, f"1st {game.prize(prizes[0])}, 2nd {game.prize(prizes[1])}, 3rd {game.prize(prizes[2])} coins.  Entry: {cost} stamina.  "
-              f"The others have stats around {usual}.", fg=GOLD, font=BOLD, anchor="w").pack(fill="x")
-        parts = ", ".join(f"{s} {round(100 * v)}%" for s, v in races.shares(self.level).items())
-        label(self.body, f"Course: {', '.join(course)}.  What counts: {parts}.", font=SMALL, anchor="w").pack(fill="x")
+        snapshot(self.app, self.about, art(self.app, f"far_{self.level}"), 436, 140, (120, 130))
+        self.menu.heading(self.about, f"{name} race", f"Entry costs {cost} stamina. The others have stats around {usual}.")
+        for place, coins in zip(("1st", "2nd", "3rd"), prizes):
+            prize_line(self.about, place, game.prize(coins))
         others = races.field(game, self.level, list(g.FISH), g.NAMES)
-        label(self.body, "In the next race: " + ", ".join(
-            f"{o['name']} ({rivals.RIVALS[o['rival']]['title']})" if o.get("rival") else o["name"] for o in others),
-            fg=DIM, font=SMALL, anchor="w", justify="left", wraplength=850).pack(fill="x", pady=(0, 4))
         self.app.paint_field(others)                      # so they wear their own colours by the time you enter
         weights = races.shares(self.level)
+        self.menu.heading(self.body, "The next race")
+        for text in (f"Course: {', '.join(course)}", "What counts: " + ", ".join(f"{s} {round(100 * v)}%" for s, v in weights.items()),
+                     "Also in it: " + ", ".join(f"{o['name']} ({rivals.RIVALS[o['rival']]['title']})" if o.get("rival") else o["name"] for o in others)):
+            label(self.body, text, fg=SOFT, font=SMALL, anchor="w", justify="left", wraplength=430).pack(fill="x")
+        self.menu.heading(self.body, "Who will you send in?")
         adults = sorted((p for p in game.own if p.stage == "adult"),
                         key=lambda p: -sum(p.stats[s] * w for s, w in weights.items()))
         if not adults:
             label(self.body, "Only adult fish can enter. Keep feeding!", pady=20).pack()
         for pet in adults:
-            why = races.why_not_race(game, pet, self.level, now)
-            box = card(self.body)
-            button(box, "Race", lambda p=pet: self.enter(p), not why).pack(side="right")
-            label(box, f"{pet.name} {pet.sign}" + (f"    {why}" if why else ""), font=BOLD, anchor="w").pack(fill="x")
-            label(box, "   ".join(f"{s.title()} {pet.stats[s]}" for s in weights), font=SMALL, anchor="w").pack(fill="x")
-            label(box, f"{form_text(game, pet, now)}    {stamina_text(game, pet, now)}", fg=DIM, font=SMALL,
-                  anchor="w").pack(fill="x")
-            snack_row(self.app, box, pet, now, self.refresh)
+            entrant(self, pet, races.why_not_race(game, pet, self.level, now), now, "Race", lambda p=pet: self.enter(p), tuple(weights))
 
     def pick(self, level):
         self.level = level

@@ -4,7 +4,9 @@ import ctypes.wintypes as wt
 import os
 import queue
 import threading
+import tkinter as tk
 import traceback
+import zlib
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 shell32 = ctypes.WinDLL("shell32")
@@ -216,6 +218,90 @@ def fullscreen_busy(state):
     user32.GetWindowRect(hwnd, ctypes.byref(r))
     return (r.left <= 0 and r.top <= 0 and r.right >= user32.GetSystemMetrics(0)
             and r.bottom >= user32.GetSystemMetrics(1))
+
+
+class BITMAPINFOHEADER(ctypes.Structure):
+    _fields_ = [("biSize", wt.DWORD), ("biWidth", wt.LONG), ("biHeight", wt.LONG), ("biPlanes", wt.WORD), ("biBitCount", wt.WORD),
+                ("biCompression", wt.DWORD), ("biSizeImage", wt.DWORD), ("biXPelsPerMeter", wt.LONG), ("biYPelsPerMeter", wt.LONG),
+                ("biClrUsed", wt.DWORD), ("biClrImportant", wt.DWORD)]
+
+
+gdi32 = ctypes.WinDLL("gdi32")
+gdi32.CreateCompatibleDC.argtypes, gdi32.CreateCompatibleDC.restype = [wt.HDC], wt.HDC
+gdi32.CreateDIBSection.argtypes = [wt.HDC, ctypes.POINTER(BITMAPINFOHEADER), wt.UINT, ctypes.POINTER(ctypes.c_void_p), wt.HANDLE, wt.DWORD]
+gdi32.CreateDIBSection.restype = wt.HBITMAP
+gdi32.SelectObject.argtypes, gdi32.SelectObject.restype = [wt.HDC, wt.HGDIOBJ], wt.HGDIOBJ
+gdi32.DeleteObject.argtypes, gdi32.DeleteDC.argtypes = [wt.HGDIOBJ], [wt.HDC]
+user32.SetWindowLongW.argtypes = [wt.HWND, ctypes.c_int, wt.LONG]
+user32.UpdateLayeredWindow.argtypes = [wt.HWND, wt.HDC, wt.LPVOID, ctypes.POINTER(wt.SIZE), wt.HDC, ctypes.POINTER(wt.POINT), wt.DWORD,
+                                       ctypes.c_char_p, wt.DWORD]
+
+
+def shade(hwnd, size, dark):
+    """Make a window nothing but a shadow: one byte for how dark each pixel is.  Clicks go through it."""
+    w, h = size
+    pixels = bytearray(4 * w * h)
+    pixels[3::4] = dark
+    user32.SetWindowLongW(hwnd, -20, user32.GetWindowLongW(hwnd, -20) | 0x80000 | 0x20 | 0x80 | 0x8000000)    # layered, no clicks, no focus
+    head = BITMAPINFOHEADER(ctypes.sizeof(BITMAPINFOHEADER), w, -h, 1, 32)
+    bits, dc = ctypes.c_void_p(), gdi32.CreateCompatibleDC(None)
+    bitmap = gdi32.CreateDIBSection(dc, ctypes.byref(head), 0, ctypes.byref(bits), None, 0)
+    if not bitmap:
+        gdi32.DeleteDC(dc)
+        return False
+    ctypes.memmove(bits, bytes(pixels), len(pixels))
+    old = gdi32.SelectObject(dc, bitmap)
+    done = user32.UpdateLayeredWindow(hwnd, None, None, ctypes.byref(wt.SIZE(w, h)), dc, ctypes.byref(wt.POINT(0, 0)), 0, b"\0\0\xff\1", 2)
+    gdi32.SelectObject(dc, old)
+    gdi32.DeleteObject(bitmap)
+    gdi32.DeleteDC(dc)
+    return bool(done)
+
+
+class Shadow:
+    """The soft shadow round a window of ours: a window of its own right behind it, that goes where it goes."""
+
+    def __init__(self, owner, file, size, margin):
+        self.owner, self.margin, self.shown = owner, margin, False
+        self.win = tk.Toplevel(owner.master)
+        self.win.withdraw()
+        self.win.overrideredirect(True)
+        self.win.attributes("-topmost", True)
+        w, h = size[0] + 2 * margin, size[1] + 2 * margin
+        self.win.geometry(f"{w}x{h}")
+        self.win.update_idletasks()
+        with open(file, "rb") as f:
+            self.works = shade(self.hwnd(self.win), (w, h), zlib.decompress(f.read()))
+        for event in ("<Configure>", "<Map>", "<Unmap>"):
+            owner.bind(event, self.follow, add="+")
+        owner.bind("<Destroy>", self.gone, add="+")
+        self.follow()
+
+    @staticmethod
+    def hwnd(window):
+        return int(window.wm_frame(), 16)
+
+    def follow(self, event=None):
+        if event and event.widget is not self.owner or not self.works or not self.win.winfo_exists():
+            return
+        if not self.owner.winfo_viewable():
+            self.win.withdraw()
+            self.shown = False
+            return
+        self.win.geometry("+%d+%d" % (self.owner.winfo_x() - self.margin, self.owner.winfo_y() - self.margin))
+        if not self.shown:
+            self.win.deiconify()
+            self.shown = True
+        self.stay_behind()
+
+    def stay_behind(self):
+        """Whatever was lifted in between."""
+        if self.shown:
+            put_behind(self.hwnd(self.win), self.hwnd(self.owner))
+
+    def gone(self, event):
+        if event.widget is self.owner and self.win.winfo_exists():
+            self.win.destroy()
 
 
 class Shell(threading.Thread):
