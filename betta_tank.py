@@ -170,6 +170,7 @@ class App:
         self.eyed_told = None                    # the clutch whose "eyes" we have said so about
         self.fish_window = None                           # the details of one fish
         Sprite.tuck = self.tuck
+        self.snip = None                         # Windows' screenshot screen, while it is up
         self.game_menu, self.menu_open = None, False      # the main window; is a right-click menu up?
         self.game.refresh_daily(time.time())
         ordered = self.game.refresh_orders(time.time())
@@ -2231,7 +2232,7 @@ class App:
             win.put_behind(handle, lowest)
 
     def raise_all(self):
-        if self.menu_open:                            # fish must not swim over a right-click menu
+        if self.menu_open or self.snip:               # fish must not swim over a right-click menu, nor a screenshot being taken
             return
         if self.overlay:
             self.overlay.lift()
@@ -2472,11 +2473,20 @@ class App:
                     else:
                         self.place_bubble()
             self.studio.work()
+            self.make_way()
             if self.ticks % 250 == 0:
                 self.persist()
         except Exception:
             log(traceback.format_exc())
         self.root.after(TICK_MS, self.loop)
+
+    def make_way(self):
+        """While you mark a screenshot everything of ours stays under that screen, also what is new; then it comes back up."""
+        before, self.snip = self.snip, win.snipping()
+        if self.snip:
+            win.stay_under(self.snip)
+        elif before and not self.hidden:
+            self.raise_all()
 
     def persist(self):
         try:

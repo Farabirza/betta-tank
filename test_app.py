@@ -5,6 +5,7 @@ import json
 import ctypes
 import os
 import queue
+import random
 import subprocess
 import sys
 import tempfile
@@ -1302,6 +1303,67 @@ class OneWindow(AppCase):
         self.assertIn("A mystery until it grows up", text)
         self.assertNotIn("Pattern", text)
 
+    def test_every_fish_of_today_can_be_bought_however_long_its_name(self):
+        app = self.start(99999)
+        rng = random.Random(1)
+        for many in range(1, g.DAILY_COUNT[1] + 1):
+            app.game.daily = []
+            for n in range(many):
+                genome = genes.random_fish("overhalfmoon", rng, "dragon scale")
+                genome.update(giant=[True] * 2, shimmer=[True] * 2)
+                app.game.daily.append({"genes": genome, "stage": "juvenile", "price": 4005, "sex": "female"})
+            app.show_game_menu("shop")
+            menu = app.game_menu
+            menu.refresh(force=True)
+            menu.win.update()
+            self.assertEqual(len(menu.pending), many)
+            bottom = menu.left.winfo_rooty() + menu.left.winfo_height()
+            bar = min(w.winfo_rooty() for w in menu.left.pack_slaves() if w.pack_info()["side"] == "bottom")
+            buttons = []
+
+            def look(w):
+                for child in w.winfo_children():
+                    if "text" in child.keys() and str(child.cget("text")).startswith("Buy"):
+                        buttons.append(child)
+                    look(child)
+            look(menu.left)
+            self.assertEqual(len(buttons), many)
+            for b in buttons:
+                self.assertLessEqual(b.winfo_rooty() + b.winfo_reqheight(), min(bottom, bar))
+
+    def test_everything_stays_under_the_screen_for_marking_a_screenshot(self):
+        app = self.start(500)
+        app.show_game_menu("shop")
+        ours = [app.game_menu.win, tk.Toplevel(app.root), tk.Toplevel(app.root)]
+        screen = tk.Toplevel(app.root)
+        for w in (*ours, screen):
+            w.attributes("-topmost", True)
+            w.deiconify()
+        app.root.update()
+        handles = [int(w.frame(), 16) for w in ours]
+        there = int(screen.frame(), 16)
+
+        def pile():
+            found, hwnd = [], win.user32.GetTopWindow(None)
+            while hwnd:
+                if hwnd in handles or hwnd == there:
+                    found.append(hwnd)
+                hwnd = win.user32.GetWindow(hwnd, 2)
+            return found
+        for w in ours:
+            w.lift()
+        app.root.update()
+        before = pile()
+        self.assertEqual(before[-1], there)                            # they cover it
+        with mock.patch.object(win, "snipping", lambda: there):
+            app.make_way()
+            self.assertEqual(pile(), [there] + before[:-1])            # under it, in the order they were in
+            app.raise_all()                                            # and nothing brings them back
+            self.assertEqual(pile()[0], there)
+        with mock.patch.object(win, "snipping", lambda: None):
+            app.make_way()
+            self.assertIsNone(app.snip)
+
     def test_a_painted_picture_appears_without_redrawing_the_shop(self):
         app = self.start(100)
         app.show_game_menu("shop")
@@ -1311,7 +1373,7 @@ class OneWindow(AppCase):
         for _ in range(3):
             menu.refresh()                                             # still painting: nothing moves
         self.assertIs(menu.view, view)
-        label, pet, stage = kept[0]
+        label, pet, *_ = kept[0]
         app.unpainted.add(pet.painted)                                 # settled, one way or the other
         menu.refresh()
         self.assertIs(menu.view, view)

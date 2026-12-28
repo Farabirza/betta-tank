@@ -347,6 +347,26 @@ class GameMenu(pages.Pictures):
         for page, part in ((self.left, items[:each]), (self.right, items[each:])):
             self.grid(page, part, across)
 
+    @staticmethod
+    def room(page):
+        """How high something more may be on this page."""
+        used = 0
+        for child in page.pack_slaves():
+            pad = child.pack_info()["pady"]
+            used += child.winfo_reqheight() + (sum(pad) if isinstance(pad, tuple) else 2 * pad)
+        return int(page.place_info()["height"]) - used
+
+    def fitted(self, page, items, across):
+        """Cards with pictures as large as the page has room for, so that every button shows."""
+        for h in (76, 64, 52, 40, 28):
+            waiting = len(self.pending)
+            grid = self.grid(page, items, across, h=h)
+            page.update_idletasks()
+            if self.room(page) >= 0 or h == 28:
+                return
+            grid.destroy()
+            del self.pending[waiting:]
+
     def grid(self, page, items, across, w=150, h=76):
         wide = 460 // across
         grid = tk.Frame(page, bg=PAPER)
@@ -363,7 +383,7 @@ class GameMenu(pages.Pictures):
                 shown.pack(expand=True)
                 if isinstance(art, tuple):
                     shown.config(text="Painting...", font=FONT)
-                    self.pending.append((shown, *art))
+                    self.pending.append((shown, *art, h - 6))
                 elif art is None or isinstance(art, str):
                     shown.config(text=art or "?")
                 else:
@@ -374,12 +394,13 @@ class GameMenu(pages.Pictures):
                 button(box, text, command, enabled).pack(fill="x", side="bottom")
         for c in range(across):
             grid.columnconfigure(c, weight=1, uniform="card")
+        return grid
 
     def hang_pictures(self):
         """Put up each picture as soon as it is painted, touching nothing else on the page."""
         for entry in self.pending[:]:
-            shown, pet, stage = entry
-            image = self.thumb(pet, 150, 70, stage)
+            shown, pet, stage, high = entry
+            image = self.thumb(pet, 150, high, stage)
             if image:
                 shown.config(image=image, text="")
                 self.pending.remove(entry)
@@ -431,7 +452,7 @@ class GameMenu(pages.Pictures):
                               (pet, offer["stage"])))
             self.restock_bar()
             if items:
-                self.grid(self.left, items, 2 if len(items) <= 4 else 3)
+                self.fitted(self.left, items, 2 if len(items) <= 4 else 3)
             else:
                 label(self.left, "All sold. Refresh, or come back tomorrow." if game.restock_price else "All sold. Come back tomorrow.", pady=30).pack()
             sale = game.daily_background

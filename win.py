@@ -11,6 +11,7 @@ import zlib
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 shell32 = ctypes.WinDLL("shell32")
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+dwmapi = ctypes.WinDLL("dwmapi")
 
 LRESULT = ctypes.c_ssize_t
 WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM)
@@ -47,6 +48,9 @@ user32.LoadImageW.restype = wt.HANDLE
 user32.RegisterWindowMessageW.argtypes = [wt.LPCWSTR]
 user32.FindWindowW.argtypes = [wt.LPCWSTR, wt.LPCWSTR]
 user32.FindWindowW.restype = wt.HWND
+user32.FindWindowExW.argtypes = [wt.HWND, wt.HWND, wt.LPCWSTR, wt.LPCWSTR]
+user32.FindWindowExW.restype = wt.HWND
+dwmapi.DwmGetWindowAttribute.argtypes = [wt.HWND, wt.DWORD, wt.LPVOID, wt.DWORD]
 user32.GetForegroundWindow.restype = wt.HWND
 user32.GetWindowThreadProcessId.argtypes = [wt.HWND, ctypes.POINTER(wt.DWORD)]
 user32.GetClassNameW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
@@ -168,12 +172,54 @@ def foreground_app():
 
 # Full-screen parts of Windows itself, which must not hide the tank.
 DESKTOP = ("Progman", "WorkerW", "XamlExplorerHostIslandWindow")      # the last is Alt+Tab and Task View
-SHELL_APPS = ("searchhost.exe", "startmenuexperiencehost.exe", "shellexperiencehost.exe", "snippingtool.exe")
+SHELL_APPS = ("searchhost.exe", "startmenuexperiencehost.exe", "shellexperiencehost.exe", "snippingtool.exe", "screenclippinghost.exe")
 
 
 def in_front():
     """The window you are using."""
     return user32.GetForegroundWindow()
+
+
+SNIPPERS = ("snippingtool.exe", "screenclippinghost.exe")
+_whose = {}                                     # window -> does it belong to one of those?
+
+
+def snipping():
+    """The screen you mark a screenshot on (Win+Shift+S) while it is up, else None.  It need not be in front."""
+    for kind in ("XamlWindow", "Windows.UI.Core.CoreWindow"):         # Windows 11, and 10
+        hwnd = user32.FindWindowExW(None, None, kind, None)
+        while hwnd:
+            pid = wt.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if (hwnd, pid.value) not in _whose:
+                _whose[hwnd, pid.value] = window_info(hwnd)[1].lower() in SNIPPERS
+            if _whose[hwnd, pid.value] and user32.IsWindowVisible(hwnd) and not cloaked(hwnd):
+                r = wt.RECT()
+                user32.GetWindowRect(hwnd, ctypes.byref(r))
+                if r.right - r.left >= user32.GetSystemMetrics(0) and r.bottom - r.top >= user32.GetSystemMetrics(1):
+                    return hwnd
+            hwnd = user32.FindWindowExW(None, hwnd, kind, None)
+    return None
+
+
+def cloaked(hwnd):
+    """Windows keeps some windows around, "visible" but not shown."""
+    value = ctypes.c_int()
+    dwmapi.DwmGetWindowAttribute(hwnd, 14, ctypes.byref(value), 4)
+    return bool(value.value)
+
+
+def stay_under(other):
+    """Every window of ours that is in front of this one goes behind it, in the order they are in."""
+    mine, hwnd, pid = [], user32.GetTopWindow(None), wt.DWORD()
+    while hwnd and hwnd != other:
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if pid.value == os.getpid() and user32.IsWindowVisible(hwnd):
+            mine.append(hwnd)
+        hwnd = user32.GetWindow(hwnd, 2)
+    if hwnd:
+        for window in reversed(mine):
+            put_behind(window, other)
 
 
 def put_behind(hwnd, other):
