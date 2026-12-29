@@ -234,7 +234,7 @@ class GameMenu(pages.Pictures):
         return (self.page, self.tab, self.spread, self.wish, len(game.book["combos"]), game.sandbox, afford, tuple(sorted(game.bought.items())), len(game.fish), game.capacity,
                 tuple(sorted(game.owned)), tuple(sorted(game.food.items())), tuple(sorted(game.packs.items())), tuple(sorted(game.snacks.items())), tuple(id(o) for o in game.daily),
                 (game.daily_background or {}).get("key"), game.restocked, game.size, game.hostile, game.invaders, game.sound, game.sfx, game.hotkey, game.food_key,
-                game.show_names, game.surprises, game.auto_breed, tuple(sorted(game.helpers)), tuple(game.decor_out), game.feeder_out, game.theme_mode, len(game.backgrounds))
+                game.show_names, game.surprises, game.auto_breed, tuple(sorted(game.helpers)), tuple(game.decor_out), tuple(sorted(game.decor_off)), game.feeder_out, game.theme_mode, len(game.backgrounds))
 
     def refresh(self, force=False):
         game = self.app.game
@@ -331,7 +331,7 @@ class GameMenu(pages.Pictures):
         return made
 
     def cards(self, items, across=2):
-        """items: (title, detail, button text, command, enabled, picture), laid out over both pages, and as
+        """items: (title, detail, button text, command, enabled, picture, and maybe the (text, command) of a second button), laid out over both pages, and as
         many more as it takes.  The picture is an image, a text, or (fish, stage) for one that may still
         have to be painted."""
         each = across * ROWS
@@ -391,7 +391,11 @@ class GameMenu(pages.Pictures):
             label(box, title, font=BOLD, wraplength=wide - 34, justify="left", anchor="w").pack(fill="x")
             label(box, detail, fg=SOFT, font=SMALL, wraplength=wide - 34, justify="left", anchor="nw").pack(fill="both", pady=(0, 6), expand=True)
             if text:
-                button(box, text, command, enabled).pack(fill="x", side="bottom")
+                row = tk.Frame(box, bg=box["bg"])
+                row.pack(fill="x", side="bottom")
+                button(row, text, command, enabled).pack(fill="x", side="left", expand=True)
+                for more, also in pic[1:]:
+                    button(row, more, also, gold=False).pack(fill="x", side="left", expand=True, padx=(4, 0))
         for c in range(across):
             grid.columnconfigure(c, weight=1, uniform="card")
         return grid
@@ -473,10 +477,10 @@ class GameMenu(pages.Pictures):
                           f"Buy  -  {g.MYSTERY_PRICE} coins", lambda: app.buy_fish(g.MYSTERY),
                           coins >= game.price(g.MYSTERY), self.type_art(g.MYSTERY)))
         elif self.tab == "food":
-            for kind, (called, price, pieces, effect) in g.TREATS.items():
+            for kind, (called, price, pieces, effect) in ((k, t) for k, t in g.TREATS.items() if k not in g.FOUND):
                 have = f"  -  you have {game.food[kind]}" if kind in game.food else ""
                 left = game.packs_left(kind)
-                today = "" if left is None else f"  -  {left} packs left today" if left != 1 else "  -  1 pack left today"
+                today = f"  -  {left} left today"
                 items.append((f"{called} x{pieces}", f"{effect}{have}{today}",
                               "Sold out today" if left == 0 else f"Buy  -  {price} coins",
                               lambda k=kind: app.buy_food(k), coins >= price and left != 0, self.item_art(kind)))
@@ -491,10 +495,13 @@ class GameMenu(pages.Pictures):
             for kind, (called, price) in g.DECOR.items():
                 if kind in game.owned:
                     out = kind in game.decor_out
-                    items.append((called, g.DECOR_EFFECTS[kind][2] + ("" if out else ", once it is back"), "Put away" if out else "Put back",
-                                  lambda k=kind, on=not out: app.show_decor(k, on), True, self.item_art(kind)))
+                    gym, works = kind in g.GYM, game.decor_works(kind)
+                    note = (("" if out else ", once it is back") if gym else "  -  switched off" if not works else "" if out else ", also while put away")
+                    items.append((called, game.decor_words(kind) + note, "Put away" if out else "Put back",
+                                  lambda k=kind, on=not out: app.show_decor(k, on), True, self.item_art(kind),
+                                  *([] if gym else [("Effect off" if works else "Effect on", lambda k=kind, on=not works: app.set_decor_effect(k, on))])))
                 elif kind not in g.GIFTS:                    # those come with the aquarium's rank
-                    items.append((called, g.DECOR_EFFECTS[kind][2], f"Buy  -  {price} coins",
+                    items.append((called, game.decor_words(kind), f"Buy  -  {price} coins",
                                   lambda k=kind: app.buy(k), coins >= price, self.item_art(kind)))
         else:
             items.append(("Bigger tank", f"{game.capacity} to {game.capacity + 1} fish",

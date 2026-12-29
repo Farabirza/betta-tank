@@ -178,7 +178,7 @@ def train(game, pet, stat, now):
     if game.coins < cost:
         return None
     game.coins -= cost
-    game.progress_step("train")
+    game.progress_quest("train")
     spend(pet, TRAIN_COST, now)
     condition, mood = form(game, pet, now)
     failed = game.rng.random() < train_risk(condition, mood)

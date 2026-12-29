@@ -211,7 +211,7 @@ class Hostile:
         patch.move(x, app.floor(patch))
         self.algae.append(patch)
         if len(self.algae) == 1:
-            app.say("Algae is growing on the floor!\nClick it to wipe it off. Your coin collectors eat it too.", 5)
+            app.say("Algae is growing on the floor!\nClick it to wipe it off, for an algae wafer.\nYour coin collectors eat it too.", 5)
         elif len(self.algae) == 3:
             app.say("The water is getting murky:\nfish get hungry sooner.", 5)
 
@@ -221,7 +221,10 @@ class Hostile:
             return
         if patch in self.algae:
             if event is not None:               # wiped by you, not grazed by a collector
-                self.app.game.progress_quest("algae")
+                game = self.app.game
+                game.wipe_algae()
+                self.app.moment("glimmer", patch.x, patch.y - 10)
+                self.app.say(f"An algae wafer! You have {game.snacks.get('wafer', 0)}.", 3)
             self.algae.remove(patch)
             x, y = patch.x, patch.y
             patch.destroy()

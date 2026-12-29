@@ -15,6 +15,7 @@ ITEMS = os.path.join(paths.BUNDLE, "sprites", "items")
 WIDE, HIGH = 440, 610
 LEFT, TOP, ROOM = 54, 62, 332            # the calm part of the paper
 END = 548
+CRUMPLE, CRUMPLES, FALL, LIE = .65, 14, 2600, .55      # how long the paper takes to crumple, in how many pictures; how fast the ball falls; its rest
 UNROLL, WRITE = .55, .5                  # seconds: the sheet opens, then each part of the text comes up
 PAPER, INK, RED = "#efe3c6", "#4a2c1e", "#9c2f24"
 TITLE, TEXT, SMALL = ("Segoe Print", -21, "bold"), ("Segoe Print", -17), ("Segoe Print", -14)
@@ -41,7 +42,7 @@ class Letter:
         self.canvas.bind("<ButtonPress-1>", self.press)
         self.canvas.bind("<B1-Motion>", self.drag)
         self.held, self.moved, self.begun = None, False, time.perf_counter()
-        self.cover, self.awake = [], True
+        self.cover, self.awake, self.folding = [], True, None
         self.write()
         self.cover = [self.canvas.create_rectangle(0, 0, 0, 0, fill=c, outline="") for c in (KEY, "#c9b489", "#f3e8cc", "#a88f62")]
         self.unroll()
@@ -53,8 +54,52 @@ class Letter:
         return bool(self.win.winfo_exists())
 
     def close(self):
-        self.app.sfx("page")
-        self.win.destroy()
+        """Crumple it up and drop it: the ball falls to the floor of the tank.  (What it said stays in your Collection.)"""
+        if self.folding is None:
+            self.app.sfx("page")
+            self.canvas.delete("all")
+            self.canvas.config(cursor="")
+            self.canvas.unbind("<ButtonPress-1>")
+            self.canvas.unbind("<B1-Motion>")
+            self.words, self.cover = [], []
+            self.folding = time.perf_counter()
+            self.paper = self.canvas.create_image(0, 0, image=self.app.picture(FOLDER, "sheet.png"), anchor="nw")
+            self.at, self.speed, self.landed = [self.win.winfo_x(), self.win.winfo_y()], -420.0, None
+            self.last, self.shown = self.folding, -1
+            if not self.awake:
+                self.awake = True
+                self.crumple()
+
+    def crumple(self):
+        now = time.perf_counter()
+        dt, self.last = min(.1, now - self.last), now
+        n = int((now - self.folding) / CRUMPLE * CRUMPLES)
+        if n < CRUMPLES - 1:
+            if n != self.shown:
+                self.shown = n
+                self.canvas.itemconfigure(self.paper, image=self.app.picture(FOLDER, f"crumple_{n}.png"))
+        elif self.shown != CRUMPLES - 1:
+            self.shown = CRUMPLES - 1
+            ball = self.app.picture(FOLDER, f"crumple_{self.shown}.png")
+            self.half = ball.height() // 2
+            self.canvas.itemconfigure(self.paper, image=ball, anchor="center")
+            self.canvas.coords(self.paper, WIDE / 2, HIGH / 2)
+        elif self.landed is None:
+            self.speed += FALL * dt
+            self.at[1] += self.speed * dt
+            floor = self.app.bottom - HIGH / 2 - self.half
+            if self.at[1] >= floor:
+                self.at[1] = floor
+                self.speed *= -.32                       # it bounces a little
+                if self.speed > -90:
+                    self.landed = now
+                    x = self.at[0] + WIDE / 2
+                    self.app.bubbles.puff(lambda: (x, self.app.bottom - 40), 3, gap=2, limit=14)
+            self.win.geometry("+%d+%d" % tuple(self.at))
+        elif now - self.landed > LIE:
+            self.win.destroy()
+            return
+        self.win.after(FRAME_MS, self.tick)
 
     # ------------------------------------------------------------ the paper itself
     def press(self, event):
@@ -68,6 +113,9 @@ class Letter:
 
     def tick(self):
         if not self.alive():
+            return
+        if self.folding is not None:
+            self.crumple()
             return
         now = time.perf_counter() - self.begun
         self.unroll(now)
@@ -144,7 +192,7 @@ class Letter:
         elif one["kind"] == "map":
             self.link(y + 14, "Turn it over", self.turn)
         self.attachment()
-        self.link(END - 24, "Fold it up", self.close, LEFT + ROOM, "ne")
+        self.link(END - 24, "Crumple it up", self.close, LEFT + ROOM, "ne")
         self.wake()
 
     def attachment(self):

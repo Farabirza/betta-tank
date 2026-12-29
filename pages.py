@@ -19,7 +19,7 @@ import paths
 import races
 import shows
 import paper
-from paper import (AMBER, BAD, BOLD, CARD, FAINT, FONT, GLASS, GOLD, GOOD, HEAD, HEART, INK, LARGE, LINE, LOW, MEDALS, MINT, PAPER, SEA, SMALL,
+from paper import (AMBER, BAD, BOLD, CARD, FAINT, FONT, GLASS, GOLD, GOOD, HEAD, HEART, Hearts, INK, LARGE, LINE, LOW, MEDALS, MINT, PAPER, SEA, SMALL,
                    SOFT, button, card, label, scroller)
 
 NATURE_NOTES = {"Feisty": "flares quickly and often wins face-offs. Scores higher in shows",
@@ -118,6 +118,9 @@ class Pictures:
                         os.path.join(folder, "adult", "swim_0.png"))
 
 
+RESTED = "#3a8fc4"          # the colour of stamina
+
+
 class FishInfo:
     """All there is to know about picked(), in the column `info` (on `canvas`), `wide` pixels wide.  `menu`
     makes the pictures."""
@@ -194,9 +197,9 @@ class FishInfo:
         head = tk.Frame(self.info, bg=PAPER)
         head.pack(fill="x")
         if not game.sandbox:
-            hearts = label(head, fg=HEART, font=("Segoe UI", -18))
-            hearts.pack(side="right", anchor="s")
-            self.live.append(lambda: hearts.config(text=self.app.hearts(pet.hearts)))
+            hearts = Hearts(head, 18)
+            hearts.pack(side="right", anchor="s", pady=(0, 4))
+            self.live.append(lambda: hearts.show(pet.hearts))
         label(head, f"{pet.name} {pet.sign}", font=("Segoe Print", -24, "bold"), anchor="w", pady=0).pack(side="left")
         label(self.info, pet.type_name, fg=SOFT, anchor="w", justify="left", wraplength=self.wide).pack(fill="x")
 
@@ -205,6 +208,8 @@ class FishInfo:
         self.section("Food")
         self.bar(lambda: self.fullness(pet), lambda: self.hunger(pet),
                  lambda part: GOOD if part > .5 else LOW if part > .2 else BAD)
+        if not game.sandbox:
+            self.bar(lambda: contest.stamina(pet, time.time()) / contest.STAMINA, lambda: self.rested(pet), lambda part: RESTED)
 
         self.section("About")
         self.line("Gender", pet.sex.title())
@@ -213,7 +218,8 @@ class FishInfo:
         self.line("Personality", f"{pet.nature}: {NATURE_NOTES[pet.nature]}")
         if not game.sandbox:
             if pet.bonded:
-                self.line("Bond", "Best friends: it brings you presents")
+                self.line("Bond", lambda: "Best friends: it brings you presents" + (", two at a time" if pet.gold == g.HEARTS else "")
+                          + (f", {round(100 * g.GOLD_GIFT * pet.gold)}% sooner" if pet.gold else ""))
             mate = pairs.mate(game, pet)
             self.line("Partner", lambda: f"\u2665 {mate.name}" if mate else "none yet")
         if pet.parents:
@@ -229,7 +235,7 @@ class FishInfo:
             self.section("Competition")
             for stat in contest.STATS:
                 self.stat(stat.title(), lambda s=stat: pet.stats[s])
-            self.line("Stamina", lambda: f"{int(contest.stamina(pet, time.time()))}/{contest.STAMINA}")
+            self.line("From play", lambda: f"{pet.played[1] if pet.played[0] == contest.today(time.time()) else 0} of {g.GYM_DAY} points today")
             self.line("Condition", lambda: contest.CONDITIONS[contest.form(game, pet, time.time())[0]][0])
             self.line("Mood", lambda: contest.MOODS[contest.form(game, pet, time.time())[1]][0])
             self.line("Level", lambda: f"{contest.LEVELS[pet.rank][0]}, races: {races.LEVELS[pet.race_rank][0]}")
@@ -287,6 +293,10 @@ class FishInfo:
 
     def fullness(self, pet):
         return 1.0 if self.app.game.sandbox else 1.0 if pet.care_until else 0.0 if pet.sick else 1 - pet.hunger / g.HUNGRY
+
+    def rested(self, pet):
+        import arena                        # it builds on this module
+        return arena.stamina_text(self.app.game, pet, time.time())
 
     def hunger(self, pet):
         game = self.app.game
@@ -637,7 +647,7 @@ class Quests:
         game, now = self.app.game, time.time()
         game.refresh_quests(now)
         matching = [[p for p in game.own if game.matches(p, o)] for o in game.orders]
-        state = (game.quest_scale, tuple(game.steps.items()), tuple(map(id, game.unpaid)), tuple((q["kind"], q["have"]) for q in game.quests), tuple(id(o) for o in game.orders), game.can_skip(now), tuple(game.helpers),
+        state = (tuple(game.steps.items()), tuple(map(id, game.unpaid)), tuple((q["kind"], q["have"]) for q in game.quests), tuple(id(o) for o in game.orders), game.can_skip(now), tuple(game.helpers),
                  tuple(tuple((id(p), p.name, game.order_pay(p, o), game.can_spare(p)) for p in pets)
                        for o, pets in zip(game.orders, matching)))
         if state == self.shown:
@@ -685,15 +695,14 @@ class Quests:
 
     def today(self):
         game = self.app.game
-        self.heading("Today's quests", f"Claim the coins once you finish one; they wait for you. Every adult in your tank raises the pay, up to "
-                     f"{g.QUEST_SCALE} times. New ones tomorrow.")
+        self.heading("Today's quests", "Claim the coins once you finish one; they wait for you. New ones tomorrow.")
         for quest in game.quests:
             _, need, coins = g.QUESTS[quest["kind"]]
-            self.goal(game.quest_name(quest), quest["have"], need, coins * game.quest_scale, self.hint(quest["kind"]),
+            self.goal(game.quest_name(quest), quest["have"], need, coins, self.hint(quest["kind"]),
                       game.unclaimed("quest", quest["kind"]))
         if len(game.quests) == g.QUESTS_A_DAY:
             self.goal(f"Finish all {g.QUESTS_A_DAY}", sum(map(game.quest_done, game.quests)), g.QUESTS_A_DAY,
-                      g.ALL_QUESTS_BONUS * game.quest_scale, "", game.unclaimed("all", "all"))
+                      g.ALL_QUESTS_BONUS, "", game.unclaimed("all", "all"))
 
     def goal(self, text, have, need, coins, note, reward=None):
         """One thing to do.  reward: it is done, and these coins wait to be claimed."""
@@ -719,6 +728,7 @@ class Quests:
         if kind in ("algae", "coins") and self.app.game.helpers:
             return "Your coin collectors may get there first. You can put them away on the Tank page."
         return {"pet": "Each fish counts once every 10 minutes.",
+                "train": "Under Competition > Training, with a fish that has just eaten.",
                 "crab": "Click it before your own crab chases it off."}.get(kind, "")
 
     def card(self, order, pets, can_skip):

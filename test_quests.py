@@ -34,8 +34,8 @@ class Rules(unittest.TestCase):
         self.assertEqual((len(game.unpaid), game.claim(game.unpaid), game.coins), (1, g.QUESTS["pet"][2], g.QUESTS["pet"][2]))
 
     def test_rewards_are_saved_and_damaged_ones_forgotten(self):
-        game = self.game("pet", "feed", "bubbles")
-        for kind in ("pet", "feed", "bubbles"):
+        game = self.game("pet", "feed", "crab")
+        for kind in ("pet", "feed", "crab"):
             game.progress_quest(kind)
         path = os.path.join(tempfile.mkdtemp(), "save.json")
         game.save(path)
@@ -68,8 +68,8 @@ class Page(AppCase):
         app.show_game_menu("fish")
         menu = app.game_menu
         self.assertEqual(menu.waiting, False)
-        game.quests = [{"kind": k, "have": g.QUESTS[k][1] - 1} for k in ("pet", "feed", "bubbles")]
-        pay = {k: g.QUESTS[k][2] * game.quest_scale for k in ("pet", "feed", "bubbles")}
+        game.quests = [{"kind": k, "have": g.QUESTS[k][1] - 1} for k in ("pet", "feed", "train")]
+        pay = {k: g.QUESTS[k][2] for k in ("pet", "feed", "train")}
         game.progress_quest("pet")
         app.rules(time.time())
         self.assertTrue(any("to claim" in s for s in self.said))
@@ -83,11 +83,12 @@ class Page(AppCase):
         claims()[0].invoke()
         self.assertEqual((game.coins, claims(), menu.waiting), (pay["pet"], [], False))
         game.progress_quest("feed")
-        game.progress_quest("bubbles")
+        game.steps["train"] = 1                              # not a first step any more
+        game.progress_quest("train")
         menu.refresh()
         self.assertEqual(len(claims()), 4)                   # all, two quests, and the bonus
         claims()[0].invoke()
-        self.assertEqual(game.coins, sum(pay.values()) + g.ALL_QUESTS_BONUS * game.quest_scale)
+        self.assertEqual(game.coins, sum(pay.values()) + g.ALL_QUESTS_BONUS)
         self.assertEqual((claims(), menu.waiting, self.errors), ([], False, []))
 
     def test_no_seal_in_the_sandbox_and_a_click_on_it_opens_the_page(self):

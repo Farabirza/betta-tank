@@ -251,7 +251,7 @@ class Surprises:
         app, kind, (coins, treat), (x, y) = self.app, thing.kind, thing.gift, thing.base
         app.bubbles.puff(lambda: (x + random.uniform(-20, 20), y), 4, gap=2, limit=14)
         if treat:
-            text = f"{g.CHEST_PIECES} x {g.TREATS[treat][0].lower()} inside!\nPick it under Food."
+            text = f"{g.CHEST_PIECES} x {g.TREATS[treat][0].lower()} inside!\n" + (f"{g.TREATS[treat][3]}.\n".capitalize() if treat in g.FOUND else "") + "Pick it under Food."
         else:
             app.burst("gold", coins, x, y)
             text = {"chest": f"Treasure! {coins} coins.",

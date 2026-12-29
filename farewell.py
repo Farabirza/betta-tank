@@ -44,7 +44,7 @@ class Farewell(Stage):
             lines.append(f"{plural(firsts, 'first place')}: a champion!" if firsts else f"best at {legacy.best(pet.stats)}")
             lines.append(f"{children} {'child' if children == 1 else 'children'} in the family" if children
                          else f"{pet.nature}, and one of a kind")
-            out.append((f"{pet.name} {pet.sign}", lines, self.app.hearts(pet.hearts)))
+            out.append((f"{pet.name} {pet.sign}", lines, pet.hearts))
         return out
 
     # ------------------------------------------------------------ the clock
@@ -70,7 +70,7 @@ class Farewell(Stage):
         button(self.row, "Skip", self.skip, gold=False).pack()
         self.app.play(ITEMS, "snd_farewell")
         for n in range(len(self.story)):
-            self.drop(("name", n), ("hearts", n), *((("line", n), k) for k in range(3)))
+            self.drop(("name", n), *((("heart", n), k) for k in range(5)), *((("line", n), k) for k in range(3)))
         self.drop("ask")
         for key in ("paper", "shade", "pin"):
             self.canvas.itemconfigure(self.items[key], state="hidden")
@@ -170,7 +170,9 @@ class Farewell(Stage):
         for n, (name, lines, hearts) in enumerate(self.story):
             top = y + 34 + n * 100
             self.words(("name", n), x + 18, top, name, 22, INK, "w")
-            self.words(("hearts", n), x + w - 16, top, hearts, 16, "#d3322d", "e")
+            for k in range(5):                    # gold ones first, then red, then empty
+                self.words((("heart", n), k), x + w - 88 + 15 * k, top, "\u2665" if k < hearts else "\u2661", 16,
+                           "#e39a12" if k < hearts - 5 else "#d3322d", "w")
             for k, line in enumerate(lines):
                 self.words((("line", n), k), x + 18, top + 27 + k * 20, line, 14, "#6b5548", "w")
         self.words("ask", x + 18, y + h - 32, f"A farewell gift: {self.gift} coins", 15, "#8a5f0c", "w")

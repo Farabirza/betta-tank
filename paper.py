@@ -13,6 +13,7 @@ PAPER, CARD, LINE, EDGE = "#f8f0dc", "#fffbf1", "#dccdac", "#c4b28a"
 OFF = "#e6dcc2"                                               # a button that does nothing now
 INK, SOFT, FAINT = "#22304a", "#6b6458", "#a79c84"
 AMBER, SEA, GOOD, LOW, BAD, HEART = "#8a5f0c", "#12756b", "#2f7d3c", "#9a5b00", "#b8372f", "#d3322d"
+GOLD_HEART = "#e39a12"
 GOLD, MINT, GLASS = "#eebc46", "#cfe6dd", "#dcebe4"             # behind things, never for text
 MEDALS = {1: "#eebc46", 2: "#c4c8d4", 3: "#d99a63"}
 FONT, BOLD, SMALL = ("Segoe UI", -14), ("Segoe UI", -14, "bold"), ("Segoe UI", -13)
@@ -109,6 +110,30 @@ def button(parent, text, command, enabled=True, gold=True):
 
 def label(parent, text="", fg=INK, font=FONT, **kw):
     return tk.Label(parent, text=text, bg=parent["bg"], fg=fg, font=font, **kw)
+
+
+class Hearts(tk.Frame):
+    """How fond a fish is of you: five hearts that fill red, and then turn gold one by one."""
+
+    def __init__(self, parent, size=18):
+        super().__init__(parent, bg=parent["bg"])
+        self.golden, self.red = (tk.Label(self, bg=parent["bg"], fg=colour, font=("Segoe UI", -size, "bold"), bd=0, padx=0, pady=0)
+                                 for colour in (GOLD_HEART, HEART))
+        self.golden.pack(side="left")
+        self.red.pack(side="left")
+
+    def show(self, hearts):
+        """hearts: 0 to 10."""
+        gold = max(0, hearts - 5)
+        for part, text in ((self.golden, "\u2665" * gold), (self.red, ("\u2665" * min(hearts, 5)).ljust(5, "\u2661")[gold:])):
+            if part["text"] != text:
+                part.config(text=text)
+            if text and not part.winfo_manager():
+                part.pack(side="left")
+            elif not text:                               # an empty one still takes some room
+                part.pack_forget()
+        if gold and self.red["text"]:
+            self.golden.pack(side="left", before=self.red)
 
 
 def card(parent, on=False, padx=12, pady=8):

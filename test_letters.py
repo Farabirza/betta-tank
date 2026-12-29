@@ -395,6 +395,9 @@ class InTheTank(AppCase):
         self.assertEqual(app.letter.key, *app.game.letters)
         self.assertEqual(app.surprises.sprites(), [])
         app.letter.close()
+        end = time.perf_counter() + 6                                # it is crumpled and falls first
+        while app.letter.alive() and time.perf_counter() < end:
+            app.root.update()
         self.assertFalse(app.letter.alive())
         self.assertEqual(self.errors, [])
 

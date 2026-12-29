@@ -384,14 +384,14 @@ class Quests(AppCase):
         app.rules(time.time())
         self.assertTrue(any("Quest done" in s for s in self.said))
 
-        q = quest("bubbles")
+        q = quest("algae")                            # a bubble is only for fun
         app.bubbles.puff(lambda: (500, 500))
         for _ in range(8):
             app.bubbles.update(app.top)
         sprite = app.bubbles.active[0]["sprite"]
         for _ in range(3):                            # clicking it again while it bursts
             app.bubble_click(None, sprite)
-        self.assertEqual(q["have"], 1)
+        self.assertEqual(q["have"], 0)
 
 
 class Arena(AppCase):
@@ -1687,7 +1687,8 @@ class Collectors(AppCase):
                 app.move_items()
                 for kind, s in app.decor.items():
                     seen[kind].add(str(s.image))
-        self.assertEqual({k: len(v) for k, v in seen.items()}, {k: 16 if k in b.SWAYING else 1 for k in g.DECOR})
+        self.assertGreater(len(seen.pop("wheel")), 1)                       # somebody pushed it
+        self.assertEqual({k: len(v) for k, v in seen.items()}, {k: 16 if k in b.SWAYING else 1 for k in g.DECOR if k != "wheel"})
         self.assertEqual(app.decor["grass"].place, place)      # the window itself never moves
         for (_, at, *_), kind in zip(app.bubbles.waiting[::3], ("castle", "wreck")):
             (x, y), from_it = at(), app.decor[kind]
@@ -1769,12 +1770,18 @@ class FishCard(AppCase):
         fish.pet.love = 45
         with mock.patch.object(b.App, "say", SAY), mock.patch.object(contest, "form", lambda *_: (3, 2)):
             app.describe(fish)
-            words = " ".join(part["text"] for part in (app.bubble_label, app.bubble_hearts, app.bubble_below))
-            self.assertEqual((app.bubble_hearts["text"], app.bubble_hearts["fg"]), ("\u2665\u2665\u2661\u2661\u2661", "#d8262c"))
+            words = " ".join(part["text"] for part in (app.bubble_label, app.bubble_hearts.red, app.bubble_below))
+            self.assertEqual((app.bubble_hearts.red["text"], app.bubble_hearts.red["fg"]), ("\u2665\u2665\u2661\u2661\u2661", "#d3322d"))
+            self.assertEqual(app.bubble_hearts.golden.winfo_manager(), "")
+            order = app.bubble_bar.master.pack_slaves()
+            self.assertEqual(order.index(app.bubble_stamina), order.index(app.bubble_bar) + 1)      # right below it
+            fish.pet.love = g.HEARTS * g.HEART + 2 * g.GOLD_HEART         # the first two turned gold
+            app.describe(fish)
+            self.assertEqual((app.bubble_hearts.golden["text"], app.bubble_hearts.red["text"]), ("\u2665" * 2, "\u2665" * 3))
             self.assertEqual(app.bubble_below["text"], "Mood: cheerful\nCondition: great")
             self.assertNotIn("1965", words)
             app.say("Hello!")                                      # a plain one shows none of that
-            self.assertEqual((app.bubble_hearts.winfo_manager(), app.bubble_below.winfo_manager()), ("", ""))
+            self.assertEqual([w.winfo_manager() for w in (app.bubble_hearts, app.bubble_below, app.bubble_bar, app.bubble_stamina)], [""] * 4)
         self.assertEqual(self.errors, [])
 
     def test_details_open_in_a_small_window_of_their_own(self):
@@ -2095,7 +2102,7 @@ class Newcomers(AppCase):
     def test_every_decoration_can_be_moved_kept_and_visited(self):
         app = self.tank(*g.DECOR)
         self.assertEqual(set(app.decor), set(g.DECOR))
-        self.assertEqual(set(g.DECOR), set(g.DECOR_EFFECTS))
+        self.assertEqual(set(g.DECOR), set(g.DECOR_EFFECTS) | set(g.GYM))
         self.assertEqual(set(g.DECOR), set(b.decor.LEVEL) & set(b.decor.SOLID))
         for kind, s in app.decor.items():
             solid = b.decor.SOLID[kind]                                   # a place that is never see-through

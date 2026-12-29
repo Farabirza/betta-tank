@@ -106,9 +106,9 @@ class Extras(unittest.TestCase):
         self.assertEqual(pet.love, g.LOVE_PET)
         game.pet_fish(pet, 60)                                    # too soon to count
         self.assertEqual(pet.love, g.LOVE_PET)
-        for _ in range(40):
+        for _ in range(100):
             game.fed_by_hand(pet)
-        self.assertEqual((pet.love, pet.hearts, pet.bonded), (g.LOVE_MAX, 5, True))
+        self.assertEqual((pet.love, pet.hearts, pet.gold, pet.bonded), (g.LOVE_MAX, 10, 5, True))
 
     def test_a_bonded_fish_brings_presents(self):
         for nature, expected in (("Zippy", 1), ("Shy", 2)):
@@ -192,12 +192,12 @@ class Extras(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         path = os.path.join(folder.name, "save.json")
-        game = self.quests("feed", "pet", "bubbles")
-        game.progress_quest("bubbles")
+        game = self.quests("feed", "pet", "crab")
+        game.progress_quest("crab")
         game.save(path)
         self.assertEqual(g.Game.load(path, 0).quests, game.quests)
         game.set_sandbox(True)
-        game.progress_quest("bubbles")
+        game.progress_quest("crab")
         self.assertEqual(game.quests[2]["have"], 1)
 
     def test_surprises_hold_coins_or_food(self):
@@ -635,15 +635,12 @@ class MadeToOrder(unittest.TestCase):
 
 
 class Balance(unittest.TestCase):
-    def test_quests_pay_for_every_adult_in_the_tank(self):
+    def test_quests_pay_the_same_however_many_fish_you_have(self):
         game = g.Game(0)
-        self.assertEqual(game.quest_scale, 1)               # a lone juvenile
         game.own[:] = [g.Pet("veiltail", str(i), xp=50, shown=i < 3) for i in range(5)]
         game.quests = [{"kind": "crab", "have": 0}]
         game.progress_quest("crab")
-        self.assertEqual(game.unpaid[0]["coins"], 3 * g.QUESTS["crab"][2])
-        game.own[:] = [g.Pet("veiltail", str(i), xp=50) for i in range(40)]
-        self.assertEqual(game.quest_scale, g.QUEST_SCALE)
+        self.assertEqual(game.unpaid[0]["coins"], g.QUESTS["crab"][2])
 
     def test_a_fish_that_is_put_away_does_not_compete(self):
         game = g.Game(0)
@@ -1442,7 +1439,7 @@ class Treats(unittest.TestCase):
         game.coins = 5000
         self.assertEqual([game.buy_food("bloodworm") for _ in range(4)], [True] * 3 + [False])
         self.assertEqual((game.packs_left("bloodworm"), game.packs_left("brineshrimp")), (0, 3))
-        self.assertIsNone(game.packs_left("daphnia"))
+        self.assertEqual((game.packs_left("daphnia"), game.packs_left("mosquito")), (3, 0))
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, "save.json")
             game.save(path)
@@ -1911,9 +1908,9 @@ class SnacksAndWalls(unittest.TestCase):
         self.game.wallpaper = "sunlit"
         self.assertEqual((self.game.boon("coins"), self.game.boon("gold")), (1.1, 1))
 
-    def test_decorations_help_while_they_stand_in_the_tank(self):
+    def test_decorations_help_also_when_put_away(self):
         game, pet = self.game, self.pet
-        self.assertEqual(set(g.DECOR_EFFECTS), set(g.DECOR))
+        self.assertEqual(set(g.DECOR_EFFECTS) | set(g.GYM), set(g.DECOR))
         game.owned |= {"grass", "redplant", "rock", "castle"}
         self.assertEqual((game.boon("hunger"), game.boon("love"), game.boon("algae"), game.boon("rest")), (.85, 2, .6, 1.25))
         game.wallpaper = "sunset"                                  # both count
@@ -1922,8 +1919,8 @@ class SnacksAndWalls(unittest.TestCase):
         pet.love, pet.petted = 0, None
         game.pet_fish(pet, 1000)
         self.assertEqual(pet.love, 2 * g.LOVE_PET)
-        game.show_decor("redplant", False)                         # put away it does nothing
-        self.assertEqual(game.boon("love"), 1)
+        game.show_decor("redplant", False)
+        self.assertEqual(game.boon("love"), 2)
 
     def test_a_wallpaper_helps_one_stat_and_one_speeds_up_rest(self):
         def gain(wallpaper, stat):

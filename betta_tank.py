@@ -79,7 +79,7 @@ BACKDROPS = ("treasure", "wonder")      # light that belongs behind what comes o
 CHIMES = ("gold", "diamond", "love", "treasure", "visitor")      # sounds of their own; the rest ring like coins
 TRAIL_FRAMES = 12
 SWAYING, SWAY_FRAMES = ("grass", "redplant", *g.FLOATING), 16   # decorations that move with the water
-GATES = {"castle": (-.10, .29), "wreck": (.03, .19)}      # where their bubbles come from: from the middle, as a part of the size
+GATES = {"vent": (0, -.46), "castle": (-.10, .29), "wreck": (.03, .19)}      # where their bubbles come from: from the middle, as a part of the size
 BOB = 5                    # pixels the floating ones go up and down
 SIGN_TICKS = 45            # how long you see which food you changed to
 MAX_SPARKLES = 14          # of those bursts and clouds on screen at once
@@ -508,8 +508,7 @@ class App:
         if self.overlay:
             self.drop(event.x_root, event.y_root)
         else:
-            if self.bubbles.pop(sprite):
-                self.game.progress_quest("bubbles")
+            self.bubbles.pop(sprite)
 
     def describe(self, fish):
         pet = fish.pet
@@ -520,12 +519,9 @@ class App:
         full = 1.0 if self.game.sandbox else 0.0 if pet.sick else max(0.0, 1 - pet.hunger / g.HUNGRY)
         fry = f" ({int(pet.fry // 60) + 1} min)" if pet.fry > 0 else ""
         life = "Ready to go back to nature" if pet.leaving else f"{'Elder' if pet.elder else pet.progress()}{fry}, {pet.nature.lower()}"
+        rested = None if self.game.sandbox else contest.stamina(pet, time.time()) / contest.STAMINA
         self.say(f"{pet.name} {pet.sign}: {pet.mood}\n{life}{boosts}",
-                 5, fish, bar=full, hearts=None if self.game.sandbox else pet.hearts, below=form)
-
-    @staticmethod
-    def hearts(full):
-        return "\u2665" * full + "\u2661" * (g.LOVE_MAX // g.HEART - full)
+                 5, fish, bar=full, hearts=None if self.game.sandbox else pet.hearts, below=form, stamina=rested)
 
     def welcome_back(self):
         """Bonded fish come to say hello."""
@@ -536,9 +532,9 @@ class App:
                 social.welcome_back(fish, time.time())
 
     # ------------------------------------------------------------ speech bubble
-    def say(self, text, seconds=3, fish=None, bar=None, hearts=None, below=""):
+    def say(self, text, seconds=3, fish=None, bar=None, hearts=None, below="", stamina=None):
         """The speech bubble.  Under the text: `hearts` (how many are full), then the text `below`, then
-        `bar` (0 to 1), how full the fish is."""
+        `bar` (0 to 1), how full the fish is, and `stamina` (0 to 1), how rested."""
         if not self.bubble:
             self.bubble = tk.Toplevel(self.root)
             self.bubble.withdraw()
@@ -549,34 +545,39 @@ class App:
             inner.pack(padx=2, pady=2)
             self.bubble_label = tk.Label(inner, bg="#fff8e6", fg="#2a1a36", padx=10, pady=5,
                                          font=("Segoe UI", 10, "bold"))
-            self.bubble_hearts = tk.Label(inner, bg="#fff8e6", fg="#d8262c", font=("Segoe UI", 13, "bold"), pady=0, bd=0)
+            self.bubble_hearts = paper.Hearts(inner, 18)
             self.bubble_below = tk.Label(inner, bg="#fff8e6", fg="#2a1a36", padx=10, font=("Segoe UI", 10, "bold"))
-            self.bubble_bar = tk.Canvas(inner, width=150, height=16, bg="#fff8e6", highlightthickness=0)
+            self.bubble_bar, self.bubble_stamina = (tk.Canvas(inner, width=150, height=16, bg="#fff8e6", highlightthickness=0) for _ in range(2))
         self.speaker = fish or next(iter(self.fishes), None)      # none: they may all be in fish care
-        for part, words, pady in ((self.bubble_label, text, 0), (self.bubble_below, below, (0, 5)),
-                                  (self.bubble_hearts, "" if hearts is None else self.hearts(hearts), 0)):
+        for part, words in ((self.bubble_label, text), (self.bubble_below, below)):
             part.config(text=words)
+        for part in (self.bubble_label, self.bubble_below, self.bubble_hearts, self.bubble_bar, self.bubble_stamina):
             part.pack_forget()
         self.bubble_label.pack()
         if hearts is not None:
+            self.bubble_hearts.show(hearts)
             self.bubble_hearts.pack()
         if below:
             self.bubble_below.pack(pady=(0, 5))
-        if bar is None:
-            self.bubble_bar.pack_forget()
-        else:
-            self.bubble_bar.pack(pady=(0, 8))
-            c, fill = self.bubble_bar, "#5cc46a" if bar > .5 else "#e8c040" if bar > .2 else "#d8504a"
-            c.delete("all")
-            c.create_rectangle(1, 1, 149, 15, outline="#2a1a36", fill="#e8dcc4")
-            if bar > 0:
-                c.create_rectangle(2, 2, 2 + 147 * bar, 14, outline="", fill=fill)
-            c.create_text(75, 8, text=f"{round(bar * 100)}% full", font=("Segoe UI", 8, "bold"), fill="#2a1a36")
+        if bar is not None:
+            self.meter(self.bubble_bar, bar, f"{round(bar * 100)}% full", "#5cc46a" if bar > .5 else "#e8c040" if bar > .2 else "#d8504a")
+        if stamina is not None:
+            self.bubble_bar.pack_configure(pady=(0, 3))
+            self.meter(self.bubble_stamina, stamina, f"{int(stamina * 100)}% stamina", "#58b4e8")
         self.bubble_until = time.time() + seconds
         self.bubble.update_idletasks()
         self.place_bubble()
         if not self.hidden:
             self.bubble.deiconify()
+
+    @staticmethod
+    def meter(c, share, words, fill):
+        c.pack(pady=(0, 8))
+        c.delete("all")
+        c.create_rectangle(1, 1, 149, 15, outline="#2a1a36", fill="#e8dcc4")
+        if share > 0:
+            c.create_rectangle(2, 2, 2 + 147 * share, 14, outline="", fill=fill)
+        c.create_text(75, 8, text=words, font=("Segoe UI", 8, "bold"), fill="#2a1a36")
 
     def place_bubble(self):
         fish = self.speaker if self.speaker in self.fishes or self.speaker and self.speaker is self.invasion.fish else next(iter(self.fishes), None)
@@ -889,6 +890,20 @@ class App:
         self.persist()
         self.refresh_my_fish()
 
+    def set_decor_effect(self, kind, on):
+        self.game.set_decor_effect(kind, on)
+        self.sfx("switch")
+        self.persist()
+        self.refresh_my_fish()
+
+    def played(self, fish, kind, now):
+        """A fish is done playing on a decoration."""
+        stat = self.game.works_out(fish.pet, kind, now)
+        if stat:
+            self.moment("glimmer", fish.x, fish.y - fish.half[1])
+            self.say(f"+1 {stat}!", 3, fish)
+            self.persist()
+
     def show_feeder(self, on):
         self.game.feeder_shown = on
         self.sync_shop()
@@ -924,7 +939,7 @@ class App:
                 s = Sprite(self.root, self.picture(ITEMS, kind + ".png"), topmost=False)
                 x = self.game.decor.get(kind) or self.free_spot(kind in g.FLOATING)
                 self.game.decor[kind] = x = self.on_screen(s, x)
-                s.sway, s.stirred, s.grip = random.randrange(SWAY_FRAMES), 0, None       # not all in step
+                s.sway, s.stirred, s.grip, s.way = random.randrange(SWAY_FRAMES), 0, None, 1       # not all in step
                 s.base = self.stand(kind, s)
                 s.move(x, s.base)
                 s.canvas.bind("<ButtonPress-1>", lambda e, s=s: setattr(s, "grip", (e.x_root - s.x, e.y_root - s.base)))
@@ -1139,7 +1154,10 @@ class App:
             if kind in SWAYING and self.ticks % 2 == 0:
                 s.sway += 1 if self.ticks < s.stirred else 1 / 3
                 s.set_image(self.picture(ITEMS, f"{kind}_{int(s.sway) % SWAY_FRAMES}.png"))
-            elif kind in GATES and self.ticks % 25 == 0 and random.random() < .12:       # every 8 seconds or so
+            elif kind == "wheel" and self.ticks % 2 == 0:                # the water turns it slowly, a fish faster
+                s.sway += s.way * (1 if self.ticks < s.stirred else .12)
+                s.set_image(self.picture(ITEMS, f"wheel_{int(s.sway) % SWAY_FRAMES}.png"))
+            elif kind in GATES and self.ticks % 25 == 0 and random.random() < (.5 if kind == "vent" else .12):       # every 8 seconds or so
                 self.bubbles.puff(lambda s=s, at=GATES[kind]: (s.x + at[0] * s.size[0], s.y + at[1] * s.size[1]), 3, gap=9)
             if kind in g.FLOATING and not s.grip:                    # up and down with the water
                 s.move(s.x, s.base + BOB * math.sin(self.ticks / 40 + s.x))
@@ -1181,6 +1199,9 @@ class App:
             m.add_separator()
         if decor:
             m.add_command(label=f"Put {g.DECOR[decor][0].lower()} away", command=lambda: self.show_decor(decor, False))
+            if decor in g.DECOR_EFFECTS:
+                on = game.decor_works(decor)
+                m.add_command(label=f"{g.DECOR_EFFECTS[decor][2]}: {'switch off' if on else 'switch on'}", command=lambda: self.set_decor_effect(decor, not on))
             m.add_separator()
         if fish and self.invasion.open():
             row = next((r for r in self.invasion.choices(time.time()) if r[0] is fish.pet), None)
@@ -1196,7 +1217,7 @@ class App:
             foods = tk.Menu(m, tearoff=0)
             self.feed_choice = tk.StringVar(value=game.feed)
             for kind in [g.PELLET, *game.food]:
-                label = game.pellet[1] if kind == g.PELLET else f"{g.TREATS[kind][0]}  ({game.food[kind]} left)"
+                label = game.pellet[1] if kind == g.PELLET else f"{g.TREATS[kind][0]}  ({game.food[kind]} left)" + (f":  {g.TREATS[kind][3]}" if kind in g.FOUND else "")      # no shop to read it in
                 foods.add_radiobutton(label=label, value=kind, variable=self.feed_choice,
                                       command=lambda k=kind: self.set_feed(k))
             now = game.pellet[1] if game.feed == g.PELLET else g.TREATS[game.feed][0]
@@ -2336,7 +2357,7 @@ class App:
             elif event in g.COIN_VALUE:
                 self.drop_coin(swimming[pet], event)
             elif event == "gift":
-                self.drop_coin(swimming[pet], "gold", f"{pet.name} brought you a present!")
+                self.drop_coin(swimming[pet], "gold", f"{pet.name} brought you {'two presents' if pet.gold == g.HEARTS else 'a present'}!")
             elif event == "find":
                 self.drop_coin(swimming[pet], "silver", f"{pet.name} found a coin!")
             elif event in ("grew", "surprise"):

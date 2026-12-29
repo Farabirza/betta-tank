@@ -10,6 +10,7 @@ import decor
 import game as g
 import genes
 import pairs
+import petting
 import social
 import win
 from sprite import Sprite
@@ -158,6 +159,7 @@ class Fish:
             self.app.describe(self)
             if not self.pet.unfit:
                 self.app.bubbles.puff(self.mouth_point, 2)
+            petting.react(self, time.time())
         self.dragging = None
         self.vx = self.vy = 0
         self.mode_until = 0
@@ -357,6 +359,9 @@ class Fish:
             return False
         self.stare_since = self.stare_since or now
         if now - self.stare_since < FLARE_WAIT * social.trait(self, "wait"):
+            return False
+        if petting.greets(self, now):
+            self.stare_since = 0.0
             return False
         self.stare_since, self.flare_until = 0.0, now + FLARE_TIME
         self.chase_way = self.facing

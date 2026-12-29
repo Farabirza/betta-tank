@@ -6,7 +6,7 @@ import contest
 import game as g
 import genes
 import legacy
-from paper import AMBER, BOLD, CARD, FAINT, GLASS, GOLD, GOOD, HEAD, HEART, INK, LINE, MINT, PAPER, SEA, SMALL, SOFT, button, card, label, scroller
+from paper import AMBER, BOLD, CARD, FAINT, GLASS, GOLD, GOOD, HEAD, Hearts, INK, LINE, MINT, PAPER, SEA, SMALL, SOFT, button, card, label, scroller
 from pages import clear, plural
 
 
@@ -224,8 +224,9 @@ class Hall(Page):
                 row.pack(fill="x", pady=1)
                 label(row, name, fg=SOFT, font=SMALL, width=12, anchor="nw").pack(side="left", anchor="n")
                 label(row, value, font=SMALL, anchor="w", justify="left", wraplength=330).pack(side="left", fill="x")
-        hearts = label(self.side, self.app.hearts(min(5, past["hearts"])), fg=HEART, font=("Segoe UI", -20), anchor="w")
-        hearts.pack(fill="x", pady=(6, 0))
+        hearts = Hearts(self.side, 20)
+        hearts.show(min(10, past["hearts"]))
+        hearts.pack(anchor="w", pady=(6, 0))
 
 
 class Past:

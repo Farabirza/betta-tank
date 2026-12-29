@@ -44,8 +44,9 @@ To quit, right-click the fish or its tray icon and choose **Quit**.
 | **Open menu...** | Your logbook, with everything in one place. The ribbons on its left are the pages, drag it by its cover, and close it with the round button. Where the Shop has more than fits, turn the page with its buttons or the mouse wheel: **My fish** (All fish, Pairs, Fish care), **Shop** (Today, Fish, Made to order, Food, Decor, Upgrades), **Quests**, **Competition** (Training, Tournament, Races, Fish show), **Collection**, **Wallpapers**, **Tank** settings (names, sounds, crab raids, automatic breeding, fish size, collectors, theme, shortcuts), and **Film**. **Take a photo** and **Hide tank** are the lowest ribbons and the sandbox switch is at the top |
 | Click a coin | Collect it: it bursts into sparks with a chime (switch **Coin sounds** off on the **Tank** page; **Sound effects** there is for everything else: menu, shop, food, training and contests) |
 | Click a bubble | Pop it |
-| Click the crab or a patch of algae | Shoo the crab (5 coin bounty), wipe the algae off |
-| Hold the cursor near a juvenile or adult | It turns and flares at it |
+| Click the crab or a patch of algae | Shoo the crab (5 coin bounty), wipe the algae off for an algae wafer |
+| Hold the cursor near a juvenile or adult | It turns and flares at it, or comes to say hello: the more hearts it has, the likelier |
+| Click a fish | See how it is, and pet it. What it does depends on its hearts and its mood: a stranger darts off, a friend rubs along your cursor, one with gold hearts swims circles round it, a gloomy one turns away and a hungry one begs |
 | Drag the fish or a decoration | Move it |
 | Drag a coin collector | Pick it up; let go up high and it sinks back down in bubbles |
 
@@ -89,10 +90,10 @@ the **Quests** ribbon says that coins are waiting. They never run out, also not 
 | Pick up 15 coins yourself | 50 |
 | Open 2 surprises | 80 |
 | Pet your fish 3 times (a click counts once every 10 minutes for each fish) | 40 |
-| Pop 15 bubbles | 30 |
+| Train your fish 2 times | 60 |
 | Enter a fish show | 50 |
 
-The pay is multiplied by the number of adults in your tank when you finish it (up to 10 times), and so is the bonus. The auto
+The pay is the same however many fish you have. The auto
 feeder, coin collectors and your own crab chasing the wild one don't count. Nothing is lost if you skip a day.
 
 **Customer requests** are up to two customers, each after a particular fish: a tail, a pattern, or both.
@@ -105,7 +106,8 @@ feeder, coin collectors and your own crab chasing the wild one don't count. Noth
 ## Bond
 
 Each fish grows fond of you: a pellet you drop yourself counts, and so does a click (once every 10 minutes).
-The hearts show when you click it, and under **Details**. From three hearts it follows your cursor more, comes
+The hearts show when you click it, and under **Details**. Once all five are red they turn **gold** one by one, which takes twice as long:
+each gold heart brings its presents 10% sooner, and with five gold hearts it brings two coins at once. From three hearts it follows your cursor more, comes
 to say hello when the tank appears, and while well fed now and then brings you a gold coin. Pellets from the
 auto feeder don't count, and affection never fades.
 
@@ -398,7 +400,7 @@ Choose **Try the sandbox** at the top of the main window, or in the right-click 
   | Gold coin, sparkling | 10 | adults now and then (6 in 100), juveniles less often (2 in 100) |
   | Diamond, sparkling | 100 | very rarely, an adult that has already produced over 1000 coins |
 
-- **Hunger bar:** click a fish and its speech bubble shows how full it is.
+- **Hunger and stamina bars:** click a fish and its speech bubble shows how full and how rested it is.
 - **Growth:** a fish you buy in **Shop > Fish** arrives as a juvenile (a Mystery Fish and a bred fish start younger; a fish from Today's fish arrives at the stage shown). Babies turn juvenile after 15 meals and adult after 50. A bred hatchling is a **fry** first (3 minutes).
   Adults drop silver instead of bronze.
 - **New fish:** a fish you buy, add or bring out of **My fish** drops in from the top of the screen
@@ -436,7 +438,8 @@ Choose **Try the sandbox** at the top of the main window, or in the right-click 
 They stand on the desktop itself, so any window you open covers them; the fish swim in front of everything.
 The plants sway with the water, and now and then bubbles come out of the castle gate.
 
-Each one helps while it stands in the tank, on top of what your wallpaper does (put away it does nothing):
+Each one helps from the day it is yours, on top of what your wallpaper does, also when you put it away. **Effect off** beside it in
+**Shop > Decor** (or in its right-click menu) stops that:
 
 | Decoration | Effect | Who uses it |
 |---|---|---|
@@ -454,8 +457,19 @@ Each one helps while it stands in the tank, on top of what your wallpaper does (
 | Moon gate (a gift) | eggs hatch 15% sooner | fish swim through it |
 | Golden betta (a gift) | 10% bigger prizes in every contest | fish peck at it |
 
+**Fish play on these five** by themselves while they stand in the tank and no window covers them. Every other time or so it teaches
+them something: +1 to a stat, at most 5 points a day for each fish (**Fish details** shows how many today). Babies only play.
+
+| Decoration | Coins | How they play | What they may gain |
+|---|---|---|---|
+| Swimming hoop | 900 | dash through it, there and back | agility |
+| Old mirror | 1100 | flare at the fish in there | focus |
+| Hot spring | 1300 | hold out over its bubbles | toughness |
+| Water wheel | 1400 | push it round | strength |
+| Moss ball (floats) | 1600 | bump it about | any stat |
+
 The three gifts are not for sale: they come with your **aquarium rank**.
-The water lilies, the glass float and the island **float**: they hang in the water, bobbing a little, wherever you drag them.
+The water lilies, the glass float, the island and the moss ball **float**: they hang in the water, bobbing a little, wherever you drag them.
 
 Shy and curious fish go there most, and the loser of a face-off hides in the castle or the plants. Fish and collectors only
 use a decoration you can see, not one behind a window.
@@ -540,16 +554,17 @@ Every pellet fills a fish by the same 20 minutes; the better ones only make it g
 watch: Premium throws a few sparks, Protein more of them with a ring, Gourmet bursts into gold glitter, and Royal
 trails stardust and leaves it twinkling round the fish.
 
-**Shop > Food** sells buff food in packs:
+**Shop > Food** sells buff food in packs, 3 of each a day (fire shrimp 2). Two kinds are never sold: they come out of treasure
+chests and drifting bottles.
 
 | Food | Pack | Coins | What it does for 10 minutes |
 |---|---|---|---|
-| Bloodworm | 10 | 120 | coins come twice as fast (3 packs a day) |
-| Brine shrimp | 10 | 100 | gold coins are five times as likely (3 packs a day) |
-| Daphnia | 10 | 40 | swims half as fast again and doesn't sleep |
+| Bloodworm | 10 | 120 | coins come twice as fast |
+| Brine shrimp | 10 | 100 | gold coins are five times as likely |
+| Daphnia | 10 | 40 | swims half as fast again, doesn't sleep, and gets hungry twice as fast: more meals, so it grows sooner |
 | Waxworm | 10 | 60 | grows fond of you three times as fast |
-| Mosquito larvae | 10 | 60 | stamina comes back three times as fast |
-| Spirulina | 10 | 80 | good training teaches one point more |
+| Mosquito larvae | - | only found | stamina comes back six times as fast, for an hour each |
+| Spirulina | - | only found | good training teaches one point more |
 | Moon jelly | 10 | 90 | never falls ill by itself, and gets hungry half as fast |
 | Fire shrimp | 10 | 150 | breakthroughs and auras are twice as likely |
 
@@ -560,7 +575,7 @@ trails stardust and leaves it twinkling round the fish.
 - Buff food is not a meal: a fish takes it full or hungry, and it changes neither hunger nor growth.
   Babies drop no coins and don't train, so they leave bloodworm, brine shrimp, mosquito larvae, spirulina and fire shrimp
   alone. A fish that couldn't love you more leaves waxworms.
-- A second piece of the same food adds another 10 minutes.
+- A second piece of the same food adds its time once more.
 - Different treats work together. Boosts pause while a fish is put away or the game is closed.
 - Sandbox mode has pellets only.
 
@@ -593,7 +608,7 @@ Three things go wrong now and then. None can hurt a fish for good, and they only
   but that only makes it cower for a moment. If you have a **hermit crab** or **red crab** of your own in the tank, not
   put away, that one runs at it after a few seconds and chases it off: you get your coins back, but no bounty.
 - **Algae.** Every 6 to 12 minutes a patch of algae grows on the floor, up to five. Each patch makes your
-  fish hungry 20% sooner, so a murky tank needs feeding more. **Click a patch** to wipe it off. The
+  fish hungry 20% sooner, so a murky tank needs feeding more. **Click a patch** to wipe it off: you get an algae wafer for it. The
   coin collectors eat it too, in about four seconds a patch.
 
 - **Invading fish.** Every 1 to 2 hours a dark stranger with a skull before its name swims in and wants your tank. It only
@@ -707,7 +722,8 @@ Each one does something for your fish while it is on your desktop (your own wall
 | `tools/buff_effects.py` | Draws what buff and stamina food do to a fish, and makes the sounds of the menu, the shop and the feeder |
 | `surprise.py` | The bottle, the treasure chest and the rare visitor (drawn in `source/surprise.jpg`, cut by `tools/slice_surprise.py`) |
 | `letters.py` | What is written in the bottles, the riddles and the treasure maps |
-| `parchment.py` | The window a letter is read in |
+| `parchment.py` | The window a letter is read in, and crumpled up |
+| `petting.py` | What a fish does when you click it or keep your cursor by it |
 | `autofeeder.py` | The auto feeder's machine |
 | `contest.py` | Stats, stamina, condition and mood, training, the tournament rules and how likely an aura is |
 | `arena.py` | The Training and Tournament pages |
@@ -756,11 +772,12 @@ The newer decorations, the prawn, the wild crab (the red crab in other colours) 
 `source/prawn.webp`, `source/ghostcrab.webp` and `source/feeder.jpg`, by `tools/slice_more.py`. The stamina food, the five newer
 buff foods, the auto feeder and the letters come from `source/foods.jpg`, `source/feeder_letters.jpg` and `source/parchment.jpg`, by
 `tools/slice_letters.py`.
-The decorations are cut from `source/decor.jpg` by `tools/slice_decor.py`, which also makes the plants sway.
+The decorations fish play on come from `source/decor_3.jpg`, by `tools/slice_play.py`, which also turns the wheel and crumples the letter.
+The older decorations are cut from `source/decor.jpg` by `tools/slice_decor.py`, which also makes the plants sway.
 The logbook and its ribbons, tag, seal and buttons are cut from `source/logbook.jpg` and `source/logbook_pieces.jpg`
 by `tools/slice_logbook.py` (run it after changing one, or the sizes in `paper.py`).
 
 To build a Windows program that needs no Python, run `pip install pyinstaller` once, then
 `python build_exe.py`. It appears in `dist/BettaTank/`.
 
-Tests: `python -m unittest` (`test_game.py` has the rules, `test_pairs.py` pairs, breeding and the wait between wallpapers, `test_quests.py` claiming rewards, `test_film.py` filming, `test_legacy.py` farewells, the family and the rank, `test_invasion.py` invading fish, `test_letters.py` letters, the newer foods, the auto feeder's machine and auras in contests, `test_app.py` the app and its windows, off screen)
+Tests: `python -m unittest` (`test_game.py` has the rules, `test_pairs.py` pairs, breeding and the wait between wallpapers, `test_quests.py` claiming rewards, `test_play.py` gold hearts, petting and the decorations fish play on, `test_film.py` filming, `test_legacy.py` farewells, the family and the rank, `test_invasion.py` invading fish, `test_letters.py` letters, the newer foods, the auto feeder's machine and auras in contests, `test_app.py` the app and its windows, off screen)

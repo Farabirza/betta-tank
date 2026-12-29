@@ -14,7 +14,7 @@ DAY_SWIM = 30 * 60         # seconds in the water before a date counts as a day 
 ELDER_AT, RETIRE_AT = 25, 30               # days as an adult
 ELDER_PACE, LESSON = .6, 1                 # an elder learns less itself; the others learn this much more beside one
 HERITAGE = 1               # and a child of a champion this much more, at what that parent did best
-GIFT_LEAST, GIFT_HEART = .5, .2            # the farewell gift, in times its sell value: this, and more for every heart
+GIFT_LEAST, GIFT_HEART = .5, .2            # the farewell gift, in times its sell value: this, and more for every heart (gold or not)
 WILD = "wild"              # how it left: "wild" is a farewell, the others are quicker ways out
 FATES = {WILD: "back in nature", "sold": "sold", "customer": "with a customer", "released": "released"}
 CARD_FIRST, CARD_EVERY = 24 * 3600, (2 * 24 * 3600, 4 * 24 * 3600)     # seconds to the first postcard, and between them
@@ -176,7 +176,7 @@ def why_not_leave(game, pet):
 
 
 def gift(game, pet):
-    return round(game.sell_value(pet) * (GIFT_LEAST + GIFT_HEART * pet.hearts))
+    return round(game.sell_value(pet) * (GIFT_LEAST + GIFT_HEART * min(5, pet.hearts)))
 
 
 def farewell(game, pets):
