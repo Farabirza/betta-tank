@@ -256,15 +256,32 @@ def ours_at(x, y):
     return pid.value == os.getpid()
 
 
-def put_on_desktop(hwnd):
-    """Behind every other window, just in front of the desktop."""
-    after, front = 1, in_front()                    # the very back
-    if front and window_info(front)[2] in DESKTOP[:2]:
-        # "Show desktop" lifts the desktop above ordinary windows: go right in front of it, wherever it is
-        above = user32.GetWindow(front, 3)
-        if above == hwnd:
-            return
-        after = above or 0
+def is_desktop(hwnd):
+    """Is it the desktop itself?  (Explorer has small and hidden windows of the same kind.)"""
+    kind = ctypes.create_unicode_buffer(16)
+    user32.GetClassNameW(hwnd, kind, len(kind))
+    if kind.value not in DESKTOP[:2] or not user32.IsWindowVisible(hwnd):
+        return False
+    r = wt.RECT()
+    user32.GetWindowRect(hwnd, ctypes.byref(r))
+    return r.right - r.left >= user32.GetSystemMetrics(0) and r.bottom - r.top >= user32.GetSystemMetrics(1)
+
+
+def desktop():
+    """(the desktop, the window right before it), or None for either.  "Show desktop" lifts it above ordinary
+    windows, and it can stay there whatever you click next: so look where it is, not what is in front."""
+    hwnd = user32.GetTopWindow(None)
+    while hwnd and not is_desktop(hwnd):
+        hwnd = user32.GetWindow(hwnd, 2)
+    return hwnd, user32.GetWindow(hwnd, 3) if hwnd else None
+
+
+def put_on_desktop(hwnd, desk):
+    """Behind every other window, just in front of the desktop, wherever that is."""
+    above = user32.GetWindow(desk, 3) if desk else None
+    if desk and above == hwnd:
+        return
+    after = (above or 0) if desk else 1             # nothing above it: the very front; no desktop: the very back
     user32.SetWindowPos(hwnd, after, 0, 0, 0, 0, 0x13)              # no move, no resize, no focus
 
 

@@ -129,7 +129,7 @@ class App:
         self.sparkles = []                       # bursts and clouds of the better pellets
         self.combo, self.picked_at = 0, 0.0      # quick pickups ring higher and higher
         self.hidden = self.user_hidden = False
-        self.front = None                             # the window in front when the decorations were last put back
+        self.pile = None                              # how the windows lay when the decorations were last put back
         self.picking = False                     # a colour chooser is open
         self.overlay = None
         self.food_sign, self.food_until = None, 0     # the food you changed to, beside the cursor
@@ -1075,16 +1075,17 @@ class App:
         """Decorations stand on the desktop: they never cover a window you're using.  Fish behind them
         go along, but come out when the decoration is covered: you should not lose them."""
         self.root.update_idletasks()                 # a new window only gets its place in the pile now
-        self.front = win.in_front()
+        front, (desk, _) = win.in_front(), win.desktop()
         if not self.hidden:
             for s in self.standing():
-                win.put_on_desktop(s.handle)
+                win.put_on_desktop(s.handle, desk)
             seen = self.decor_seen().values() if any(f.cover for f in self.fishes) else ()
             for fish in self.fishes:
                 if fish.cover in seen:
                     win.put_behind(fish.sprite.handle, fish.cover.handle)
                 else:
                     fish.come_out()
+        self.pile = front, *win.desktop()
 
     def decor_seen(self):
         """The decorations no other window covers: {kind: its sprite}."""
@@ -2538,7 +2539,7 @@ class App:
                 self.hostile.tick(now)
                 self.surprises.tick(now)
                 self.move_items()
-                if self.ticks % 10 == 0 and win.in_front() != self.front:
+                if self.ticks % 2 == 0 and (win.in_front(), *win.desktop()) != self.pile:      # also when only the desktop moved
                     self.settle_decor()
                 self.move_effects()
                 self.move_sparkles()

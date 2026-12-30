@@ -1635,6 +1635,7 @@ class Collectors(AppCase):
         app.hidden = False
         other, desktop = tk.Toplevel(app.root), tk.Toplevel(app.root)       # stand-ins: an open app, and the desktop
         for w in (other, desktop):
+            w.overrideredirect(True)
             w.geometry("60x60+-6000+100")
             w.update()
         handle = lambda w: int(w.frame(), 16)
@@ -1662,13 +1663,66 @@ class Collectors(AppCase):
         app.raise_all()
         app.settle_decor()
         self.assertEqual(order()[-2:], ["decor", "decor"])
-        real = win.window_info
-        with mock.patch.object(win, "in_front", return_value=handle(desktop)), mock.patch.object(
-                win, "window_info", lambda w: (1, "explorer.exe", "WorkerW") if w == handle(desktop) else real(w)):
-            for _ in range(2):                                 # "Show desktop": still to be seen
-                app.settle_decor()
-                self.assertEqual(order()[order().index("desktop") - 2:][:3], ["decor", "decor", "desktop"])
+        on_it = lambda: order()[max(order().index("desktop") - 2, 0):][:3]
+        with mock.patch.object(win, "is_desktop", lambda w: w == handle(desktop)):
+            win.put_behind(handle(desktop), win.user32.GetWindow(handle(other), 3))        # "Show desktop"
+            self.assertLess(order().index("desktop"), order().index("app"))
+            for front in (desktop, other, app.decor["rock"].win, None):      # whatever you click next: still to be seen
+                with mock.patch.object(win, "in_front", return_value=front and handle(front)):
+                    for _ in range(2):
+                        app.settle_decor()
+                        self.assertEqual(on_it(), ["decor", "decor", "desktop"])
+            app.decor["rock"].win.lift()                       # a click on one, with the desktop up
+            app.settle_decor()
+            self.assertEqual(on_it(), ["decor", "decor", "desktop"])
+        with mock.patch.object(win, "is_desktop", return_value=False):       # Explorer is restarting: the very back
+            app.settle_decor()
+            self.assertEqual(order()[-2:], ["decor", "decor"])
         self.assertEqual(self.errors, [])
+
+    def test_decorations_follow_the_desktop_when_only_that_moves(self):
+        app = self.start(500)
+        app.game.owned |= {"rock"}
+        app.hidden = False
+        desktop = tk.Toplevel(app.root)                        # a stand-in
+        desktop.overrideredirect(True)
+        desktop.geometry("60x60+-6000+100")
+        desktop.update()
+        handle = int(desktop.frame(), 16)
+        settle = app.settle_decor
+        with mock.patch.object(win, "is_desktop", lambda w: w == handle), \
+                mock.patch.object(win, "in_front", return_value=1), mock.patch.object(app, "update_visibility"), \
+                mock.patch.object(app, "settle_decor", side_effect=settle) as settled:
+            app.sync_shop()
+            app.root.update()
+            settle()
+
+            def ticks():
+                settled.reset_mock()
+                for _ in range(2):
+                    REAL_LOOP(app)
+                return settled.call_count
+
+            def before():
+                w = app.decor["rock"].handle
+                while w and w != handle:
+                    w = win.user32.GetWindow(w, 2)
+                return w == handle
+
+            ticks()
+            self.assertTrue(before())
+            win.put_behind(handle, win.user32.GetWindow(app.decor["rock"].handle, 3))      # nothing else changes
+            self.assertFalse(before())
+            self.assertGreaterEqual(ticks(), 1)
+            self.assertTrue(before())
+            self.assertEqual(ticks(), 0)                       # and then it is left alone
+        self.assertEqual(self.errors, [])
+
+    def test_the_real_desktop_is_found(self):
+        desk, _ = win.desktop()
+        if not desk:
+            self.skipTest("no desktop here")
+        self.assertIn(win.window_info(desk)[2], win.DESKTOP[:2])
 
     def test_decorations_stay_whole_on_the_screen_sway_and_bubble(self):
         app = self.start(500)
