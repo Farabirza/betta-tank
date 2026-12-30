@@ -37,7 +37,7 @@ To quit, right-click the fish or its tray icon and choose **Quit**.
 
 | Do this | What happens |
 |---|---|
-| `Ctrl+Alt+F` | Feeder on: click to drop pellets. `Esc`, right-click or the shortcut again to stop. It also stops after 30 s without a click. |
+| `Ctrl+Alt+F` | Feeder on: click to drop pellets, 8 coins each. `Esc`, right-click or the shortcut again to stop. It also stops after 30 s without a click. |
 | `Ctrl+Alt+G` | The next food you have: pellets, then each buff food. A small picture beside the cursor shows which. With the feeder on, the mouse wheel does the same |
 | Right-click a fish | A short menu: status and hunger, feeder, medicine, breed, pair, **Fish details...** (a small window with everything about it), **Film this fish**, rename, **More** (share, sell, release, put away), **Take a photo**, **Open menu...**, sandbox |
 | Right-click the tray icon or the water | Feeder, **Add a fish from a code...**, **Take a photo**, **Open menu...**, sandbox, hide tank, quit |
@@ -136,7 +136,7 @@ far away, riddles, treasure maps, and tips with real numbers from the game. None
 
 ## Training and tournaments
 
-Every fish has four stats, **strength, agility, toughness and focus** (up to 100), and **stamina**.
+Every fish has four stats, **strength, agility, toughness and focus**, and **stamina**. How far they can go differs from fish to fish: see **Limits** below.
 
 - **Open menu... > Competition > Training:** a session costs 20 stamina and coins (10, plus half of the stat it has reached) and
   raises one stat, by less as it gets higher. A small window shows it at work: ramming a bag (strength), swimming
@@ -158,6 +158,10 @@ Every fish has four stats, **strength, agility, toughness and focus** (up to 100
 - Each day every fish has a **condition** (Poor to Peak) and a **mood** (Gloomy to Fired up) that change how well
   it does. A bond lifts the mood; hunger and murky water drag things down.
 - A bred baby starts with part of its parents' stats. Other fish start with random ones.
+- **Limits:** every fish has a limit of its own, the same for all four stats, and no training or play takes it past that. The Training
+  page and **Fish details** show it. A fish you buy or find has one from 75 to 100. A bred baby's starts close to that of the better parent
+  and is more often higher than lower (unless the two are very far apart), so a family gets better over the generations, up to 150. The other competitors stop at 100.
+- The Training page lists the juveniles and adults that swim in your tank.
 
 A fish can enter each cup and each race **once a day** (your PC's date): a Local cup, a Regional cup and a Creek race on one
 day is fine, two Creek races are not.
@@ -307,7 +311,7 @@ Share a fish as a line of text, like `BETTA-AEPB4-KA6DY-...`:
 
 ## Collection book
 
-**Open menu... > Collection**. Its **Rewards** tab pays coins for milestones: 5, 10 and 15 types; 4, 8 and 11
+**Open menu... > Collection**. Its **Rewards** tab has coins for milestones, which you claim with a click (a seal on the ribbon tells you when): 5, 10 and 15 types; 4, 8 and 11
 patterns; 10 to 165 combinations; and 500 for every type in one pattern, or every pattern on one type. It records
 every look you have ever owned,
 even after you sell the fish:
@@ -395,10 +399,10 @@ Choose **Try the sandbox** at the top of the main window, or in the right-click 
 
   | Drop | Worth | Who drops it |
   |---|---|---|
-  | Bronze coin | 1 | juveniles |
-  | Silver coin | 2 | adults |
-  | Gold coin, sparkling | 10 | adults now and then (6 in 100), juveniles less often (2 in 100) |
-  | Diamond, sparkling | 100 | very rarely, an adult that has already produced over 1000 coins |
+  | Bronze coin | 2 | juveniles |
+  | Silver coin | 3 | adults |
+  | Gold coin, sparkling | 15 | adults now and then (6 in 100), juveniles less often (2 in 100) |
+  | Diamond, sparkling | 150 | very rarely, an adult that has already produced over 1000 coins |
 
 - **Hunger and stamina bars:** click a fish and its speech bubble shows how full and how rested it is.
 - **Growth:** a fish you buy in **Shop > Fish** arrives as a juvenile (a Mystery Fish and a bred fish start younger; a fish from Today's fish arrives at the stage shown). Babies turn juvenile after 15 meals and adult after 50. A bred hatchling is a **fry** first (3 minutes).
@@ -438,14 +442,18 @@ Choose **Try the sandbox** at the top of the main window, or in the right-click 
 They stand on the desktop itself, so any window you open covers them; the fish swim in front of everything.
 The plants sway with the water, and now and then bubbles come out of the castle gate.
 
-Each one helps from the day it is yours, on top of what your wallpaper does, also when you put it away. **Effect off** beside it in
+The tank holds **6 decorations** at once, and **4 of their effects** work at once; the top of **Shop > Decor** counts both. One you buy (or
+are given) when it is full is put away, or waits with its effect off, until you swap it. A tank from before these limits keeps
+everything it owns, but the surplus is put away or switched off.
+
+An effect comes on top of what your wallpaper does, and works also when the decoration is put away. **Effect off** beside it in
 **Shop > Decor** (or in its right-click menu) stops that:
 
 | Decoration | Effect | Who uses it |
 |---|---|---|
 | Green plant | fish get hungry 15% more slowly | fish hide among the leaves |
 | Coral garden | fish grow fond of you twice as fast | fish peck at it |
-| Stone arch | algae grows 40% more slowly | fish swim through it, coin collectors climb it |
+| Stone arch | algae grows 50% faster: more wafers for you, more speed for your coin collectors | fish swim through it, coin collectors climb it |
 | Castle | stamina comes back 25% faster while the game runs | fish hide inside, coin collectors climb its wall |
 | Driftwood arch | +1 agility from good training | fish swim through it |
 | Old jars | +1 toughness from good training | fish rest behind them |
@@ -460,13 +468,15 @@ Each one helps from the day it is yours, on top of what your wallpaper does, als
 **Fish play on these five** by themselves while they stand in the tank and no window covers them. Every other time or so it teaches
 them something: +1 to a stat, at most 5 points a day for each fish (**Fish details** shows how many today). Babies only play.
 
-| Decoration | Coins | How they play | What they may gain |
-|---|---|---|---|
-| Swimming hoop | 900 | dash through it, there and back | agility |
-| Old mirror | 1100 | flare at the fish in there | focus |
-| Hot spring | 1300 | hold out over its bubbles | toughness |
-| Water wheel | 1400 | push it round | strength |
-| Moss ball (floats) | 1600 | bump it about | any stat |
+**A fish of yours has to win something first** before the shop sells one. A win counts for good, also when that fish has left.
+
+| Decoration | Coins | For sale after | How they play | What they may gain |
+|---|---|---|---|---|
+| Swimming hoop | 900 | winning the Creek race | dash through it, there and back | agility |
+| Old mirror | 1100 | winning a fish show | flare at the fish in there | focus |
+| Hot spring | 1300 | winning the Regional cup | hold out over its bubbles | toughness |
+| Water wheel | 1400 | winning the Local cup | push it round | strength |
+| Moss ball (floats) | 1600 | winning the Reef race | bump it about | any stat |
 
 The three gifts are not for sale: they come with your **aquarium rank**.
 The water lilies, the glass float, the island and the moss ball **float**: they hang in the water, bobbing a little, wherever you drag them.
@@ -516,7 +526,7 @@ About 3 in 100 are **giants**: the adult is half as big again. It is a hidden tr
 Each fish you buy makes the **next one of that type** dearer, by a quarter of its first price: a
 Plakat costs 150, then 188, then 225. Selling does not bring the price down.
 
-**Shop > Made to order** gets you a juvenile of exactly the type and pattern you choose, for example to fill a gap in
+The Shop shows only the black shape of a type, because the colours are a surprise. **Shop > Made to order** gets you a juvenile of exactly the type and pattern you choose, for example to fill a gap in
 your Collection book. It costs the type's first price plus 8000 divided by the pattern's chance in 100: a Solid
 Veiltail is 365 coins, an Alien Dumbo 4600.
 
@@ -540,11 +550,13 @@ showing it, and pass it on when you breed it.
 
 ## Food
 
-The feeder drops free pellets. **Shop > Upgrades** sells better ones, bought once each. It shows one card, for the next stage, in this order:
+Every pellet you drop costs **8 coins**, whichever kind you have, so a fish that gets hungry more slowly is cheaper to keep (but it
+also eats fewer meals, so a young one grows more slowly). With fewer coins than that you pay what you have, so your fish never
+starve. A pellet nobody eats gives its coins back. **Shop > Upgrades** sells better ones, bought once each. It shows one card, for the next stage, in this order:
 
 | Pellets | Coins | Meals each counts as toward growing |
 |---|---|---|
-| Plain | free | 1 |
+| Plain | yours from the start | 1 |
 | Premium | 60 | 2 |
 | Protein | 300 | 3 |
 | Gourmet | 800 | 4 |
@@ -589,7 +601,8 @@ buttons on the Training, Tournament and Races pages. What you don't use keeps.
 | Caviar | 200 | all of it | 1 |
 
 The **auto feeder** drops a pellet of your current stage for each fish about every 20
-minutes, before it is ever peckish. While the tank is hidden or behind a fullscreen app it feeds them unseen. It can't
+minutes, before it is ever peckish, for the same 8 coins. While the tank is hidden or behind a fullscreen app it feeds them unseen;
+behind a fullscreen app, where fish earn nothing, that is free. It can't
 cure a sick fish (give it medicine), and buff food is still yours to give.
 
 Its machine hangs in the upper half of the tank, and the pellets fall out of it. Drag it where you like. Right-click it, or use
@@ -609,7 +622,7 @@ Three things go wrong now and then. None can hurt a fish for good, and they only
   put away, that one runs at it after a few seconds and chases it off: you get your coins back, but no bounty.
 - **Algae.** Every 6 to 12 minutes a patch of algae grows on the floor, up to five. Each patch makes your
   fish hungry 20% sooner, so a murky tank needs feeding more. **Click a patch** to wipe it off: you get an algae wafer for it. The
-  coin collectors eat it too, in about four seconds a patch.
+  coin collectors eat it too, in about four seconds a patch, and the one that finishes it is **75% faster for a minute**.
 
 - **Invading fish.** Every 1 to 2 hours a dark stranger with a skull before its name swims in and wants your tank. It only
   comes when your best adult has about 25 in its stats, and never while one of your fish is unwell or in care.
@@ -780,4 +793,4 @@ by `tools/slice_logbook.py` (run it after changing one, or the sizes in `paper.p
 To build a Windows program that needs no Python, run `pip install pyinstaller` once, then
 `python build_exe.py`. It appears in `dist/BettaTank/`.
 
-Tests: `python -m unittest` (`test_game.py` has the rules, `test_pairs.py` pairs, breeding and the wait between wallpapers, `test_quests.py` claiming rewards, `test_play.py` gold hearts, petting and the decorations fish play on, `test_film.py` filming, `test_legacy.py` farewells, the family and the rank, `test_invasion.py` invading fish, `test_letters.py` letters, the newer foods, the auto feeder's machine and auras in contests, `test_app.py` the app and its windows, off screen)
+Tests: `python -m unittest` (`test_game.py` has the rules, `test_pairs.py` pairs, breeding and the wait between wallpapers, `test_quests.py` claiming rewards, `test_balance.py` the price of food and the limits and locks on decorations, `test_caps.py` the limits of each fish, claiming milestones and painting show rivals ahead, `test_play.py` gold hearts, petting and the decorations fish play on, `test_film.py` filming, `test_legacy.py` farewells, the family and the rank, `test_invasion.py` invading fish, `test_letters.py` letters, the newer foods, the auto feeder's machine and auras in contests, `test_app.py` the app and its windows, off screen)

@@ -873,8 +873,8 @@ class Workout(Stage):
         x, y, wide = 170, 40, 300
         self.shape("plate", "rectangle", x - 14, 8, x + wide + 14, 62, fill="#17122a", outline="#4a3c66", width=2)
         self.shape("groove", "rectangle", x, y, x + wide, y + 12, fill=EDGE, outline="")
-        self.shape("full", "rectangle", x, y, x + wide * self.bar / contest.STAT_CAP, y + 12, fill=GOLD, outline="")
-        self.shape("had", "rectangle", x, y, x + wide * s["before"] / contest.STAT_CAP, y + 12, fill=TEAL, outline="")
+        self.shape("full", "rectangle", x, y, x + wide * self.bar / self.pet.cap, y + 12, fill=GOLD, outline="")
+        self.shape("had", "rectangle", x, y, x + wide * s["before"] / self.pet.cap, y + 12, fill=TEAL, outline="")
         self.words("task", x, 23, self.TASKS[self.stat], 15, CREAM, "w")
         self.words("points", x + wide, 23, f"{self.stat.title()} {round(self.bar)}", 15, GOLD, "e")
 
@@ -906,7 +906,7 @@ class Workout(Stage):
         else:
             why = contest.why_not_train(self.app.game, self.pet, time.time())
             price = contest.train_price(self.app.game, self.pet, self.stat)
-            can = not why and self.pet.stats[self.stat] < contest.STAT_CAP and self.app.game.coins >= price
+            can = not why and self.pet.stats[self.stat] < self.pet.cap and self.app.game.coins >= price
             button(self.row, f"Again ({price} coins)", self.again, can).pack(side="left", padx=4)
         button(self.row, "Close", self.win.destroy, gold=False).pack(side="left", padx=4)
 

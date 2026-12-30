@@ -273,6 +273,7 @@ def promote(game):
               "places": sum(r.get("places", 0) for r in got), "decor": [r["decor"] for r in got if "decor" in r]}
     game.coins += result["coins"]
     game.owned |= set(result["decor"])
+    game.trim_decor(*result["decor"])
     return result
 
 

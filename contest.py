@@ -11,7 +11,11 @@ import genes
 import rivals
 
 STATS = ("strength", "agility", "toughness", "focus")
-STAT_CAP = 100             # as far as training goes
+STAT_CAP = 150             # no fish ever gets past this; each has a cap of its own below it (Pet.cap)
+CAP_FRESH = 75, 100        # that cap, for a fish with no known parents
+CAP_STEP = -2, 10          # and for a baby: this much from its parents' cap, so more often up than down
+CAP_WEAKER = 0.1           # how much of the way from the better parent's cap to the other's it starts
+RIVAL_CAP = 100            # as far as the others go
 BIRTH_CAP = 50             # and as far as anyone is born with
 INHERIT = 0.35             # share of the parents' average a baby starts with, on top of its own luck
 STAMINA = 100
@@ -68,6 +72,23 @@ def inherit(mum, dad, rng=random):
     """A baby's: its own luck, plus part of what its parents have become."""
     return {s: clamp(rng.randint(5, 25) + INHERIT * (mum[s] + dad[s]) / 2 + rng.randint(-3, 3), BIRTH_CAP)
             for s in STATS}
+
+
+def fresh_cap(rng=random):
+    """How far training can ever take each stat of a fish with no known parents."""
+    return rng.randint(*CAP_FRESH)
+
+
+def inherit_cap(mum, dad, rng=random):
+    """A baby's: close to the better parent's, and more often above it than below."""
+    best, other = max(mum, dad), min(mum, dad)
+    return min(max(round(best - CAP_WEAKER * (best - other)) + rng.randint(*CAP_STEP), CAP_FRESH[0]), STAT_CAP)
+
+
+def read_cap(value, stats, rng):
+    """A saved cap; a new one if it is missing or damaged.  Never below what the fish has reached already."""
+    cap = min(max(value, CAP_FRESH[0]), STAT_CAP) if type(value) is int else fresh_cap(rng)
+    return max(cap, *stats.values())
 
 
 def read_stats(data):
@@ -172,7 +193,7 @@ def spark(pet, rng):
 
 def train(game, pet, stat, now):
     """One session, settled and paid for here; the window only shows it.  None if it could not train."""
-    if stat not in STATS or why_not_train(game, pet, now) or pet.stats[stat] >= STAT_CAP:
+    if stat not in STATS or why_not_train(game, pet, now) or pet.stats[stat] >= pet.cap:
         return None
     before, cost = pet.stats[stat], train_price(game, pet, stat)
     if game.coins < cost:
@@ -187,7 +208,7 @@ def train(game, pet, stat, now):
         shape = 1 + 2 * (CONDITIONS[condition][1] + MOODS[mood][1])
         import legacy                      # it builds on this module
         shape *= legacy.ELDER_PACE if pet.elder else 1
-        usual, room = max(1, round(TRAIN_GAIN * (1 - before / 120) * shape)), STAT_CAP - before
+        usual, room = max(1, round(TRAIN_GAIN * (1 - before / (1.2 * pet.cap)) * shape)), pet.cap - before
         taught = sum(points for points, _ in legacy.lesson(game, pet, stat))
         luck = game.rng.random() / luck_of(pet)
         for chance, times in BREAKTHROUGHS:
@@ -240,7 +261,7 @@ def stranger(usual, name, kinds, rng):
     """Someone to compete with, whose stats are about `usual`."""
     genome = genes.random_fish(rng.choice(kinds), rng)
     return {"name": name, "genes": genome,
-            "stats": {s: clamp(usual + rng.randint(-RIVAL_SPREAD, RIVAL_SPREAD)) for s in STATS},
+            "stats": {s: clamp(usual + rng.randint(-RIVAL_SPREAD, RIVAL_SPREAD), RIVAL_CAP) for s in STATS},
             "nature": rng.choice(("Feisty", "Shy", "Zippy", "Lazy", "Curious", "Greedy")),
             "condition": rng.choices(range(len(CONDITIONS)), CONDITION_ODDS)[0],
             "mood": rng.choices(range(len(MOODS)), MOOD_ODDS)[0]}

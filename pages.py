@@ -156,20 +156,23 @@ class FishInfo:
         if callable(value):
             self.live.append(lambda: shown.config(text=value()))
 
-    def stat(self, name, value):
-        """A number up to 100, as a bar with the number behind it."""
+    def stat(self, name, value, cap):
+        """One of its stats, as a bar with a line at the fish's own cap, and the numbers behind it."""
         row = tk.Frame(self.info, bg=PAPER)
         row.pack(fill="x", pady=1)
         label(row, name, fg=SOFT, font=SMALL, width=12, anchor="w").pack(side="left")
-        shown = label(row, font=BOLD, width=4, anchor="e")
+        shown = label(row, font=BOLD, width=8, anchor="e")
         shown.pack(side="right")
         box = tk.Canvas(row, height=9, width=10, bg=CARD, highlightthickness=1, highlightbackground=INK)
         box.pack(side="left", fill="x", expand=True)
         fill = box.create_rectangle(0, 0, 0, 12, outline="", fill=SEA)
+        mark = box.create_line(0, 0, 0, 12, fill=INK, width=2)
 
         def update(event=None):
-            box.coords(fill, 0, 0, 1 + (box.winfo_width() - 2) * value() / contest.STAT_CAP, 12)
-            shown.config(text=str(value()))
+            wide = (box.winfo_width() - 2) / contest.STAT_CAP
+            box.coords(fill, 0, 0, 1 + wide * value(), 12)
+            box.coords(mark, wide * cap, 0, wide * cap, 12)
+            shown.config(text=f"{value()} / {cap}")
 
         box.bind("<Configure>", update)
         self.live.append(update)
@@ -234,7 +237,7 @@ class FishInfo:
         if not game.sandbox:
             self.section("Competition")
             for stat in contest.STATS:
-                self.stat(stat.title(), lambda s=stat: pet.stats[s])
+                self.stat(stat.title(), lambda s=stat: pet.stats[s], pet.cap)
             self.line("From play", lambda: f"{pet.played[1] if pet.played[0] == contest.today(time.time()) else 0} of {g.GYM_DAY} points today")
             self.line("Condition", lambda: contest.CONDITIONS[contest.form(game, pet, time.time())[0]][0])
             self.line("Mood", lambda: contest.MOODS[contest.form(game, pet, time.time())[1]][0])
@@ -745,7 +748,7 @@ class Quests:
         holder = tk.Frame(box, bg=GLASS, width=130, height=92, highlightthickness=1, highlightbackground="#b9cfc4")
         holder.pack(side="left", anchor="n", padx=(0, 14))
         holder.pack_propagate(False)
-        tk.Label(holder, bg=GLASS, **({"image": self.outline(kind)} if kind else {"text": "?", "fg": SOFT, "font": ("Segoe UI", -34, "bold")})
+        tk.Label(holder, bg=GLASS, **({"image": self.menu.silhouette(kind, "#7f8c88")} if kind else {"text": "?", "fg": SOFT, "font": ("Segoe UI", -34, "bold")})
                  ).pack(expand=True)
         label(box, "Wanted: an adult", fg=SOFT, font=SMALL, anchor="w").pack(fill="x")
         label(box, game.order_name(order), font=HEAD, anchor="w", justify="left", wraplength=250, pady=0).pack(fill="x")
@@ -758,24 +761,6 @@ class Quests:
             button(box, f"Deliver {pet.name} {pet.sign}  -  {game.order_pay(pet, order)} coins",
                    lambda p=pet: mytank.confirm_order(self.app, p, order), can_go).pack(anchor="w", pady=(6, 0))
         button(box, "Ask for another (1 a day)", lambda: self.skip(order), can_skip, gold=False).pack(anchor="e", pady=(8, 0))
-
-    def outline(self, kind):
-        """Only the shape of a type: the customer has not seen it either."""
-        pics = self.menu.pics
-        if ("outline", kind) not in pics:
-            source = self.menu.type_art(kind)
-            shape = tk.PhotoImage(master=self.body, width=source.width(), height=source.height())
-            for y in range(source.height()):
-                run = None
-                for x in range(source.width() + 1):
-                    there = x < source.width() and not source.transparency_get(x, y)
-                    if there and run is None:
-                        run = x
-                    elif not there and run is not None:
-                        shape.put("#7f8c88", to=(run, y, x, y + 1))
-                        run = None
-            pics["outline", kind] = shape
-        return pics["outline", kind]
 
     def skip(self, order):
         self.app.skip_order(order)
@@ -883,6 +868,8 @@ class Book:
         if state == self.shown:
             return
         self.shown = state
+        ready = len(self.app.game.ready_rewards())
+        self.tabs["rewards"].config(text="Rewards" + (f" ({ready})" if ready else ""))
         self.head.config(text=f"Types {len(book['types'])}/{len(genes.TYPES)}   \u2022   "
                               f"Patterns {len(book['patterns'])}/{len(genes.PATTERNS)}   \u2022   "
                               f"Combinations {len(book['combos'])}/{self.app.game.book_size()}")
@@ -893,6 +880,9 @@ class Book:
     def rewards_page(self, book):
         game = self.app.game
         rows = game.rewards()
+        ready = {key: coins for key, _, coins in game.ready_rewards()}
+        if len(ready) > 1:
+            button(self.pages[1], f"Claim all  (+{sum(ready.values())})", self.app.claim_milestones).pack(anchor="w", pady=(0, 6))
         milestones = [r for r in rows if ":" not in r[0]]
         # the whole rows and columns are many: show the few you are closest to
         sets = sorted((r for r in rows if ":" in r[0]), key=lambda r: (r[0] in game.claimed, -r[2] / r[3]))[:5]
@@ -900,11 +890,14 @@ class Book:
             self.menu.heading(page, title)
             for key, what, have, need, coins in part:
                 done = key in game.claimed
-                row = tk.Frame(page, bg=PAPER, pady=5)
+                row = tk.Frame(page, bg=PAPER, pady=0 if key in ready else 5)       # the button is taller than words
                 row.pack(fill="x")
                 tk.Frame(page, bg=LINE, height=1).pack(fill="x")
-                label(row, f"+{coins}", fg=AMBER, font=BOLD, width=6, anchor="e").pack(side="right")
-                label(row, "paid" if done else f"{min(have, need)}/{need}", fg=GOOD if done else SOFT, font=SMALL).pack(side="right")
+                if key in ready:
+                    button(row, f"Claim  (+{coins})", lambda k=key: self.app.claim_milestones(k)).pack(side="right")
+                else:
+                    label(row, f"+{coins}", fg=AMBER, font=BOLD, width=6, anchor="e").pack(side="right")
+                    label(row, "claimed" if done else f"{min(have, need)}/{need}", fg=GOOD if done else SOFT, font=SMALL).pack(side="right")
                 label(row, what, font=BOLD, anchor="w").pack(side="left")
 
     def letters_page(self, book):

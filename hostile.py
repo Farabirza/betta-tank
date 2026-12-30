@@ -211,7 +211,7 @@ class Hostile:
         patch.move(x, app.floor(patch))
         self.algae.append(patch)
         if len(self.algae) == 1:
-            app.say("Algae is growing on the floor!\nClick it to wipe it off, for an algae wafer.\nYour coin collectors eat it too.", 5)
+            app.say("Algae is growing on the floor!\nClick it to wipe it off, for an algae wafer.\nYour coin collectors eat it too, and get faster.", 5)
         elif len(self.algae) == 3:
             app.say("The water is getting murky:\nfish get hungry sooner.", 5)
 
@@ -232,10 +232,11 @@ class Hostile:
             self.app.game.murk = len(self.algae)
 
     def graze(self, helper):
-        """A snail or hermit crab beside a patch eats it, a little each time it is called."""
+        """A snail or hermit crab beside a patch eats it, a little each time it is called, and is quicker for it."""
         for patch in self.algae:
             if abs(patch.x - helper.x) < 24:
                 patch.bites += 3
                 if patch.bites >= NIBBLE:
                     self.wipe(patch)
+                    self.app.energize(helper)
                 return

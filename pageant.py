@@ -23,6 +23,7 @@ SEATS = (CENTRE - 140, CENTRE, CENTRE + 140)
 STEPS = {1: (CENTRE, 14, 65), 2: (CENTRE - 122, 62, 101), 3: (CENTRE + 122, 62, 101)}     # on the podium: x, the top, its number
 CALM, THINKING, DELIGHTED, SHOCKED = range(4)
 SIZE = .75
+LOOK = .5                      # seconds between looks for a picture that is still being painted
 
 
 class Pageant(Stage):
@@ -49,7 +50,7 @@ class Pageant(Stage):
         self.mine = OPENS + TURN * self.me
         self.prizes = self.mine + PODIUM
         self.end = self.prizes + RISES[1] + 1.4
-        self.told, self.board = set(), []
+        self.told, self.board, self.look_again = set(), [], 0.0
         clear(self.row)
         self.wait = button(self.row, "Skip to your fish", self.skip, gold=False)
         self.wait.pack()
@@ -116,6 +117,11 @@ class Pageant(Stage):
         elif t >= self.prizes and self.once("dress all"):
             for n in self.order[:3]:
                 self.dress(n)
+        elif self.clock >= self.look_again:      # has one that is up in plain colours been painted by now?
+            self.look_again = self.clock + LOOK
+            for n in self.order[:3] if t >= self.prizes else () if now is None else (now,):
+                if not self.worn[n] or self.worn[n].startswith("types/"):
+                    self.dress(n)
         if self.since is None and self.aura:
             self.aura.step()                     # its flames, one picture at a time
         for n in range(len(self.acts)):

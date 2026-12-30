@@ -336,7 +336,8 @@ class Ceremony(Stage):
         words = [text for n, text in ((self.result["places"], plural(self.result["places"], "more place") + " in the tank"),
                                       (self.result["coins"], f"{self.result['coins']} coins")) if n] + [name for _, name in self.gifts]
         self.shape("ribbon", "rectangle", 0, 290, WIDTH, 346, fill="#17122a", outline="")
-        self.words("yours", WIDTH / 2, 306, "Yours now", 14, "#c9bfe6")
+        waits = [f"{name}: {why}" for name, why in ((self.gift_name(k), self.app.game.decor_waits(k)) for k in self.result["decor"]) if why]
+        self.words("yours", WIDTH / 2, 306, "Yours now" + (f"  ({', '.join(waits)}: see Shop > Decor)" if waits else ""), 14, "#c9bfe6")
         self.words("prizes", WIDTH / 2, 328, "   \u2022   ".join(words), 19 if len(words) < 4 else 15, GOLD)
         self.lift("ribbon", "yours", "prizes")
         self.spray(SHELL, 130, 40, CONFETTI, 330, 1.1, size=8)

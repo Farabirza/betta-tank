@@ -310,7 +310,7 @@ class Rules(unittest.TestCase):
             pet, got = self.drops(xp, times=200)
             self.assertEqual(set(got) - {"gold"}, {metal})
             self.assertEqual(pet.earned, sum(g.COIN_VALUE[c] for c in got))
-        self.assertEqual(g.COIN_VALUE["silver"], 2 * g.COIN_VALUE["bronze"])
+        self.assertGreater(g.COIN_VALUE["silver"], g.COIN_VALUE["bronze"])
 
     def test_gold_is_rare(self):
         _, got = self.drops(50)
@@ -321,7 +321,7 @@ class Rules(unittest.TestCase):
         self.assertNotIn("diamond", self.drops(15, earned=5000)[1])      # juvenile
         _, got = self.drops(50, earned=g.DIAMOND_AFTER + 1)
         self.assertTrue(0 < got.count("diamond") < 0.012 * len(got))
-        self.assertEqual(g.COIN_VALUE["diamond"], 100)
+        self.assertEqual(g.COIN_VALUE["diamond"], 150)
 
     def test_sleeping_pc_never_makes_fish_sick(self):
         game, pet = solo(g.PECKISH)
@@ -1912,7 +1912,7 @@ class SnacksAndWalls(unittest.TestCase):
         game, pet = self.game, self.pet
         self.assertEqual(set(g.DECOR_EFFECTS) | set(g.GYM), set(g.DECOR))
         game.owned |= {"grass", "redplant", "rock", "castle"}
-        self.assertEqual((game.boon("hunger"), game.boon("love"), game.boon("algae"), game.boon("rest")), (.85, 2, .6, 1.25))
+        self.assertEqual((game.boon("hunger"), game.boon("love"), game.boon("algae"), game.boon("rest")), (.85, 2, 1.5, 1.25))
         game.wallpaper = "sunset"                                  # both count
         self.assertEqual(game.boon("rest"), 1.5 * 1.25)
         self.assertEqual(game.boon("focus", 0), 0)

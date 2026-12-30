@@ -74,7 +74,7 @@ def make(game, now, rng):
     genome["giant"] = [boss, boss]
     names = [n for n in NAMES if not old or n != old["name"]]
     return {"name": rng.choice(names), "genes": genome, "nature": "Feisty", "level": level, "boss": boss,
-            "stats": {s: contest.clamp(usual + rng.randint(-SPREAD, SPREAD)) for s in contest.STATS},
+            "stats": {s: contest.clamp(usual + rng.randint(-SPREAD, SPREAD), contest.RIVAL_CAP) for s in contest.STATS},
             "back": False, "faced": 0, "won": 0}
 
 

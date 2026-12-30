@@ -116,7 +116,7 @@ class AppCase(unittest.TestCase):
         if not os.path.abspath(b.SAVE).startswith(os.path.abspath(_data.name)):      # never write over a real save
             raise RuntimeError(f"the tests would use the real save: {b.SAVE}")
         self.said, self.errors, self.app = [], [], None
-        for target, name, new in ((win, "Shell", Shell), (b.App, "paint", lambda *_: None),
+        for target, name, new in ((win, "Shell", Shell), (b.App, "paint", lambda *_: None), (b.App, "start_painting", lambda *_: None),
                                   (b.App, "play", lambda *_: None), (g, "ILL_EVERY", float("inf")),
                                   (b.App, "chime", lambda *_: None), (b.App, "loop", lambda *_: None),
                                   (b.App, "apply_wallpaper", lambda *_: None),
@@ -335,8 +335,8 @@ class Extras(AppCase):
         app = self.start(0)
         app.game.book["types"] = set(list(genes.TYPES)[:5])
         app.rules(time.time())
-        self.assertGreaterEqual(app.game.coins, 100)
-        self.assertTrue(any("Reward for" in s for s in self.said))
+        app.rules(time.time())
+        self.assertEqual((app.game.coins, sum("Reward for" in s for s in self.said)), (0, 1))      # said once, and yours to claim
         for page in ("book", "tank", "fish", "show"):
             app.show_game_menu(page)
             app.root.update()
@@ -1054,7 +1054,7 @@ class Reset(AppCase):
         self.assertEqual(([f.pet for f in app.fishes], app.decor, app.helpers, app.nest, app.coins),
                          (app.game.own, {}, {}, None, []))
         old = g.Game.load(kept, time.time())                  # the way back
-        self.assertEqual((old.coins, len(old.own)), (900 - g.BREED_COST + 10, 3))
+        self.assertEqual((old.coins, len(old.own)), (900 - g.BREED_COST + g.COIN_VALUE["gold"], 3))
         app.move_fishes(time.time())
         app.rules(time.time())
         app.game_menu.refresh()
@@ -1085,7 +1085,7 @@ class Leaving(AppCase):
         app.drop_coin(app.fishes[0], "diamond")
         app.drop_coin(app.fishes[0], "gold")
         app.quit()
-        self.assertEqual(g.Game.load(b.SAVE, time.time()).coins, 115)
+        self.assertEqual(g.Game.load(b.SAVE, time.time()).coins, 5 + g.COIN_VALUE["gold"] + g.COIN_VALUE["diamond"])
 
 
 class Menu(AppCase):

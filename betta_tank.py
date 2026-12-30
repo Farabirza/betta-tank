@@ -61,6 +61,7 @@ SAVE = os.path.join(paths.DATA, "save_demo.json" if DEMO else "save.json")
 LOG = os.path.join(paths.DATA, "error.log")
 TICK_MS = 40
 HELPER_PACE = {"snail": 3.0, "hermit": 4.0, "ghostcrab": 7.0, "prawn": 11.0}      # how far each coin collector steps
+ALGAE_BOOST, BOOST_TICKS = 1.75, 60 * 1000 // TICK_MS      # how much faster a patch of algae makes one, and for how long
 MAX_PELLETS, MAX_COINS = 10, 20       # a fuller tank raises both
 MAX_PAINTING = 2           # fish painted at once; the rest wait their turn
 MAX_EFFECTS = 8            # pickup bursts on screen at once
@@ -118,6 +119,8 @@ class App:
         self.painting = {}                       # art -> the process painting a bred fish
         self.unpainted = set()                   # arts that failed, so we don't retry them
         self.waiting = {}                        # art -> genome, next in line
+        self.later = {}                          # the same, for when nobody else is waiting
+        self.reached = {key for key, *_ in self.game.ready_rewards()}      # the collection rewards you know of: the seal shows the old ones
         self.drop_unused_art()
         self.pellets, self.coins, self.decor = [], [], {}
         self.letter = None                       # the letter you are reading
@@ -190,7 +193,11 @@ class App:
             self.persist()
         elif news:
             hello += "\nThere are new quests!\n(Open menu > Quests)"
-        self.say(hello, 8 if news or self.game.gifted else 5)
+        if self.game.trimmed:
+            hello += (f"\nThe tank now holds {g.MAX_DECOR} decorations, {g.MAX_DECOR_EFFECTS} of them at work.\n"
+                      "Choose yours in the shop, under Decor.")
+            self.persist()
+        self.say(hello, 10 if self.game.trimmed else 8 if news or self.game.gifted else 5)
         if self.game.rescued:
             log(f"damaged save kept as {self.game.rescued}")
             self.say("Your save file was damaged.\nI kept a copy of it:\n" + os.path.basename(self.game.rescued), 20)
@@ -255,6 +262,7 @@ class App:
         """Paint a bred fish in its own process, so the tank keeps swimming."""
         art = pet.painted
         if art not in self.painting and art not in self.unpainted:
+            self.later.pop(art, None)
             self.waiting[art] = pet.genome
             self.start_painting()
 
@@ -262,11 +270,25 @@ class App:
         """Today's fish for sale, painted ahead so the shop has their pictures when you look."""
         for offer in self.game.daily:
             self.art_for(g.Pet(genes.type_of(offer["genes"]), "", genome=offer["genes"]))
+        self.paint_shows()
+
+    def paint_shows(self):
+        """And everyone in today's shows, once there is nothing more urgent to paint: it takes a while,
+        and one that isn't ready when it comes on is seen in the plain colours of its type."""
+        self.game.refresh_shows(time.time())
+        self.later = {}
+        for show in self.game.shows:
+            for r in show["rivals"] if not show["result"] else ():
+                art = "genes" in r and "painted/" + genes.art_id(r["genes"])
+                if art and not self.load_meta(art) and not any(art in known for known in (self.painting, self.unpainted, self.waiting)):
+                    self.later[art] = r["genes"]
+        self.start_painting()
 
     def start_painting(self):
-        while self.waiting and len(self.painting) < MAX_PAINTING:
-            art = next(iter(self.waiting))
-            self.start_one(art, self.waiting.pop(art))
+        while (self.waiting or self.later) and len(self.painting) < MAX_PAINTING:
+            line = self.waiting or self.later
+            art = next(iter(line))
+            self.start_one(art, line.pop(art))
 
     def start_one(self, art, genome):
         # a built .exe has no Python beside it, so it runs itself as the painter
@@ -669,7 +691,8 @@ class App:
         self.raise_all()
         self.show_food()
         more = f"\n{self.hotkey_label('food_key')} or the mouse wheel: other food" if len(self.game.foods) > 1 else ""
-        self.say("Feeder on - click to drop food, Esc to stop" + more, 3)
+        price = "" if self.game.sandbox or self.game.feed != g.PELLET else f"\nA pellet costs {g.PELLET_PRICE} coins"
+        self.say("Feeder on - click to drop food, Esc to stop" + price + more, 3)
 
     def stop_feeding(self):
         if self.overlay:
@@ -681,7 +704,7 @@ class App:
         if sum(not p.auto for p in self.pellets) >= max(MAX_PELLETS, len(self.fishes)):
             return
         food = self.game.take_food()
-        self.spawn_pellet(x, y, food)
+        self.spawn_pellet(x, y, food, paid=self.game.pay_pellet() if food == g.PELLET else 0)
         self.sfx("plop")
         if food != g.PELLET:
             if food not in self.game.food:
@@ -695,12 +718,12 @@ class App:
             self.say("I'm sick... I need medicine" if sick else "We're all full!"
                      if len(self.fishes) > 1 else "I'm full!", 3)
 
-    def spawn_pellet(self, x, y, food, auto=None):
-        """One piece in the water.  auto: the fish the auto feeder dropped it for."""
+    def spawn_pellet(self, x, y, food, auto=None, paid=0):
+        """One piece in the water.  auto: the fish the auto feeder dropped it for; paid: what it cost you."""
         stage = self.game.pellet[0]
         image = self.food_picture(food)
         p = Sprite(self.root, image)
-        p.food, p.auto, p.goal = food, auto, None     # goal: the fish the machine threw it to
+        p.food, p.auto, p.paid, p.goal = food, auto, paid, None     # goal: the fish the machine threw it to
         p.body = image.height()                       # its trail is a taller picture, but it still lies on the floor
         p.tier = stage if food == g.PELLET and stage in TREAT_BITES else None
         p.phase, p.landed = random.uniform(0, 6), 0
@@ -713,11 +736,11 @@ class App:
         if any(p.auto is fish.pet for p in self.pellets):
             return
         if self.machine:
-            self.spawn_pellet(*self.machine.dispense(), g.PELLET, fish.pet)
+            self.spawn_pellet(*self.machine.dispense(), g.PELLET, fish.pet, self.game.pay_pellet())
             self.pellets[-1].goal = fish
             return
         x = min(max(fish.x + random.uniform(-80, 80), self.left + 20), self.right - 20)
-        self.spawn_pellet(x, self.top + 10, g.PELLET, fish.pet)
+        self.spawn_pellet(x, self.top + 10, g.PELLET, fish.pet, self.game.pay_pellet())
 
     def take_pellet(self, pellet):
         self.pellets.remove(pellet)
@@ -799,9 +822,9 @@ class App:
                 s.move(s.fish.x, s.fish.y)
 
     def clear_food(self):
-        """Take uneaten food out of the water; treats go back in stock."""
+        """Take uneaten food out of the water; you get it back."""
         for pellet in self.pellets[:]:
-            self.game.return_food(pellet.food)
+            self.game.return_food(pellet.food, pellet.paid)
             self.take_pellet(pellet)
 
     # ------------------------------------------------------------ coins, helper, decorations
@@ -885,13 +908,17 @@ class App:
             pass
 
     def show_decor(self, kind, on):
-        self.game.show_decor(kind, on)
+        if not self.game.show_decor(kind, on):
+            self.say(f"The tank holds {g.MAX_DECOR} decorations.\nPut another one away first.", 5)
+            return
         self.sync_shop()
         self.persist()
         self.refresh_my_fish()
 
     def set_decor_effect(self, kind, on):
-        self.game.set_decor_effect(kind, on)
+        if not self.game.set_decor_effect(kind, on):
+            self.say(f"Only {g.MAX_DECOR_EFFECTS} decorations can work at once.\nSwitch another one off first.", 5)
+            return
         self.sfx("switch")
         self.persist()
         self.refresh_my_fish()
@@ -994,12 +1021,20 @@ class App:
                 h.canvas.bind("<Button-3>", lambda e, k=kind:
                               self.stop_feeding() if self.overlay else self.menu(helper=k))
                 h.held, h.sinking, h.fall, h.trail = None, False, 0.0, 0
+                h.quick_until = 0                  # full of algae until this tick
                 h.jump = None                      # a leap going on (see prawn.py)
                 h.climb = None                     # what it is up on: (kind, its sprite, where that stood)
                 h.canvas.bind("<ButtonPress-1>", lambda e, h=h: self.grab_helper(e, h))
                 h.canvas.bind("<B1-Motion>", lambda e, h=h: self.drag_helper(e, h))
                 h.canvas.bind("<ButtonRelease-1>", lambda e, h=h: self.drop_helper(h))
                 h.move(random.randint(self.left + 60, self.right - 60), self.floor(h))
+
+    def energize(self, h):
+        """This collector has just finished a patch of algae: it is faster for a while."""
+        if self.ticks >= h.quick_until:
+            self.say(f"Yum! Your {g.HELPERS[h.look].lower()} is full of energy.", 3)
+        h.quick_until = self.ticks + BOOST_TICKS
+        self.moment("glimmer", h.x, h.y - 10)
 
     def grab_helper(self, event, h):
         if self.overlay:
@@ -1116,11 +1151,14 @@ class App:
                 s.goal = random.randint(self.left + 40, self.right - 40)
         if self.ticks % 3 and not chasing:
             return
-        pace = GUARD_PACE if chasing else HELPER_PACE[s.look]
+        quick = self.ticks < s.quick_until
+        pace = (GUARD_PACE if chasing else HELPER_PACE[s.look]) * (ALGAE_BOOST if quick else 1)
         step = max(-pace, min(pace, s.goal - s.x))
         if abs(step) > 0.5:
             s.facing = 1 if step > 0 else -1
             s.stride += 1                          # one picture for each step it takes
+            if quick and s.stride % 6 == 0:
+                self.bubbles.puff(lambda: (s.x - s.facing * s.size[0] / 3, s.y), 1, size=1, gap=1, limit=14)
             for kind in ("grass", "redplant"):     # it rummages through the plants
                 if kind in self.decor and abs(self.decor[kind].x - s.x) < self.decor[kind].size[0] / 3:
                     self.decor[kind].stirred = self.ticks + 10
@@ -1146,7 +1184,7 @@ class App:
             else:
                 p.landed += 1
                 if p.landed > 8000 / TICK_MS:          # uneaten food dissolves
-                    self.game.return_food(p.food)
+                    self.game.return_food(p.food, p.paid)
                     self.take_pellet(p)
         if self.machine:
             self.machine.tick()
@@ -1201,7 +1239,8 @@ class App:
             m.add_command(label=f"Put {g.DECOR[decor][0].lower()} away", command=lambda: self.show_decor(decor, False))
             if decor in g.DECOR_EFFECTS:
                 on = game.decor_works(decor)
-                m.add_command(label=f"{g.DECOR_EFFECTS[decor][2]}: {'switch off' if on else 'switch on'}", command=lambda: self.set_decor_effect(decor, not on))
+                m.add_command(label=f"{g.DECOR_EFFECTS[decor][2]}: {'switch off' if on else 'switch on'}", command=lambda: self.set_decor_effect(decor, not on),
+                              state="normal" if on or len(game.decor_working) < g.MAX_DECOR_EFFECTS else "disabled")
             m.add_separator()
         if fish and self.invasion.open():
             row = next((r for r in self.invasion.choices(time.time()) if r[0] is fish.pet), None)
@@ -1628,7 +1667,10 @@ class App:
         if self.game.buy(key):
             self.sfx("buy")
             self.sync_shop()
-            if key in g.FLOATING:
+            waits = key in g.DECOR and self.game.decor_waits(key)
+            if waits:
+                self.say(f"{g.DECOR[key][0]}: {waits}.\nSwap it in the shop, under Decor.", 6)
+            elif key in g.FLOATING:
                 self.say(f"{g.DECOR[key][0]}!\nDrag it anywhere in the water.", 5)
             elif key == "autofeeder":
                 self.say("Auto feeder!\nDrag it where you like. Put away,\nit still feeds your fish.", 6)
@@ -1956,6 +1998,13 @@ class App:
             self.persist()
             self.refresh_my_fish()
 
+    def claim_milestones(self, key=None):
+        """The reward for one milestone of the Collection, or for all that are ready."""
+        if self.game.claim_rewards(key):
+            self.chime("gold")
+            self.persist()
+            self.refresh_my_fish()
+
     def set_auto_breed(self):
         self.game.auto_breed = self.auto_choice.get()
         self.auto_at = 0.0
@@ -2065,6 +2114,7 @@ class App:
         """Goals you have just reached, and mail from those that left.  They wait until what is said has been read."""
         if self.game.sandbox or self.busy() or now < self.bubble_until:
             return
+        shut = [k for k, goal in g.TROPHY_DECOR.items() if goal not in self.game.stars and k not in self.game.owned]
         found = legacy.new_stars(self.game)
         if found:
             due, have = legacy.reached(self.game), legacy.stars(self.game)
@@ -2073,6 +2123,9 @@ class App:
                 text += f"\nIt is a {legacy.RANKS[due][0]} now!\n(Open menu > Quests > Aquarium rank)"
             elif due + 1 < len(legacy.RANKS):
                 text += f"\n{have} of {legacy.RANKS[due + 1][1]} for a {legacy.RANKS[due + 1][0]}"
+            opened = [g.DECOR[k][0] for k in shut if g.TROPHY_DECOR[k] in self.game.stars]
+            if opened:
+                text += f"\nNew in the shop: {', '.join(opened)}"
             self.persist()
             self.sfx("star")
             self.say(text, 7)
@@ -2154,6 +2207,12 @@ class App:
         for s in swimmers:
             self.art_for(g.Pet(genes.type_of(s["genes"]), "", genome=s["genes"]))
 
+    def paint_first(self, swimmers):
+        """They are about to be seen, in this order: everything else can wait."""
+        self.paint_field(swimmers)
+        arts = ["painted/" + genes.art_id(s["genes"]) for s in swimmers]
+        self.waiting = {**{art: self.waiting[art] for art in arts if art in self.waiting}, **self.waiting}
+
     def racing(self):
         return bool(self.heat and self.heat.alive() and not self.heat.done)
 
@@ -2191,6 +2250,7 @@ class App:
         if result:
             self.persist()
             if not self.hidden and all("cards" in r for r in self.game.shows[n]["rivals"]):
+                self.paint_first(self.game.shows[n]["rivals"])
                 self.pageant = pageant.Pageant(self, self.game.shows[n], result)
                 self.refresh_my_fish()
                 return result
@@ -2403,12 +2463,14 @@ class App:
         self.breed_alone(now)
         if not self.game.sandbox:
             new = self.game.discover()
-            paid = self.game.claim_rewards()
+            ready = self.game.ready_rewards()
+            fresh = [(what, coins) for key, what, coins in ready if key not in self.reached]
+            self.reached = {key for key, *_ in ready}
             lines = ["New in your Collection book:\n" + ", ".join(new)] if new else []
-            if paid:
-                what = paid[0][0] if len(paid) == 1 else f"{len(paid)} milestones"
-                lines.append(f"Reward for {what}: +{sum(coins for _, coins in paid)} coins!")
-                self.persist()
+            if fresh:
+                what = fresh[0][0] if len(fresh) == 1 else f"{len(fresh)} milestones"
+                lines.append(f"Reward for {what}: {sum(coins for _, coins in fresh)} coins to claim!\n(Open menu > Collection > Rewards)")
+                self.refresh_my_fish()
             if lines:
                 self.say("\n".join(lines), 6)
         if self.game.finished and now >= self.bubble_until:       # let what you just did be read first
@@ -2583,6 +2645,7 @@ def demo(app):
     """Scripted try-out for testing: everything bought, five hungry fish, pellets and coins."""
     game = app.game
     game.owned |= set(g.CATALOG) - {"autofeeder"}     # it would feed them before you see them eat
+    game.trim_decor()
     game.coins = 999
     del game.fish[1:]
     game.fish[0].shown = True

@@ -152,6 +152,8 @@ class GameMenu(pages.Pictures):
         self.allow_photo()
         self.seal = self.body.create_image(0, 0, image=paper.art(app, "seal"), state="hidden")      # a reward is waiting to be claimed
         self.body.tag_bind(self.seal, "<Button-1>", lambda e: self.nav["Quests"].invoke())
+        self.album_seal = self.body.create_image(0, 0, image=paper.art(app, "seal"), state="hidden")      # the same, in the Collection
+        self.body.tag_bind(self.album_seal, "<Button-1>", lambda e: self.open_rewards())
         self.coins = Piece(self, "tag", RIBBONS["tag"], font=("Segoe UI", -16, "bold"), fill="#2f2408", text_at=(38, 18))
         self.sandbox = Piece(self, "plaque", RIBBONS["plaque"], command=lambda: app.set_sandbox(not app.game.sandbox))
         self.close = Piece(self, "close", RIBBONS["close"], command=self.win.destroy)
@@ -234,7 +236,7 @@ class GameMenu(pages.Pictures):
         return (self.page, self.tab, self.spread, self.wish, len(game.book["combos"]), game.sandbox, afford, tuple(sorted(game.bought.items())), len(game.fish), game.capacity,
                 tuple(sorted(game.owned)), tuple(sorted(game.food.items())), tuple(sorted(game.packs.items())), tuple(sorted(game.snacks.items())), tuple(id(o) for o in game.daily),
                 (game.daily_background or {}).get("key"), game.restocked, game.size, game.hostile, game.invaders, game.sound, game.sfx, game.hotkey, game.food_key,
-                game.show_names, game.surprises, game.auto_breed, tuple(sorted(game.helpers)), tuple(game.decor_out), tuple(sorted(game.decor_off)), game.feeder_out, game.theme_mode, len(game.backgrounds))
+                game.show_names, game.surprises, game.auto_breed, tuple(sorted(game.helpers)), tuple(game.decor_out), tuple(sorted(game.decor_off)), tuple(k for k in g.TROPHY_DECOR if game.decor_lock(k)), game.feeder_out, game.theme_mode, len(game.backgrounds))
 
     def refresh(self, force=False):
         game = self.app.game
@@ -254,12 +256,22 @@ class GameMenu(pages.Pictures):
         self.body.coords(self.seal, x + 126, y + 22)
         self.body.itemconfig(self.seal, state="normal" if (game.unpaid or legacy.reached(game) > game.rank) and not game.sandbox else "hidden")
         self.body.tag_raise(self.seal)
+        x, y = self.nav["Collection"].at
+        self.body.coords(self.album_seal, x + 150, y + 10)        # a longer word: beside it
+        self.body.itemconfig(self.album_seal, state="normal" if game.ready_rewards() else "hidden")
+        self.body.tag_raise(self.album_seal)
         if not self.app.training():                          # it would give away how the session ends
             count = f"  ({waiting})" if waiting else ""
             self.nav["My fish"].config(text="My fish" + count)
             if "care" in self.tabs:
                 self.tabs["care"].config(text="Fish care" + count)
         self.hang_pictures()
+
+    def open_rewards(self):
+        """The Collection, where there is something to claim."""
+        self.album = "rewards"
+        self.show("book")
+        self.refresh(force=True)             # it may have been open on another tab
 
     def redraw(self):
         """Build the page out of sight, then swap it in, so the old one never blinks away."""
@@ -331,7 +343,7 @@ class GameMenu(pages.Pictures):
         return made
 
     def cards(self, items, across=2):
-        """items: (title, detail, button text, command, enabled, picture, and maybe the (text, command) of a second button), laid out over both pages, and as
+        """items: (title, detail, button text, command, enabled, picture, and maybe the (text, command, enabled) of a second button), laid out over both pages, and as
         many more as it takes.  The picture is an image, a text, or (fish, stage) for one that may still
         have to be painted."""
         each = across * ROWS
@@ -394,8 +406,8 @@ class GameMenu(pages.Pictures):
                 row = tk.Frame(box, bg=box["bg"])
                 row.pack(fill="x", side="bottom")
                 button(row, text, command, enabled).pack(fill="x", side="left", expand=True)
-                for more, also in pic[1:]:
-                    button(row, more, also, gold=False).pack(fill="x", side="left", expand=True, padx=(4, 0))
+                for more, also, can in pic[1:]:
+                    button(row, more, also, can, gold=False).pack(fill="x", side="left", expand=True, padx=(4, 0))
         for c in range(across):
             grid.columnconfigure(c, weight=1, uniform="card")
         return grid
@@ -413,6 +425,24 @@ class GameMenu(pages.Pictures):
         folder = paths.art_dir(f"types/{kind}")
         stage = "adult" if os.path.isdir(os.path.join(folder, "adult")) else "baby"
         return self.fit(("type", kind), os.path.join(folder, stage, "swim_0.png"))
+
+    def silhouette(self, kind, colour="#16110f"):
+        """Only the shape of a type, for one that nobody has seen the colours of yet."""
+        key = "outline", kind, colour
+        if key not in self.pics:
+            source = self.type_art(kind)
+            shape = tk.PhotoImage(master=self.win, width=source.width(), height=source.height())
+            for y in range(source.height()):
+                run = None
+                for x in range(source.width() + 1):
+                    there = x < source.width() and not source.transparency_get(x, y)
+                    if there and run is None:
+                        run = x
+                    elif not there and run is not None:
+                        shape.put(colour, to=(run, y, x, y + 1))
+                        run = None
+            self.pics[key] = shape
+        return self.pics[key]
 
     @staticmethod
     def item_file(name):
@@ -440,7 +470,8 @@ class GameMenu(pages.Pictures):
 
     def shop_page(self):
         app, game = self.app, self.app.game
-        self.title("Shop", "New fish arrive every day.")
+        self.title("Shop", "New fish arrive every day." if self.tab != "decor" else
+                   f"{len(game.decor_out)} of {g.MAX_DECOR} in the tank, {len(game.decor_working)} of {g.MAX_DECOR_EFFECTS} effects on.")
         self.tab_bar(TABS, self.tab, self.pick_tab)
         if self.tab == "wish":
             self.wish_page()
@@ -472,10 +503,10 @@ class GameMenu(pages.Pictures):
                 have = sum(p.kind == kind for p in game.fish)
                 items.append((called, f"you have {have}" if have else "colours are a surprise",
                               f"Buy  -  {price} coins", lambda k=kind: app.buy_fish(k), coins >= price,
-                              self.type_art(kind)))
+                              self.silhouette(kind)))
             items.append(("Mystery Fish", "a baby that shows what it is when it grows up",
                           f"Buy  -  {g.MYSTERY_PRICE} coins", lambda: app.buy_fish(g.MYSTERY),
-                          coins >= game.price(g.MYSTERY), self.type_art(g.MYSTERY)))
+                          coins >= game.price(g.MYSTERY), self.silhouette(g.MYSTERY)))
         elif self.tab == "food":
             for kind, (called, price, pieces, effect) in ((k, t) for k, t in g.TREATS.items() if k not in g.FOUND):
                 have = f"  -  you have {game.food[kind]}" if kind in game.food else ""
@@ -492,14 +523,18 @@ class GameMenu(pages.Pictures):
                               f"Buy  -  {price} coins" if left else "Sold out today",
                               lambda k=kind: app.buy_snack(k), coins >= price and left > 0, self.item_art(kind)))
         elif self.tab == "decor":
+            room, free = len(game.decor_out) < g.MAX_DECOR, len(game.decor_working) < g.MAX_DECOR_EFFECTS
             for kind, (called, price) in g.DECOR.items():
                 if kind in game.owned:
                     out = kind in game.decor_out
                     gym, works = kind in g.GYM, game.decor_works(kind)
                     note = (("" if out else ", once it is back") if gym else "  -  switched off" if not works else "" if out else ", also while put away")
                     items.append((called, game.decor_words(kind) + note, "Put away" if out else "Put back",
-                                  lambda k=kind, on=not out: app.show_decor(k, on), True, self.item_art(kind),
-                                  *([] if gym else [("Effect off" if works else "Effect on", lambda k=kind, on=not works: app.set_decor_effect(k, on))])))
+                                  lambda k=kind, on=not out: app.show_decor(k, on), out or room, self.item_art(kind),
+                                  *([] if gym else [("Effect off" if works else "Effect on", lambda k=kind, on=not works: app.set_decor_effect(k, on), works or free)])))
+                elif game.decor_lock(kind):
+                    items.append((called, f"{game.decor_words(kind)}.  {game.decor_lock(kind)} first.", f"Locked  -  {price} coins",
+                                  None, False, self.item_art(kind)))
                 elif kind not in g.GIFTS:                    # those come with the aquarium's rank
                     items.append((called, game.decor_words(kind), f"Buy  -  {price} coins",
                                   lambda k=kind: app.buy(k), coins >= price, self.item_art(kind)))
@@ -545,7 +580,7 @@ class GameMenu(pages.Pictures):
         price = game.wish_price(kind, pattern)
         label(self.left, "Choose the type and the pattern. It arrives as a juvenile; its exact colours are a surprise.", fg=SOFT, anchor="w",
               justify="left", wraplength=440).pack(fill="x", pady=(0, 6))
-        self.photo_print(self.left, self.type_art(kind)).pack()
+        self.photo_print(self.left, self.silhouette(kind)).pack()
         box = tk.Frame(self.left, bg=PAPER)
         box.pack(fill="x")
         row = tk.Frame(box, bg=PAPER)

@@ -132,7 +132,7 @@ class Training:
         self.menu, self.app = menu, menu.app
         label(parent, f"A session costs coins and {contest.TRAIN_COST} stamina, which comes back by itself (empty to full in "
               f"{contest.RECOVER // 3600} hours). A fish in good condition and mood learns more. One that is not up to it "
-              "can fail, and may even end up unwell.", fg=SOFT, font=SMALL, anchor="w", justify="left", wraplength=440).pack(fill="x", pady=(0, 10))
+              "can fail, and may even end up unwell. Each fish has a limit that no training takes it past; its babies often have a higher one.", fg=SOFT, font=SMALL, anchor="w", justify="left", wraplength=440).pack(fill="x", pady=(0, 10))
         snapshot(self.app, parent, art(self.app, "gym"), 436, 230, (110, 90))
         self.news = label(parent, fg=AMBER, font=BOLD, anchor="w", justify="left", wraplength=440)
         self.news.pack(fill="x", pady=(12, 0))
@@ -146,13 +146,14 @@ class Training:
 
     def refresh(self):
         game, now = self.app.game, time.time()
-        pets = [p for p in game.own if p.stage != "baby"]
+        pets = [p for p in game.tank if p.stage != "baby"]
+        away = not pets and any(p.stage != "baby" for p in game.own)
         busy = self.app.training()
         if not busy:                             # not before you have seen it
             self.news.config(text=self.app.trained)
         helping = [text for what, _, text in game.effects if what in ("rest", "training") or what in contest.STATS]
         self.wall.config(text=f"Your wallpaper and decorations: {'. '.join(helping)}." if helping else "")
-        state = busy, tuple(game.snacks.items()), tuple((id(p), p.name, tuple(p.stats.values()), stamina_text(game, p, now), form_text(game, p, now),
+        state = busy, away, tuple(game.snacks.items()), tuple((id(p), p.name, tuple(p.stats.values()), stamina_text(game, p, now), form_text(game, p, now),
                              contest.why_not_train(game, p, now), p.elder,
                              tuple(game.coins >= contest.train_price(game, p, s) for s in contest.STATS)) for p in pets)
         if state == self.shown:
@@ -160,14 +161,17 @@ class Training:
         self.shown = state
         clear(self.body)
         if not pets:
-            label(self.body, "No fish old enough to train yet.", pady=20).pack()
+            label(self.body, "None of your grown fish are in the tank right now." if away else "No fish old enough to train yet.", pady=20).pack()
         if busy:                                 # the numbers would give away how it ends
             label(self.body, "A session is on...", pady=30).pack()
             return
         for pet in pets:
             why = contest.why_not_train(game, pet, now)
             box = card(self.body)
-            label(box, f"{pet.name} {pet.sign}", font=BOLD, anchor="w").pack(fill="x")
+            top = tk.Frame(box, bg=CARD)
+            top.pack(fill="x")
+            label(top, f"Can reach {pet.cap}", fg=SEA, font=SMALL).pack(side="right")
+            label(top, f"{pet.name} {pet.sign}", font=BOLD, anchor="w").pack(fill="x")
             label(box, stamina_text(game, pet, now), fg=SOFT, font=SMALL, anchor="w").pack(fill="x")
             label(box, form_text(game, pet, now), fg=SOFT, font=SMALL, anchor="w").pack(fill="x")
             if why:
@@ -181,8 +185,8 @@ class Training:
             row = tk.Frame(box, bg=CARD)
             row.pack(fill="x")
             for stat in contest.STATS:
-                price, full = contest.train_price(game, pet, stat), pet.stats[stat] >= contest.STAT_CAP
-                button(row, f"{stat.title()} {pet.stats[stat]}\n" + ("at its best" if full else f"{price} coins"),
+                price, full = contest.train_price(game, pet, stat), pet.stats[stat] >= pet.cap
+                button(row, f"{stat.title()} {pet.stats[stat]}\n" + ("at its limit" if full else f"{price} coins"),
                        lambda p=pet, s=stat: self.train(p, s),
                        not why and not full and game.coins >= price).pack(side="left", padx=(0, 4))
             snack_row(self.app, box, pet, now, self.refresh)
