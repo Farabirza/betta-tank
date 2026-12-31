@@ -22,7 +22,7 @@ def form_text(game, pet, now):
 def risk_text(game, pet, now):
     """(what could go wrong in training today, the colour to say it in)"""
     condition, mood = contest.form(game, pet, now)
-    risk = round(100 * contest.train_risk(condition, mood))
+    risk = round(100 * contest.train_risk(condition, mood, pet))
     if not risk:
         return "Ready to train: nothing can go wrong today.", GOOD
     if condition > contest.UNFIT:
@@ -41,11 +41,11 @@ def snack_row(app, box, pet, now, done):
         return
     row = tk.Frame(box, bg=CARD)
     row.pack(fill="x", pady=(4, 0))
-    label(row, "Stamina:", fg=SOFT, font=SMALL).pack(side="left", padx=(0, 4))
-    for kind, (name, _, gain, _) in g.SNACKS.items():
-        if kind in app.game.snacks:
-            button(row, f"{name} +{gain} ({app.game.snacks[kind]})",
-                   lambda k=kind: (app.give_snack(pet, k), done()), gold=False).pack(side="left", padx=(0, 3))
+    label(row, "Stamina:", fg=SOFT, font=SMALL).grid(row=0, column=0, padx=(0, 4))
+    for n, kind in enumerate(k for k in g.SNACKS if k in app.game.snacks):         # two in a row: more don't fit
+        name, _, gain, _ = g.SNACKS[kind]
+        button(row, f"{name} +{gain} ({app.game.snacks[kind]})",
+               lambda k=kind: (app.give_snack(pet, k), done()), gold=False).grid(row=n // 2, column=1 + n % 2, sticky="ew", padx=(0, 3), pady=(0, 3))
 
 
 def trophy_text(pet):
@@ -104,7 +104,7 @@ def prize_line(parent, place, coins):
 
 
 def stats_text(pet, stats=contest.STATS):
-    return "   ".join(f"{s.title()} {pet.stats[s]}" for s in stats)
+    return "   ".join(f"{s.title()} {pet.stats[s]}" + (f" +{more}" if (more := contest.lift(pet, s)) else "") for s in stats)
 
 
 def entrant(page, pet, why, now, verb, enter, stats=contest.STATS):
@@ -153,7 +153,7 @@ class Training:
             self.news.config(text=self.app.trained)
         helping = [text for what, _, text in game.effects if what in ("rest", "training") or what in contest.STATS]
         self.wall.config(text=f"Your wallpaper and decorations: {'. '.join(helping)}." if helping else "")
-        state = busy, away, tuple(game.snacks.items()), tuple((id(p), p.name, tuple(p.stats.values()), stamina_text(game, p, now), form_text(game, p, now),
+        state = busy, away, tuple(game.snacks.items()), tuple((id(p), p.name, tuple(p.stats.values()), "seagrape" in p.buffs, stamina_text(game, p, now), form_text(game, p, now),
                              contest.why_not_train(game, p, now), p.elder,
                              tuple(game.coins >= contest.train_price(game, p, s) for s in contest.STATS)) for p in pets)
         if state == self.shown:
@@ -243,7 +243,7 @@ class Tournament:
         for place, coins in zip(("Gold", "Silver", "Bronze"), prizes):
             prize_line(self.about, place, game.prize(coins))
         self.menu.heading(self.body, "Who will you send in?")
-        adults = sorted((p for p in game.own if p.stage == "adult"), key=lambda p: -sum(p.stats.values()))
+        adults = sorted((p for p in game.own if p.stage == "adult"), key=lambda p: -sum(contest.fit(p).values()))
         if not adults:
             label(self.body, "Only adult fish can enter. Keep feeding!", pady=20).pack()
         for pet in adults:
@@ -307,7 +307,7 @@ class Races:
             state = "racing"
         else:
             state = (self.level, tuple(game.snacks.items()), game.races, tuple(game.rivals), self.app.raced, tuple(
-                (id(p), p.name, p.race_rank, tuple(p.stats.values()), stamina_text(game, p, now), form_text(game, p, now),
+                (id(p), p.name, p.race_rank, tuple(contest.fit(p).values()), stamina_text(game, p, now), form_text(game, p, now),
                  races.why_not_race(game, p, self.level, now)) for p in game.own))
         if state == self.shown:
             return
@@ -341,7 +341,7 @@ class Races:
             label(self.body, text, fg=SOFT, font=SMALL, anchor="w", justify="left", wraplength=430).pack(fill="x")
         self.menu.heading(self.body, "Who will you send in?")
         adults = sorted((p for p in game.own if p.stage == "adult"),
-                        key=lambda p: -sum(p.stats[s] * w for s, w in weights.items()))
+                        key=lambda p: -sum(contest.fit(p)[s] * w for s, w in weights.items()))
         if not adults:
             label(self.body, "Only adult fish can enter. Keep feeding!", pady=20).pack()
         for pet in adults:

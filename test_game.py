@@ -49,13 +49,25 @@ class Extras(unittest.TestCase):
         pet.nature = nature
         return game, pet
 
-    def test_orders_fill_once_a_day_and_wait_for_you(self):
+    def test_orders_are_new_every_day_and_once_a_day_when_you_ask(self):
         game = g.Game(0)
         self.assertTrue(game.refresh_orders(0))
         self.assertEqual(len(game.orders), g.ORDERS)
         first = list(game.orders)
-        self.assertFalse(game.refresh_orders(3 * 86400))         # nothing expires
+        self.assertFalse(game.refresh_orders(60))                # the same day
         self.assertEqual(game.orders, first)
+        self.assertTrue(game.refresh_orders(86400))
+        self.assertEqual((len(game.orders), [o for o in game.orders if o in first]), (g.ORDERS, []))
+        second = list(game.orders)
+        del game.orders[0]                                       # one was filled
+        self.assertTrue(game.swap_orders(86400))
+        self.assertEqual((len(game.orders), second[1] in game.orders), (g.ORDERS, False))
+        third = list(game.orders)
+        self.assertFalse(game.swap_orders(86460) or game.refresh_orders(86460))
+        self.assertEqual(game.orders, third)
+        self.assertTrue(game.swap_orders(2 * 86400))
+        game.set_sandbox(True)
+        self.assertFalse(game.swap_orders(3 * 86400))
 
     def test_delivering_pays_more_than_selling_and_takes_the_fish(self):
         game = g.Game(0)
@@ -82,13 +94,6 @@ class Extras(unittest.TestCase):
         game.release(game.fish[0])
         self.assertEqual(game.fill_order(pet, order), 0)
         self.assertEqual((game.fish, game.orders, game.coins), ([pet], [order], 0))
-
-    def test_one_order_a_day_can_be_turned_down(self):
-        game = g.Game(0)
-        game.refresh_orders(0)
-        self.assertTrue(game.skip_order(game.orders[0], 0))
-        self.assertFalse(game.skip_order(game.orders[0], 60))
-        self.assertTrue(game.skip_order(game.orders[0], 2 * 86400))
 
     def test_collection_rewards_pay_once(self):
         game = g.Game(0)
@@ -218,14 +223,16 @@ class Extras(unittest.TestCase):
         path = os.path.join(folder.name, "save.json")
         game = g.Game(0)
         game.refresh_orders(0)
+        game.swap_orders(0)
         game.fish[0].love, game.claimed, game.surprises = 70, {"types5"}, False
         game.save(path)
         back = g.Game.load(path, 0)
         self.assertEqual((back.orders, back.orders_day, back.fish[0].love, back.claimed, back.surprises),
                          (game.orders, game.orders_day, 70, {"types5"}, False))
+        self.assertFalse(back.swap_orders(60))
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
-        for key in ("orders", "orders_day", "skip_day", "claimed", "surprises"):
+        for key in ("orders", "orders_day", "swap_day", "claimed", "surprises"):
             del data[key]
         with open(path, "w", encoding="utf-8") as f:
             json.dump(data, f)
@@ -799,6 +806,7 @@ class FishShows(unittest.TestCase):
     def adult(self, game, genome):
         pet = game.new_fish(g.BRED, genome)
         pet.xp, pet.hunger = g.STAGES[-1][1], 0.0
+        pet.caps = dict.fromkeys(contest.STATS, 88)                # grade C: it changes no price
         return pet
 
     def test_a_show_has_a_theme_and_the_same_rivals_all_day(self):
@@ -1862,7 +1870,7 @@ class SnacksAndWalls(unittest.TestCase):
             path = os.path.join(folder, "save.json")
             game.save(path)
             back = g.Game.load(path, 1000)
-        self.assertEqual((back.snacks, back.packs_left("caviar")), ({"wafer": 3, "krill": 2, "caviar": 1}, 0))
+        self.assertEqual((back.snacks, back.packs_left("caviar")), ({"wafer": 3, "tubifex": 3, "krill": 2, "caviar": 1}, 0))
         back.refresh_daily(1000 + 2 * 86400)
         self.assertEqual(back.packs_left("caviar"), 1)
 
@@ -1871,11 +1879,11 @@ class SnacksAndWalls(unittest.TestCase):
         game.snacks = {"wafer": 1, "caviar": 2}
         self.assertEqual(game.give_snack(pet, "wafer", 1000), 0)          # rested already
         pet.stamina, pet.stamina_at = 10.0, 1000
-        self.assertEqual((game.give_snack(pet, "wafer", 1000), contest.stamina(pet, 1000)), (25, 35))
+        self.assertEqual((game.give_snack(pet, "wafer", 1000), contest.stamina(pet, 1000)), (10, 20))
         pet.ill = True
         self.assertEqual(game.give_snack(pet, "caviar", 1000), 0)
         pet.ill = False
-        self.assertEqual((game.give_snack(pet, "caviar", 1000), contest.stamina(pet, 1000)), (65, 100))
+        self.assertEqual((game.give_snack(pet, "caviar", 1000), contest.stamina(pet, 1000)), (80, 100))
         self.assertEqual((game.snacks, game.give_snack(pet, "krill", 1000)), ({"caviar": 1}, 0))
 
     def test_every_wallpaper_does_something(self):

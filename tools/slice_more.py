@@ -24,6 +24,7 @@ from slice_decor import sway  # noqa: E402
 
 ITEMS = items.ITEMS
 DECOR = {"island": .36, "lantern": .28, "lily": .36, "wreck": .44, "driftwood": .44, "amphora": .42}     # as on the sheet
+RIM = .45                                # of the island: no roots above it
 FLOATING = ("island", "lantern", "lily")
 PRAWN = .285                             # of its sheet
 MUD = ((14, 11, 16), (44, 34, 38), (84, 66, 54), (134, 110, 78), (196, 174, 130))        # the wild crab, dark to light
@@ -37,6 +38,35 @@ def dangle(img, reach, n, top):
     for y, row in enumerate(a):
         down = max(0.0, (y - still) / (img.height - still))
         out[y] = np.roll(row, round(reach * down ** 1.2 * math.sin(math.tau * n / 16 - 1.6 * down)), axis=0)
+    return Image.fromarray(out)
+
+
+def hang(img, reach, n):
+    """The island: the rock and its tree stay as they are, and only the thin roots under its rim swing, each from where it grows."""
+    a = np.array(img)
+    solid = a[..., 3] > 0
+    core = solid
+    for _ in range(3):                                          # what is thin is gone after this
+        core = ~sheets.neighbours(~core)
+    body = items.largest(core)
+    for _ in range(4):
+        body = sheets.neighbours(body)
+    loose = solid & ~body
+    loose[:round(img.height * RIM)] = False
+    out = a.copy()
+    out[loose] = 0
+    columns = np.nonzero(loose.any(0))[0]
+    for group in np.split(columns, np.nonzero(np.diff(columns) > 5)[0] + 1):     # one root, or a few side by side
+        part = np.zeros_like(loose)
+        part[:, group[0]:group[-1] + 1] = loose[:, group[0]:group[-1] + 1]
+        rows = np.nonzero(part.any(1))[0]
+        top, long = rows[0], max(rows[-1] - rows[0], 1)
+        for y in rows:
+            down = (y - top) / long
+            push = round(reach * down * math.sin(math.tau * n / 16 - 1.2 * down + group[0] / 40))
+            for x in np.nonzero(part[y])[0]:
+                if 0 <= x + push < img.width and not out[y, x + push, 3]:        # behind the rock
+                    out[y, x + push] = a[y, x]
     return Image.fromarray(out)
 
 
@@ -55,7 +85,7 @@ def decorations():
             wide.paste(img, (6, 0))
             img = wide
             for i in range(16):
-                arena.save(os.path.join(ITEMS, f"{kind}_{i}"), dangle(img, 6, i, {"island": .62, "lantern": .74, "lily": .38}[kind]))
+                arena.save(os.path.join(ITEMS, f"{kind}_{i}"), hang(img, 4, i) if kind == "island" else dangle(img, 6, i, {"lantern": .74, "lily": .38}[kind]))
         arena.save(os.path.join(ITEMS, kind), img)
         print(kind, img.size)
 

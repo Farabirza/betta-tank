@@ -156,23 +156,26 @@ class FishInfo:
         if callable(value):
             self.live.append(lambda: shown.config(text=value()))
 
-    def stat(self, name, value, cap):
-        """One of its stats, as a bar with a line at the fish's own cap, and the numbers behind it."""
+    def stat(self, name, value, cap, lift):
+        """One of its stats, as a bar with a line at the fish's own cap (None: a secret), and the numbers behind it.
+        lift: what food adds to it for now, in gold."""
         row = tk.Frame(self.info, bg=PAPER)
         row.pack(fill="x", pady=1)
         label(row, name, fg=SOFT, font=SMALL, width=12, anchor="w").pack(side="left")
-        shown = label(row, font=BOLD, width=8, anchor="e")
+        shown = label(row, font=BOLD, width=12, anchor="e")
         shown.pack(side="right")
         box = tk.Canvas(row, height=9, width=10, bg=CARD, highlightthickness=1, highlightbackground=INK)
         box.pack(side="left", fill="x", expand=True)
+        extra = box.create_rectangle(0, 0, 0, 12, outline="", fill=GOLD)
         fill = box.create_rectangle(0, 0, 0, 12, outline="", fill=SEA)
         mark = box.create_line(0, 0, 0, 12, fill=INK, width=2)
 
         def update(event=None):
             wide = (box.winfo_width() - 2) / contest.STAT_CAP
             box.coords(fill, 0, 0, 1 + wide * value(), 12)
-            box.coords(mark, wide * cap, 0, wide * cap, 12)
-            shown.config(text=f"{value()} / {cap}")
+            box.coords(extra, 0, 0, 1 + wide * (value() + lift()), 12)
+            box.coords(mark, wide * (cap or -9), 0, wide * (cap or -9), 12)
+            shown.config(text=f"{value()}{f' +{lift()}' if lift() else ''} / {cap or '?'}")
 
         box.bind("<Configure>", update)
         self.live.append(update)
@@ -204,7 +207,11 @@ class FishInfo:
             hearts.pack(side="right", anchor="s", pady=(0, 4))
             self.live.append(lambda: hearts.show(pet.hearts))
         label(head, f"{pet.name} {pet.sign}", font=("Segoe Print", -24, "bold"), anchor="w", pady=0).pack(side="left")
-        label(self.info, pet.type_name, fg=SOFT, anchor="w", justify="left", wraplength=self.wide).pack(fill="x")
+        row = tk.Frame(self.info, bg=PAPER)
+        row.pack(fill="x")
+        if not game.sandbox and not pet.hidden:
+            tk.Label(row, text=f"Grade {pet.grade}", bg=paper.GRADES[pet.grade], fg="#ffffff", font=BOLD, padx=8, pady=0).pack(side="right", anchor="n")
+        label(row, pet.type_name, fg=SOFT, anchor="w", justify="left", wraplength=self.wide - 110).pack(side="left")
 
         self.section("Growth")
         self.bar(lambda: self.growth(pet)[0], lambda: self.growth(pet)[1])
@@ -237,7 +244,7 @@ class FishInfo:
         if not game.sandbox:
             self.section("Competition")
             for stat in contest.STATS:
-                self.stat(stat.title(), lambda s=stat: pet.stats[s], pet.caps[stat])
+                self.stat(stat.title(), lambda s=stat: pet.stats[s], None if pet.hidden else pet.caps[stat], lambda s=stat: contest.lift(pet, s))
             self.line("From play", lambda: f"{pet.played[1] if pet.played[0] == contest.today(time.time()) else 0} of {g.GYM_DAY} points today")
             self.line("Condition", lambda: contest.CONDITIONS[contest.form(game, pet, time.time())[0]][0])
             self.line("Mood", lambda: contest.MOODS[contest.form(game, pet, time.time())[1]][0])
@@ -458,8 +465,9 @@ class MyFish(FishInfo):
                 self.tree.delete(row)
         for index, (row, p) in enumerate(self.pets.items()):
             where = "in care" if p.care_until else "in the tank" if p.shown else "put away"
+            grade = "" if game.sandbox or p.hidden else f"{p.grade}  \u2022  "
             kw = {"text": f"{p.name} {p.sign}\n{p.type_name}", "image": self.thumb(p),
-                  "values": (f"{'Fry' if p.fry > 0 else p.stage.title() if game.sandbox or not p.elder else 'Ready to go' if p.leaving else 'Elder'}\n{p.mood}, {where}",)}
+                  "values": (f"{grade}{'Fry' if p.fry > 0 else p.stage.title() if game.sandbox or not p.elder else 'Ready to go' if p.leaving else 'Elder'}\n{p.mood}, {where}",)}
             now = kw["text"], str(kw["image"]), kw["values"]
             if not self.tree.exists(row):
                 self.tree.insert("", index, iid=row, **kw)
@@ -650,7 +658,7 @@ class Quests:
         game, now = self.app.game, time.time()
         game.refresh_quests(now)
         matching = [[p for p in game.own if game.matches(p, o)] for o in game.orders]
-        state = (tuple(game.steps.items()), tuple(map(id, game.unpaid)), tuple((q["kind"], q["have"]) for q in game.quests), tuple(id(o) for o in game.orders), game.can_skip(now), tuple(game.helpers),
+        state = (tuple(game.steps.items()), tuple(map(id, game.unpaid)), tuple((q["kind"], q["have"]) for q in game.quests), tuple(id(o) for o in game.orders), game.can_swap(now), tuple(game.helpers),
                  tuple(tuple((id(p), p.name, game.order_pay(p, o), game.can_spare(p)) for p in pets)
                        for o, pets in zip(game.orders, matching)))
         if state == self.shown:
@@ -661,11 +669,13 @@ class Quests:
         self.earlier()
         self.today()
         self.first_steps()
-        self.menu.heading(self.wanted, "Customer requests", "Deliver a healthy adult for its sell value plus a bonus. No rush: they wait for you.")
+        self.menu.heading(self.wanted, "Customer requests", "Deliver a healthy adult for its sell value plus a bonus. New requests every day.")
+        fresh = game.can_swap(now)
+        button(self.wanted, "Refresh requests (1 a day)" if fresh else "Refreshed for today", self.swap, fresh, gold=False).pack(anchor="w", pady=(0, 8))
         if not game.orders:
-            label(self.wanted, "No requests left. A new one comes tomorrow.", pady=10).pack()
+            label(self.wanted, "No requests left. Refresh, or come back tomorrow." if fresh else "No requests left. New ones come tomorrow.", pady=10).pack()
         for order, pets in zip(game.orders, matching):
-            self.card(order, pets, game.can_skip(now))
+            self.card(order, pets)
         self.body.update_idletasks()
         room = self.canvas.master.winfo_height() - self.body.winfo_reqheight()
         self.drawn.place_forget() if room < 160 else self.drawn.place(relx=.5, rely=1, anchor="s")
@@ -734,7 +744,7 @@ class Quests:
                 "train": "Under Competition > Training, with a fish that has just eaten.",
                 "crab": "Click it before your collector chases it off."}.get(kind, "")
 
-    def card(self, order, pets, can_skip):
+    def card(self, order, pets):
         game = self.app.game
         slip = tk.Frame(self.wanted, bg=PAPER)
         slip.pack(fill="x", padx=(0, 8), pady=(0, 10))
@@ -760,11 +770,11 @@ class Quests:
             can_go = game.can_spare(pet)
             button(box, f"Deliver {pet.name} {pet.sign}  -  {game.order_pay(pet, order)} coins",
                    lambda p=pet: mytank.confirm_order(self.app, p, order), can_go).pack(anchor="w", pady=(6, 0))
-        button(box, "Ask for another (1 a day)", lambda: self.skip(order), can_skip, gold=False).pack(anchor="e", pady=(8, 0))
 
-    def skip(self, order):
-        self.app.skip_order(order)
+    def swap(self):
+        self.app.swap_orders()
         self.refresh()
+
 
 
 class Wallpapers:
@@ -1142,10 +1152,10 @@ class Show:
             cell = card(frame, on, 5, 4)
             cell.outer.grid(row=0, column=n, sticky="nsew", padx=(0, 4 if n < 2 else 0))
             frame.columnconfigure(n, weight=1, uniform="routine")
-            risk = round(100 * shows.risk(pet.stats, form, key))
+            risk = round(100 * shows.risk(contest.fit(pet), form, key))
             label(cell, act[0], font=BOLD).pack()
-            label(cell, f"{act[1].title()} {pet.stats[act[1]]}", fg=SOFT, font=SMALL).pack()
-            label(cell, f"about {shows.told(shows.promise(pet.stats, form, key, pet.perk('show', 0)))}", fg=AMBER, font=SMALL).pack()
+            label(cell, f"{act[1].title()} {contest.fit(pet)[act[1]]}", fg=SOFT, font=SMALL).pack()
+            label(cell, f"about {shows.told(shows.promise(contest.fit(pet), form, key, pet.perk('show', 0)))}", fg=AMBER, font=SMALL).pack()
             label(cell, f"{risk}% slip" if risk else "never slips", fg=BAD if risk >= 20 else SOFT, font=SMALL).pack()
             self.clickable(cell, lambda k=key: self.pick(k))
             self.picks[key] = cell

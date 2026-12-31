@@ -214,6 +214,8 @@ class Fish:
             goal = self.follow(now)
             if goal:
                 return goal
+        elif app.focus:
+            return self.keep_quiet(now)
         elif self.watch_cursor(now):                  # stop, face it and flare
             self.mode, self.target = "flare", (x, y)
             return self.target, 0.0
@@ -263,6 +265,25 @@ class Fish:
         if self.mode == "nest":
             return self.build(now, lo_x, hi_x, lo_y)
         return self.target, 2.2
+
+    def keep_quiet(self, now):
+        """Focus mode: slowly up and down in one corner, with long rests."""
+        (left, top, right, bottom), (hx, hy) = self.app.corner(), self.half
+        lo_x, hi_x = left + min(hx, (right - left) / 2), right - min(hx, (right - left) / 2)
+        hi_y = bottom - hy
+        lo_y = min(max(top + hy, self.app.top + hy + self.sprite.head), hi_y)
+        there = lo_x - 5 <= self.x <= hi_x + 5 and lo_y - 15 <= self.y <= hi_y + 15
+        if self.mode not in ("swim", "idle") or now >= self.mode_until or (self.mode == "idle" and not there):
+            if self.mode == "swim" and there:
+                self.mode, self.mode_until, self.target = "idle", now + random.uniform(6, 15), (self.x, self.y)
+            else:
+                self.mode, self.mode_until = "swim", now + 30
+                self.target = random.uniform(lo_x, hi_x), random.uniform(lo_y, hi_y)
+        if self.mode == "idle":
+            return (self.target[0], self.target[1] + math.sin(now * 1.2 + self.phase) * 4), 0.4
+        if math.hypot(self.target[0] - self.x, self.target[1] - self.y) < 12:
+            self.mode_until = now
+        return self.target, 0.8 if there else 2.6
 
     # ------------------------------------------------------------ errands (see social.py)
     def run_errand(self, name, until, script, urgent=False):
@@ -422,7 +443,8 @@ class Fish:
     def grew(self, secret):
         """It reached a new stage; secret: it was a mystery fish until now."""
         self.refresh()
-        self.app.say(f"Surprise! I'm a {self.pet.type_name}!" if secret
+        grade = "" if self.app.game.sandbox else f"\nMy grade is {self.pet.grade}."
+        self.app.say(f"Surprise! I'm a {self.pet.type_name}!{grade}" if secret
                      else f"I grew into {'an' if self.pet.stage == 'adult' else 'a'} {self.pet.stage}!", 5, self)
 
     def step(self, now, ticks):

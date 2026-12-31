@@ -75,7 +75,9 @@ TREAT_CLOUDS = {"gourmet": 24, "royal": 24}
 # buff and stamina food (drawn by tools/buff_effects.py): pictures, and what is said over the fish
 BUFF_FRAMES, BUFF_WORDS = 34, {"bloodworm": "Coins twice as fast!", "brineshrimp": "Golden touch!", "daphnia": "Full of energy!",
                                "waxworm": "Feeling loved!", "mosquito": "Second wind!", "spirulina": "Quick to learn!",
-                               "moonjelly": "Cool and healthy!", "fireshrimp": "Burning with spirit!"}
+                               "moonjelly": "Cool and healthy!", "fireshrimp": "Burning with spirit!",
+                               "eggyolk": "Growing fast!", "seagrape": "Can't go wrong!", "beefheart": "+15 strength!", "glassworm": "+15 agility!",
+                               "clam": "+15 toughness!", "plankton": "+15 focus!", "royaljelly": "+10 to everything!"}
 # the special moments (drawn by tools/moment_effects.py) and how many pictures each has
 MOMENTS = {"heart": 20, "love": 36, "heartbreak": 26, "treasure": 42, "wonder": 42, "stardust": 28, "glimmer": 14}
 ELDER_FRAMES, ELDER_ODDS = 24, .11      # the glints round an elder, and how likely they are in any second
@@ -88,6 +90,10 @@ BOB = 5                    # pixels the floating ones go up and down
 SIGN_TICKS = 45            # how long you see which food you changed to
 MAX_SPARKLES = 14          # of those bursts and clouds on screen at once
 FEEDER_TIMEOUT = 30
+LOW_EVERY = 30 * 60        # seconds between two reminders that the pellets run low
+CORNERS = {"right": "Bottom right corner", "left": "Bottom left corner"}      # where the fish keep to while you work
+CORNER = .22, .28          # how much of the tank that is: across, and up from the floor
+CORNER_LEAST = 340, 240    # and at least this many pixels
 
 
 def log(text):
@@ -132,6 +138,9 @@ class App:
         self.sparkles = []                       # bursts and clouds of the better pellets
         self.combo, self.picked_at = 0, 0.0      # quick pickups ring higher and higher
         self.hidden = self.user_hidden = False
+        self.focus = ""                               # focus mode: the corner the fish keep to (CORNERS), or ""
+        self.unasked = False                          # the tank does something by itself: focus mode keeps that quiet
+        self.low_at = 0.0                             # when a fish may next remind you of the pellets
         self.pile = None                              # how the windows lay when the decorations were last put back
         self.picking = False                     # a colour chooser is open
         self.overlay = None
@@ -528,7 +537,7 @@ class App:
         self.art_for(baby)
         self.arriving[baby] = (x, self.top + 60) if x else None
         self.persist()
-        self.announce(baby, "The eggs hatched into tiny fry!\nRight-click one to name it.")
+        self.announce(baby, f"The eggs hatched into tiny fry of grade {baby.grade}!\nRight-click one to name it.")
 
     def bubble_click(self, event, sprite):
         if self.overlay:
@@ -551,7 +560,7 @@ class App:
 
     def welcome_back(self):
         """Bonded fish come to say hello."""
-        if self.game.sandbox:
+        if self.game.sandbox or self.focus:
             return
         for fish in self.fishes:
             if fish.pet.bonded and social.free(fish, time.time()):
@@ -561,6 +570,8 @@ class App:
     def say(self, text, seconds=3, fish=None, bar=None, hearts=None, below="", stamina=None):
         """The speech bubble.  Under the text: `hearts` (how many are full), then the text `below`, then
         `bar` (0 to 1), how full the fish is, and `stamina` (0 to 1), how rested."""
+        if self.focus and self.unasked and not self.invasion.foe:       # an invader that was here already takes coins: you should know
+            return
         if not self.bubble:
             self.bubble = tk.Toplevel(self.root)
             self.bubble.withdraw()
@@ -819,7 +830,7 @@ class App:
     def shine(self):
         """Now and then golden glints round an elder."""
         for fish in self.fishes:
-            if (fish.pet.elder and not self.game.sandbox and not self.hidden and len(self.sparkles) < MAX_SPARKLES // 2
+            if (fish.pet.elder and not self.focus and not self.game.sandbox and not self.hidden and len(self.sparkles) < MAX_SPARKLES // 2
                     and random.random() < ELDER_ODDS and not any(s.fish is fish for s in self.sparkles)):
                 self.sparkle("elder", ELDER_FRAMES, fish.x, fish.y, fish)
 
@@ -870,11 +881,14 @@ class App:
         if coin not in self.coins:
             return
         self.coins.remove(coin)
-        self.game.coins += coin.value
+        value = coin.value if ring else self.game.collector_takes(coin.value)
+        self.game.coins += value
         x, y = coin.x, coin.y
         coin.destroy()
         if show and not self.hidden:
-            self.burst(coin.kind, coin.value, x, y)
+            self.burst(coin.kind, value, x, y)
+            if value > coin.value:
+                self.moment("glimmer", x, y)
             if ring:
                 self.chime(coin.kind)
             else:
@@ -929,6 +943,8 @@ class App:
             self.polite = False
 
     def play(self, folder, name):
+        if self.focus and self.unasked:
+            return
         coin = name.startswith("snd_coin") or name in ("snd_gold", "snd_diamond")
         if not (self.game.sound if coin else self.game.sfx):
             return
@@ -1075,7 +1091,7 @@ class App:
         """Once a tick while the tank is on show: a collector that has the knack turns something up now and then."""
         game = self.game
         h = next(iter(self.helpers.values()), None)
-        if game.sandbox or "treasure" not in game.owned or not h or self.overlay or h.held or h.sinking:
+        if self.focus or game.sandbox or "treasure" not in game.owned or not h or self.overlay or h.held or h.sinking:
             return
         self.dig_in -= TICK_MS / 1000
         if self.dig_in > 0:
@@ -1211,11 +1227,18 @@ class App:
             if s.y < self.floor(s) - 4:                 # it lets go and drifts down
                 s.sinking = True
                 return
+        chest = None if chasing else self.surprises.job()                # one you are about to miss comes first
+        if chest is not None:
+            jobs = [chest]
         if jobs:                                        # the nearest, leaving the other one its own
             taken = [o.goal for o in self.helpers.values() if o is not s]
             s.goal = min([x for x in jobs if x not in taken] or jobs, key=lambda x: abs(x - s.x))
         elif abs(s.goal - s.x) < 2:
             if random.random() > 0.003:               # mostly rests, sometimes wanders
+                return
+            if self.focus:                              # and stays out of your way
+                low, _, high, _ = self.corner()
+                s.goal = random.randint(round(low) + 20, round(high) - 20)
                 return
             if s.climb:                                 # enough of the view: down again, on either side
                 s.goal = s.climb[2] + random.choice((-1, 1)) * (s.climb[1].size[0] / 2 + 30)
@@ -1312,6 +1335,10 @@ class App:
                 on = game.decor_works(decor)
                 m.add_command(label=f"{g.DECOR_EFFECTS[decor][2]}: {'switch off' if on else 'switch on'}", command=lambda: self.set_decor_effect(decor, not on))
             m.add_separator()
+        corners = tk.Menu(m, tearoff=0)
+        self.focus_choice = tk.StringVar(value=self.focus)
+        for key, called in {"": "Off", **CORNERS}.items():
+            corners.add_radiobutton(label=called, value=key, variable=self.focus_choice, command=lambda k=key: self.set_focus(k))
         if fish and self.invasion.open():
             row = next((r for r in self.invasion.choices(time.time()) if r[0] is fish.pet), None)
             if row:
@@ -1396,6 +1423,7 @@ class App:
         m.add_command(label="Open menu...", command=self.show_game_menu)
         m.add_command(label="Back to my tank" if game.sandbox else "Try the sandbox  (free fish, no coins)",
                       command=lambda: self.set_sandbox(not game.sandbox))
+        m.add_cascade(label="Focus mode" + (": on" if self.focus else "  (fish keep to a corner)"), menu=corners)
         m.add_command(label="Show tank" if self.user_hidden else "Hide tank", command=self.toggle_hidden)
         m.add_command(label="Quit", command=self.quit)
         self.pop(m)
@@ -2056,8 +2084,8 @@ class App:
             self.chime("gold")
             self.say(f"{pet.name} has a new home.\nThe customer paid {value} coins!", 5)
 
-    def skip_order(self, order):
-        if self.game.skip_order(order, time.time()):
+    def swap_orders(self):
+        if self.game.swap_orders(time.time()):
             self.persist()
             self.refresh_my_fish()
 
@@ -2397,6 +2425,40 @@ class App:
         for d in self.dialogs:                        # fish must not cover a window you're using
             d.lift()
 
+    def corner(self):
+        """(left, top, right, bottom) of the part of the tank the fish keep to in focus mode."""
+        wide, high = (max(share * size, least) for share, size, least in
+                      zip(CORNER, (self.right - self.left, self.bottom - self.top), CORNER_LEAST))
+        left = self.left if self.focus == "left" else self.right - wide
+        return left, self.bottom - high, left + wide, self.bottom
+
+    def set_focus(self, corner):
+        """Focus mode: the fish swim quietly in one corner, and nothing new turns up, until you switch it off."""
+        self.stop_feeding()
+        self.focus, now = corner, time.time()
+        for fish in self.fishes:
+            busy = fish.errand and (fish.errand[2] or self.court or self.wooing)       # arriving, or dancing
+            if not busy and not self.invasion.holds(fish):
+                fish.calm(now)
+                fish.mode_until = 0.0
+        if corner:
+            self.hostile.scare()                      # the crab would never leave by itself
+            low, _, high, _ = self.corner()
+            for h in self.helpers.values():
+                if not h.climb:
+                    h.goal = random.randint(round(low) + 20, round(high) - 20)
+        self.say("Focus mode: we'll be quiet over there.\nRight-click a fish to switch it off." if corner else "Focus mode is off.\nLet's play!", 4)
+
+    def remind_pellets(self, now):
+        """A fish speaks up while there are still some left."""
+        if self.game.pellets > g.PELLETS_LOW:
+            self.low_at = 0.0
+        elif (self.game.pellets and now >= self.low_at and now >= self.bubble_until and self.fishes
+              and not (self.game.sandbox or self.hidden or self.overlay or self.focus)):
+            self.low_at = now + LOW_EVERY
+            left = f"{self.game.pellets} pellets" if self.game.pellets > 1 else "one pellet"
+            self.say(f"We only have {left} left!\nBuy a pack in the Shop, under Food.", 7, random.choice(self.fishes))
+
     def toggle_hidden(self):
         self.user_hidden = not self.user_hidden
         if self.game_menu and self.game_menu.alive():
@@ -2484,7 +2546,11 @@ class App:
         for event, pet in self.game.tick(now, away=self.hidden and not self.user_hidden,
                                          watched=not self.hidden):
             if event == "feed":
-                if pet in swimming:
+                if self.focus:                        # without a pellet that they all chase
+                    for what, _ in self.game.auto_feed(pet):
+                        if pet in swimming:
+                            swimming[pet].grew(what == "surprise")
+                elif pet in swimming:
                     self.auto_drop(swimming[pet])
             elif event in g.COIN_VALUE:
                 self.drop_coin(swimming[pet], event)
@@ -2528,16 +2594,18 @@ class App:
                 self.shell.notify(f"{pet.name} is well again", "It is back from fish care.")
             else:
                 (hungry if event == "hungry" else sick).append(pet)
-        if self.game.ran_out:
+        if self.game.ran_out and not self.focus:      # then it waits until you are done
             self.game.ran_out = False
             self.persist()
             self.say("That was the last pellet!\nBuy a pack in the Shop, under Food.", 8)
             self.shell.notify("Out of fish pellets", "Buy a pack in the Shop, under Food.")
+        self.remind_pellets(now)
         baby = self.game.hatch(now)
         if baby:
             self.hatched(baby)
         self.check_theme(now)
-        self.breed_alone(now)
+        if not self.focus:
+            self.breed_alone(now)
         if not self.game.sandbox:
             new = self.game.discover()
             ready = self.game.ready_rewards()
@@ -2550,7 +2618,7 @@ class App:
                 self.refresh_my_fish()
             if lines:
                 self.say("\n".join(lines), 6)
-        if self.game.finished and now >= self.bubble_until:       # let what you just did be read first
+        if self.game.finished and now >= self.bubble_until and not self.focus:       # let what you just did be read first
             done, self.game.finished = self.game.finished, []
             self.persist()
             self.chime("gold")
@@ -2578,11 +2646,13 @@ class App:
     def move_fishes(self, now):
         # every fish, every frame: skipping frames for a crowd made them visibly stutter
         for i, fish in enumerate(self.fishes):
-            for other in self.fishes[i + 1:]:
+            for other in self.fishes[i + 1:] if not self.focus else ():
                 fish.meet(other, now)
             fish.step(now, 1)
-            fish.breathe(now, len(self.fishes))
-        social.mingle(self, now)
+            if not self.focus:
+                fish.breathe(now, len(self.fishes))
+        if not self.focus:
+            social.mingle(self, now)
         if self.wooing and self.wooing.update(now):
             self.wooing = None
         if self.court and self.court.update(now):
@@ -2593,6 +2663,7 @@ class App:
             self.ticks += 1
             now = time.time()
             self.handle_shell()
+            self.unasked = True
             if self.ticks % 25 == 0:
                 self.update_visibility()
                 self.fit_screen()
@@ -2623,7 +2694,8 @@ class App:
                 self.move_food_sign()
                 self.move_fishes(now)
                 self.invasion.tick(now)
-                social.contacts(self, now)
+                if not self.focus:
+                    social.contacts(self, now)
                 self.bubbles.update(self.top)
                 self.studio.note()
                 if self.ticks % 50 == 0 and not self.picking:
@@ -2639,6 +2711,7 @@ class App:
                 self.persist()
         except Exception:
             log(traceback.format_exc())
+        self.unasked = False
         self.root.after(TICK_MS, self.loop)
 
     def make_way(self):

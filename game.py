@@ -30,6 +30,7 @@ PELLETS = (("pellet", "Plain pellets", 0, 1),
            ("gourmet", "Gourmet pellets", 800, 4),
            ("royal", "Royal pellets", 2000, 5))
 FILLS = 20 * 60            # seconds of hunger one pellet takes away, at every stage
+PELLETS_LOW = 20           # from here on a fish reminds you to buy more
 PELLET_PACK, PELLET_PRICE = 100, 200    # pellets are sold by the pack, at one price whatever their stage; no limit
 AUTO_FEED = 20 * 60        # the auto feeder drops a pellet for a fish this long after it was full
 AUTO_LATE = 28 * 60        # and if that one never reaches it, feeds it directly, before it is peckish
@@ -52,6 +53,9 @@ MYSTERY_PRICE = 250        # never goes up
 PRICE_RISE = 0.25          # each one bought adds this share of the first price to its type
 SELL = {"juvenile": 0.3, "adult": 0.8}     # share of the type's first price
 SELL_TRAINED, SELL_BORN = 3, 120           # coins for each stat point above what a shop fish can have (all four together)
+# and for its grade, a share of the type's first price more (or less): rare looks don't multiply it, or breeding the
+# best ones for money would beat everything else
+SELL_GRADE = {"E": -0.1, "D": -0.05, "C": 0, "B": 0.1, "A": 0.25, "S": 0.5, "SS": 1.0, "SSS": 2.0}
 SELL_BABY = 10             # flat, so breeding and selling babies loses money
 SELL_BONUS = {"marble": 1.3, "koi": 1.5, "samurai": 1.6, "dragon scale": 1.6, "galaxy": 1.8, "alien": 1.8}
 SELL_GIANT = 1.3
@@ -129,7 +133,7 @@ BONDED = 3 * HEART         # from here it follows your cursor more and brings pr
 LOVE_FED, LOVE_PET = 3, 2  # for a pellet you dropped, and for a click
 PET_REST = 10 * 60         # seconds before another click counts
 GIFT_EVERY = 45 * 60       # seconds of being well fed, between a bonded fish's presents
-ORDERS = 2                 # customer orders open at once; a filled one is replaced the next day
+ORDERS = 2                 # customer orders open at once; there are new ones every day
 ORDER_TYPE = 1.0           # bonus for the asked tail: this share of the type's first price
 ORDER_PATTERN = 1500       # bonus for the asked pattern: this over its chance in 100
 ORDER_BOTH = 1.5           # and both together are worth this much more
@@ -213,8 +217,14 @@ UPGRADES = {**{key: (name, price) for key, name, price, _ in PELLETS[1:]},
             "autofeeder": ("Auto feeder (feeds every fish from your pellets)", 1000),
             # what your coin collector can learn; without these it only picks up coins
             "harvest": ("Algae harvesting (algae you or your collector take becomes wafers)", 300),
+            "composter": ("Composter (now and then a patch of algae gives two wafers)", 350),
             "guard": ("Crab guard (your collector chases the mud crab off)", 400),
-            "treasure": ("Treasure sense (your collector now and then digs something up)", 800)}
+            "bounty": ("Bounty hunter (a crab your collector chases off pays the bounty)", 250),
+            "treasure": ("Treasure sense (your collector now and then digs something up)", 800),
+            "fetcher": ("Fetcher (your collector gets a chest or a bottle you are about to miss)", 600),
+            "lucky": ("Lucky shell (now and then your collector doubles a coin it picks up)", 900)}
+COMPOST_ODDS = 0.25        # that a patch gives a second wafer
+LUCKY_ODDS = 0.1           # that a coin your collector picks up counts twice
 HELPERS = {"snail": "Snail", "hermit": "Hermit crab", "ghostcrab": "Red crab", "prawn": "Prawn"}      # the coin collectors
 PELLET = "pellet"          # the everyday food, bought by the pack, at whatever stage you have bought
 # buff food: (name, price of a pack, pieces in it, what it does).  Bought again and again.
@@ -225,15 +235,23 @@ TREATS = {"bloodworm": ("Bloodworm", 120, 10, "coins twice as fast"),
           "mosquito": ("Mosquito larvae", 60, 10, "stamina comes back six times as fast, for an hour"),
           "spirulina": ("Spirulina", 80, 10, "+1 more point from good training"),
           "moonjelly": ("Moon jelly", 90, 10, "never falls ill, gets hungry half as fast"),
-          "fireshrimp": ("Fire shrimp", 150, 10, "breakthroughs and auras twice as likely")}
+          "fireshrimp": ("Fire shrimp", 150, 10, "breakthroughs and auras twice as likely"),
+          "eggyolk": ("Egg yolk", 80, 10, "a young fish grows twice as fast"),
+          "seagrape": ("Sea grapes", 90, 10, "training never fails"),
+          "beefheart": ("Beef heart", 100, 5, "+15 strength for 30 minutes, even past its limit"),
+          "glassworm": ("Glassworm", 100, 5, "+15 agility for 30 minutes, even past its limit"),
+          "clam": ("Clam", 100, 5, "+15 toughness for 30 minutes, even past its limit"),
+          "plankton": ("Glowing plankton", 100, 5, "+15 focus for 30 minutes, even past its limit"),
+          "royaljelly": ("Royal jelly", 250, 5, "+10 to every stat for 30 minutes, even past its limit")}
 FOND, LARVAE_REST, JELLY_HUNGER, FLEA_HUNGER = 3, 6, 0.5, 2.0      # what the waxworm, the larvae, the jelly and the daphnia do
-TREAT_LIMIT = {"bloodworm": 3, "brineshrimp": 3, "daphnia": 3, "waxworm": 3, "moonjelly": 3}     # packs a day
-FOUND = ("mosquito", "spirulina", "fireshrimp")      # never for sale: only in chests and bottles, and there twice as often as the others
+TREAT_LIMIT = {"bloodworm": 3, "brineshrimp": 3, "daphnia": 3, "waxworm": 3, "moonjelly": 3, "eggyolk": 3, "seagrape": 3,
+               **{food: 2 for food in contest.STAT_FOOD if food != "royaljelly"}}     # packs a day
+FOUND = ("mosquito", "spirulina", "fireshrimp", "royaljelly")      # never for sale: only in chests and bottles, and there twice as often as the others
 FINDS = [*TREATS, *FOUND]                # what a chest or a bottle picks from
 # stamina food, given straight to one fish: (name, price, stamina it brings back, how many are sold a day)
-SNACKS = {"wafer": ("Algae wafer", 40, 25, 3), "krill": ("Krill", 90, 50, 2), "caviar": ("Caviar", 200, 100, 1)}
+SNACKS = {"wafer": ("Algae wafer", 15, 10, 3), "tubifex": ("Tubifex cube", 40, 25, 3), "krill": ("Krill", 90, 50, 2), "caviar": ("Caviar", 200, 100, 1)}
 BUFF_TIME = 10 * 60        # seconds one piece lasts; more of the same adds to it
-BUFF_TIMES = {"mosquito": 60 * 60}      # but these last longer
+BUFF_TIMES = {"mosquito": 60 * 60, **dict.fromkeys(contest.STAT_FOOD, 30 * 60)}      # but these last longer
 BUFF_MAX = 24 * 60 * 60    # no save can claim more than this
 MEALWORM_REFUND = 12       # coins back for each piece of the old mealworm packs
 BLOODWORM_RATE = 2.0       # coin clock speed
@@ -331,6 +349,11 @@ class Pet:
         """A mystery fish that has not shown what it is yet."""
         return self.kind == MYSTERY and self.stage == "baby"
 
+    @property
+    def grade(self):
+        """How good it can become (contest.GRADES).  Ask `hidden` before you show it."""
+        return contest.grade(self.caps)
+
     def reveal(self):
         """A grown mystery fish is just a fish of its type."""
         if self.kind == MYSTERY and not self.hidden:
@@ -393,7 +416,9 @@ class Pet:
         """Would this buff food do anything for it?"""
         if food in ("bloodworm", "brineshrimp"):
             return self.stage != "baby"              # babies drop no coins
-        if food in ("mosquito", "spirulina", "fireshrimp"):
+        if food == "eggyolk":
+            return self.stage != "adult"
+        if food in ("mosquito", "spirulina", "fireshrimp", "seagrape", *contest.STAT_FOOD):
             return self.stage != "baby" and not self.leaving         # and neither train nor compete
         if food == "waxworm":
             return self.love < LOVE_MAX
@@ -559,7 +584,7 @@ class Game:
         self.book = {"types": set(), "patterns": set(), "extras": set(), "combos": set()}
         self.shows = []                  # today's fish shows: {"day", "theme", "rivals", "result"}
         self.orders = []                 # customers' wishes: {"type", "pattern", "bonus"}
-        self.orders_day = self.skip_day = ""      # when orders were last filled, and one last turned down
+        self.orders_day = self.swap_day = ""      # when they last came, and when you last asked for new ones
         self.quests, self.quests_day = [], ""     # today's: {"kind", "have"}
         self.finished = []               # quests just done, for the app to announce: (what, coins)
         self.unpaid = []                # their coins, until you claim them: {"of", "kind", "day", "coins"}
@@ -692,7 +717,7 @@ class Game:
     def standing(self, pet, theme=None, routine="glide"):
         """About what it would score with this routine today, if all goes well."""
         form = contest.form(self, pet, self.last)
-        return self.beauty(pet.genome, theme) + shows.promise(pet.stats, form, routine, pet.perk("show", 0))
+        return self.beauty(pet.genome, theme) + shows.promise(contest.fit(pet), form, routine, pet.perk("show", 0))
 
     @staticmethod
     def fits(theme, genome):
@@ -759,7 +784,7 @@ class Game:
             return None
         show = self.shows[n]
         show["rivals"] = [shows.learned(r, self) for r in show["rivals"]]
-        act, slipped = shows.perform(pet.stats, contest.form(self, pet, self.last), routine, pet.perk("show", 0), self.rng)
+        act, slipped = shows.perform(contest.fit(pet), contest.form(self, pet, self.last), routine, pet.perk("show", 0), self.rng)
         boost = 0 if slipped else contest.spark(pet, self.rng)       # carried away by its own routine
         act = shows.card(act + contest.SHOWING[boost]) if boost else act
         cards = [*self.look_cards(pet, n), act]
@@ -945,26 +970,30 @@ class Game:
                 return order
 
     def refresh_orders(self, now):
-        """Fill empty places once a day (your PC's date).  True if a new order came in."""
+        """New customers every day (your PC's date), also for the orders you did not fill.  True if they came."""
         day = time.strftime("%Y-%m-%d", time.localtime(now))
         if day == self.orders_day:
             return False
-        self.orders_day, before = day, len(self.orders)
-        while len(self.orders) < ORDERS:
-            easy = not any(None in (o["type"], o["pattern"]) for o in self.orders)
-            self.orders.append(self.new_order(easy))
-        return len(self.orders) > before
+        self.orders_day = day
+        self.fill_orders()
+        return True
 
-    def can_skip(self, now):
-        return self.skip_day != time.strftime("%Y-%m-%d", time.localtime(now))
+    def fill_orders(self):
+        """All new orders, none the same as one there was: an easy one first."""
+        old = len(self.orders)
+        for n in range(ORDERS):
+            self.orders.append(self.new_order(n == 0))
+        del self.orders[:old]
 
-    def skip_order(self, order, now):
-        """Turn one down for another, once a day.  True if it was replaced."""
-        if self.sandbox or order not in self.orders or not self.can_skip(now):
+    def can_swap(self, now):
+        return not self.sandbox and self.swap_day != time.strftime("%Y-%m-%d", time.localtime(now))
+
+    def swap_orders(self, now):
+        """All new orders because you asked, once a day.  True if they came."""
+        if not self.can_swap(now):
             return False
-        at = self.orders.index(order)
-        self.orders[at] = self.new_order(None in (order["type"], order["pattern"]))
-        self.skip_day = time.strftime("%Y-%m-%d", time.localtime(now))
+        self.fill_orders()
+        self.swap_day = time.strftime("%Y-%m-%d", time.localtime(now))
         return True
 
     @staticmethod
@@ -996,16 +1025,23 @@ class Game:
 
     # ------------------------------------------------------------ affection and surprises
     def wipe_algae(self):
-        """You wiped off a patch.  True if it became a wafer."""
+        """You wiped off a patch.  Returns the wafers it became."""
         self.progress_quest("algae")
         return self.harvest_algae()
 
     def harvest_algae(self):
-        """A patch is taken up: a wafer, if you have the upgrade for that.  True if so."""
+        """A patch is taken up: a wafer, if you have the upgrade for that, and with a composter now and then two.
+        Returns how many."""
         if self.sandbox or "harvest" not in self.owned:
-            return False
-        self.snacks["wafer"] = self.snacks.get("wafer", 0) + 1
-        return True
+            return 0
+        wafers = 2 if "composter" in self.owned and self.rng.random() < COMPOST_ODDS else 1
+        self.snacks["wafer"] = self.snacks.get("wafer", 0) + wafers
+        return wafers
+
+    def collector_takes(self, value):
+        """What a coin your collector picked up is worth."""
+        lucky = not self.sandbox and "lucky" in self.owned and self.rng.random() < LUCKY_ODDS
+        return value * 2 if lucky else value
 
     def dig_treasure(self):
         """(coins, buff food or None): what your collector dug up.  Like a chest, but no quest counts it."""
@@ -1037,12 +1073,13 @@ class Game:
         pet.love = min(LOVE_MAX, pet.love + int(amount * self.boon("love") * (FOND if "waxworm" in pet.buffs else 1) + 0.5))
         return pet.hearts > before
 
-    def open_surprise(self, kind):
-        """(coins, buff food or None): what was inside."""
+    def open_surprise(self, kind, by_hand=True):
+        """(coins, buff food or None): what was inside.  One your collector got for you counts for no quest."""
         if self.sandbox or kind not in SURPRISES or kind == "bottle":        # that one holds a letter
             return 0, None
         first = not self.step_done("surprise")            # always coins: they are needed most then
-        self.progress_quest("surprise")
+        if by_hand:
+            self.progress_quest("surprise")
         if kind == "chest" and not first and self.rng.random() < CHEST_TREATS:
             treat = self.rng.choice(FINDS)
             self.food[treat] = self.food.get(treat, 0) + CHEST_PIECES
@@ -1051,11 +1088,12 @@ class Game:
         self.coins += coins
         return coins, None
 
-    def open_bottle(self):
+    def open_bottle(self, by_hand=True):
         """{"key": the letter in it (letters.py), "coins", "food", "pieces": what is attached}, or None."""
         if self.sandbox:
             return None
-        self.progress_quest("surprise")
+        if by_hand:
+            self.progress_quest("surprise")
         key = letters.next_key(self)
         one = letters.every()[key]
         coins, food, pieces = letters.attach(self, one, SURPRISES["bottle"], FINDS, list(SNACKS))
@@ -1240,6 +1278,8 @@ class Game:
         if every:
             pet.nibbles = (pet.nibbles + 1) % every
             meals += not pet.nibbles
+        if "eggyolk" in pet.buffs:
+            meals *= 2
         pet.hunger = max(0.0, pet.hunger - FILLS)
         pet.xp += meals
         pet.reveal()
@@ -1257,8 +1297,10 @@ class Game:
     @staticmethod
     def needs(item):
         """The upgrade to buy before this one, or None."""
-        if item in ("guard", "treasure"):            # there has to be someone to teach
+        if item in ("guard", "treasure", "fetcher", "lucky"):     # there has to be someone to teach
             return next(iter(HELPERS))
+        if item in ("bounty", "composter"):          # these build on a skill
+            return {"bounty": "guard", "composter": "harvest"}[item]
         if item in list(HELPERS)[1:]:
             return list(HELPERS)[list(HELPERS).index(item) - 1]
         keys = [row[0] for row in PELLETS]
@@ -1438,6 +1480,7 @@ class Game:
             return SELL_BABY
         value = self.worth(pet.genome) * SELL[pet.stage]
         value *= 1 + SELL_RIBBON * min(self.first_places(pet), SELL_RIBBONS)
+        value += FISH[genes.type_of(pet.genome)][1] * SELL[pet.stage] * SELL_GRADE[pet.grade]
         return round(value + SELL_TRAINED * max(0, sum(pet.stats.values()) - SELL_BORN))
 
     @staticmethod
@@ -1844,7 +1887,7 @@ class Game:
                 "pellets": self.pellets, "food": self.food, "feed": self.feed, "packs": self.packs, "snacks": self.snacks, "rooms": self.rooms,
                 "bought": self.bought, "book": {k: sorted(v) for k, v in self.book.items()}, "shows": self.shows, "clutch": clutch,
                 "theme": {"mode": self.theme_mode, "done": self.theme_done, **self.theme_picks},
-                "orders": self.orders, "orders_day": self.orders_day, "skip_day": self.skip_day,
+                "orders": self.orders, "orders_day": self.orders_day, "swap_day": self.swap_day,
                 "steps": self.steps, "quests": self.quests, "quests_day": self.quests_day, "rewards": self.unpaid,
                 "past": self.past, "tally": self.tally, "stars": sorted(self.stars), "rank": self.rank, "card_at": self.card_at,
                 "claimed": sorted(self.claimed), "surprises": self.surprises, "letters": self.letters,
@@ -2002,7 +2045,7 @@ class Game:
             if isinstance(orders, list):
                 game.orders = [o for o in map(read_order, orders[:ORDERS]) if o]
             game.orders_day = str(data.get("orders_day") or "")
-            game.skip_day = str(data.get("skip_day") or "")
+            game.swap_day = str(data.get("swap_day") or "")
             quests = data.get("quests")
             if isinstance(quests, list):
                 game.quests = [q for q in map(read_quest, quests[:QUESTS_A_DAY]) if q]

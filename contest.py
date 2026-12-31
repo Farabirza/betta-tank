@@ -15,9 +15,17 @@ STAT_CAP = 150             # no fish ever gets past this; each has a cap of its 
 CAP_FRESH = 75, 100        # those caps, for a fish with no known parents
 CAP_SPREAD = 7             # an older save had one cap for all four: each of its new ones is this far from it at most
 CAP_STEP = -2, 10          # and for a baby: this much from its parents' cap, so more often up than down
-CAP_WEAKER = 0.1           # how much of the way from the better parent's cap to the other's it starts
+CAP_STEP_TOP = -7, 3       # the same where nothing goes higher; it slides from the one to the other above CAP_FRESH
+CAP_GAP = 250              # a baby starts this far below its better parent: the gap to the other one, squared, over this
+# how good a fish can become, by the average of its four caps: (grade, from).  Fresh ones are E to B, the rest is bred
+GRADES = (("E", 0), ("D", 82), ("C", 86), ("B", 91), ("A", 100), ("S", 115), ("SS", 130), ("SSS", 145))
+FINE = ("S", "SS", "SSS")  # worth a word when one is about to go
 RIVAL_CAP = 100            # as far as the others go
 BIRTH_CAP = 50             # and as far as anyone is born with
+# food that lifts a stat while it works, on top of the real one and past any limit (Pet.buffs holds the time left)
+STAT_FOOD = {"beefheart": {"strength": 15}, "glassworm": {"agility": 15}, "clam": {"toughness": 15}, "plankton": {"focus": 15},
+             "royaljelly": dict.fromkeys(STATS, 10)}
+STAT_TOP = STAT_CAP + 25   # as high as all of it together can take one
 INHERIT = 0.35             # share of the parents' average a baby starts with, on top of its own luck
 STAMINA = 100
 WIN_STAMINA = 10           # and this much more for each cup and race it has come first in (see max_stamina)
@@ -87,13 +95,23 @@ def fresh_caps(rng=random):
 
 
 def inherit_cap(mum, dad, rng=random):
-    """A baby's, for one stat: close to the better parent's, and more often above it than below."""
+    """A baby's, for one stat: close to the better parent's, and more often above it than below.  A much weaker
+    parent costs a lot, and near the top it is as often below."""
     best, other = max(mum, dad), min(mum, dad)
-    return min(max(round(best - CAP_WEAKER * (best - other)) + rng.randint(*CAP_STEP), CAP_FRESH[0]), STAT_CAP)
+    start = best - (best - other) ** 2 / CAP_GAP
+    high = min(max((start - CAP_FRESH[1]) / (STAT_CAP - CAP_FRESH[1]), 0), 1)
+    low, up = (round(a + high * (b - a)) for a, b in zip(CAP_STEP, CAP_STEP_TOP))
+    return min(max(round(start) + rng.randint(low, up), CAP_FRESH[0]), STAT_CAP)
 
 
 def inherit_caps(mum, dad, rng=random):
     return {s: inherit_cap(mum[s], dad[s], rng) for s in STATS}
+
+
+def grade(caps):
+    """How good a fish with these caps can become, "E" to "SSS"."""
+    total = sum(caps.values())
+    return [name for name, least in GRADES if total >= least * len(STATS)][-1]
 
 
 def read_caps(value, single, stats, rng):
@@ -112,10 +130,20 @@ def read_caps(value, single, stats, rng):
     return caps
 
 
-def read_stats(data):
+def lift(pet, stat):
+    """What food adds to this stat right now."""
+    return sum(STAT_FOOD[food].get(stat, 0) for food in pet.buffs if food in STAT_FOOD)
+
+
+def fit(pet):
+    """Its stats as it competes with them now.  What it has learnt, and what a baby gets of it, is pet.stats."""
+    return {s: pet.stats[s] + lift(pet, s) for s in STATS}
+
+
+def read_stats(data, top=STAT_CAP):
     """Saved stats, or None if they are missing or damaged."""
     try:
-        return {s: clamp(data[s]) for s in STATS}
+        return {s: clamp(data[s], top) for s in STATS}
     except (KeyError, TypeError, ValueError, OverflowError):
         return None
 
@@ -177,9 +205,9 @@ def train_price(game, pet, stat):
     return round((TRAIN_COINS + pet.stats[stat] // 2) * game.boon("training"))
 
 
-def train_risk(condition, mood):
+def train_risk(condition, mood, pet=None):
     """The chance (0 to 1) that a session fails today."""
-    return max(0.0, CONDITION_RISK[condition] + MOOD_RISK[mood])
+    return 0.0 if pet and "seagrape" in pet.buffs else max(0.0, CONDITION_RISK[condition] + MOOD_RISK[mood])
 
 
 def why_not_train(game, pet, now):
@@ -228,7 +256,7 @@ def train(game, pet, stat, now):
     game.progress_quest("train")
     spend(pet, TRAIN_COST, now)
     condition, mood = form(game, pet, now)
-    failed = game.rng.random() < train_risk(condition, mood)
+    failed = game.rng.random() < train_risk(condition, mood, pet)
     gain, boost, taught = 0, 1, 0
     cap = pet.caps[stat]
     if not failed:                         # a fish in form learns more
@@ -280,7 +308,7 @@ def duel(a, b, rng, aura=None):
 def entrant(game, pet, now):
     """Your fish as it goes in: fixed for the whole run."""
     condition, mood = form(game, pet, now)
-    return {"name": pet.name, "genes": pet.genome, "stats": dict(pet.stats), "nature": pet.nature,
+    return {"name": pet.name, "genes": pet.genome, "stats": fit(pet), "nature": pet.nature,
             "condition": condition, "mood": mood}
 
 
@@ -454,7 +482,7 @@ def read_cup(data):
     number, level = int(data["round"]), int(data["level"])
     entrants = []
     for e in data["entrants"]:
-        genome, stats = genes.clean(e["genes"]), read_stats(e["stats"])
+        genome, stats = genes.clean(e["genes"]), read_stats(e["stats"], STAT_TOP)
         condition, mood = int(e["condition"]), int(e["mood"])
         if not genome or not stats or not 0 <= condition < len(CONDITIONS) or not 0 <= mood < len(MOODS):
             raise ValueError("entrant")

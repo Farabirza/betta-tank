@@ -101,7 +101,7 @@ def in_words(odds):
 
 def volunteer(game, now):
     """Who steps up when you don't choose, or None."""
-    return max(able(game, now), key=lambda p: strength(p.stats) + VOLUNTEERS.get(p.nature, 0), default=None)
+    return max(able(game, now), key=lambda p: strength(contest.fit(p)) + VOLUNTEERS.get(p.nature, 0), default=None)
 
 
 def face(game, pet, foe, now):

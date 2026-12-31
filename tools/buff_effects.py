@@ -23,6 +23,13 @@ BUFFS = {"bloodworm": [(255, 92, 84), (255, 170, 60), (255, 226, 120)],
          "spirulina": [(60, 214, 170), (190, 255, 220), (40, 150, 170)],
          "moonjelly": [(110, 200, 255), (226, 246, 255), (150, 150, 255)],
          "fireshrimp": [(255, 84, 40), (255, 220, 90), (255, 150, 40)],
+         "eggyolk": [(255, 190, 50), (255, 244, 200), (255, 226, 110)],
+         "seagrape": [(130, 214, 60), (226, 255, 160), (70, 170, 60)],
+         "beefheart": [(236, 70, 60), (255, 206, 180), (255, 130, 80)],
+         "glassworm": [(150, 226, 246), (232, 250, 255), (90, 180, 230)],
+         "clam": [(226, 178, 112), (255, 240, 206), (180, 130, 80)],
+         "plankton": [(70, 236, 190), (200, 255, 236), (60, 190, 220)],
+         "royaljelly": [(255, 196, 40), (255, 246, 170), (255, 150, 30)],
          "stamina": [(120, 236, 110), (210, 255, 140), (60, 200, 160)]}
 COIN = [".ooo.", "oyyyo", "oywyo", "oyyyo", ".ooo."]
 BOLT = ["..yy", ".yy.", "yyyy", "..yy", ".yy.", "yy.."]
@@ -32,8 +39,15 @@ HEART = [".y.y.", "ywyyy", "yyyyy", ".yyy.", "..y.."]
 BOOK = ["yy.yy", "ywywy", "ywywy", "yyyyy"]
 MOON = [".yyy.", "yyy..", "yy...", "yyy..", ".yyy."]
 FLAME = ["..y..", ".yy..", ".yyy.", "yywyy", "yywwy", ".yyy."]
+UP = ["..y..", ".yyy.", "ywywy", "..w..", "..y.."]
+LEAF = ["...yy", ".yywy", ".ywy.", "yyy..", "y...."]
+FIST = [".yyyy", "ywyyy", "yyyyy", ".yyy.", ".yyy."]
+SHIELD = ["yyyyy", "ywyyy", "ywyyy", ".yyy.", "..y.."]
+EYE = [".yyy.", "ywowy", "ywowy", ".yyy."]
+CROWN = ["y.y.y", "yyyyy", "ywywy", "yyyyy"]
 SIGN = {"bloodworm": COIN, "brineshrimp": GEM, "daphnia": DART, "stamina": BOLT, "waxworm": HEART, "mosquito": BOLT,
-        "spirulina": BOOK, "moonjelly": MOON, "fireshrimp": FLAME}
+        "spirulina": BOOK, "moonjelly": MOON, "fireshrimp": FLAME, "eggyolk": UP, "seagrape": LEAF,
+        "beefheart": FIST, "glassworm": DART, "clam": SHIELD, "plankton": EYE, "royaljelly": CROWN}
 
 
 def stamp(img, rows, x, y, colour):

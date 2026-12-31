@@ -32,6 +32,7 @@ import races  # noqa: E402
 import rivals  # noqa: E402
 import shows  # noqa: E402
 import stage  # noqa: E402
+import surprise  # noqa: E402
 import win  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -108,6 +109,7 @@ def tearDownModule():
 REAL_LOOP = b.App.loop          # the tests stub it out; a few run it for real
 
 
+PLAY = b.App.play
 SAY = b.App.say             # the real one: tests only note what is said
 
 
@@ -165,6 +167,89 @@ class Extras(AppCase):
         pay = game.order_pay(eve, order)
         mytank.confirm_order(app, eve, order).yes()
         self.assertEqual((game.coins, eve in game.own, eve in [f.pet for f in app.fishes]), (pay, False, False))
+
+    def test_requests_can_be_refreshed_once_a_day_from_the_menu(self):
+        app = self.start(0)
+        app.show_game_menu("quests")
+        before = list(app.game.orders)
+        press = lambda: next(x for x in buttons(app.game_menu.win) if x.cget("text").startswith("Refresh"))
+        press().invoke()
+        self.assertFalse([o for o in app.game.orders if o in before])
+        self.assertEqual((press().cget("text"), str(press().cget("state"))), ("Refreshed for today", "disabled"))
+        self.assertEqual(g.Game.load(b.SAVE, time.time()).orders, app.game.orders)
+
+    def test_a_fish_reminds_you_when_the_pellets_run_low(self):
+        app = self.start(0)
+        app.hidden = app.user_hidden = False
+        asked = lambda: sum("left!" in s for s in self.said)
+        app.game.pellets = g.PELLETS_LOW + 1
+        app.remind_pellets(1000)
+        self.assertEqual(asked(), 0)
+        app.game.pellets = g.PELLETS_LOW
+        for now, times in ((1000, 1), (1010, 1), (1000 + b.LOW_EVERY, 2)):
+            app.remind_pellets(now)
+            self.assertEqual(asked(), times)
+        app.game.coins = g.PELLET_PRICE
+        app.buy_pellets()
+        app.remind_pellets(9000)
+        app.game.pellets = 5
+        app.set_focus("left")
+        app.remind_pellets(9001)
+        self.assertEqual(asked(), 2)
+        app.set_focus("")
+        app.remind_pellets(9001)
+        self.assertEqual(asked(), 3)                                    # a new shortage is told at once
+
+    def test_focus_mode_keeps_the_fish_in_a_corner_and_quiet(self):
+        app = self.start(100)
+        app.hostile.start_raid()
+        for corner in ("right", "left"):
+            app.set_focus(corner)
+            left, top, right, bottom = app.corner()
+            self.assertTrue(app.left <= left < right <= app.right and bottom == app.bottom)
+            now = time.time()
+            for n in range(3000):
+                now += .04
+                app.ticks += 1
+                app.move_fishes(now)
+                app.hostile.tick(now)
+                if n > 1500:
+                    for f in app.fishes:
+                        self.assertTrue(left <= f.x <= right and top <= f.y <= bottom, (corner, f.x, f.y))
+                        self.assertIn(f.mode, ("swim", "idle"))
+        self.assertIsNone(app.hostile.crab)
+        waits = app.hostile.raid_in, app.hostile.algae_in, app.surprises.wait, app.invasion.wait
+        for part in (app.hostile, app.surprises, app.invasion):
+            part.tick(now)
+        self.assertEqual((app.hostile.raid_in, app.hostile.algae_in, app.surprises.wait, app.invasion.wait), waits)
+        app.set_focus("")
+        app.hostile.tick(now)
+        self.assertLess(app.hostile.raid_in, waits[0])
+        self.assertEqual(self.errors, [])
+
+    def test_only_what_you_do_makes_a_sound_or_a_bubble_in_focus_mode(self):
+        app = self.start(100)
+        app.set_focus("right")
+        for unasked, times in ((True, 0), (False, 1)):
+            app.unasked = unasked
+            with mock.patch.object(b.winsound, "PlaySound") as sound:
+                PLAY(app, b.ITEMS, "snd_click")
+            self.assertEqual(sound.call_count, times)
+            SAY(app, "Hello", 3)
+            self.assertEqual(bool(app.bubble), bool(times))
+        fish = app.fishes[0]
+        app.game.owned.add("autofeeder")
+        fish.pet.hunger, app.game.last = float(g.AUTO_FEED), time.time() - 1
+        app.rules(time.time())
+        self.assertEqual((app.pellets, app.game.pellets), ([], g.PELLET_PACK - 1))
+        self.assertLess(fish.pet.hunger, g.AUTO_FEED)
+        app.game.pellets = 1                                             # the last one goes meanwhile: you hear it afterwards
+        self.assertTrue(app.game.use_pellet())
+        app.rules(time.time())
+        self.assertFalse(any("last pellet" in s for s in self.said))
+        app.set_focus("")
+        app.rules(time.time())
+        self.assertTrue(any("last pellet" in s for s in self.said))
 
     def tank(self, app, seconds, now=None):
         """The tank for a while, as the loop runs it."""
@@ -784,7 +869,7 @@ class Snacks(AppCase):
             at, = [i for i in range(menu.index("end") + 1) if menu.type(i) == "cascade"
                    and menu.entrycget(i, "label").startswith("Restore stamina")]
             app.root.nametowidget(menu.entrycget(at, "menu")).invoke(0)
-            self.assertEqual((int(contest.stamina(fish.pet, now)), app.game.snacks), (35, {"wafer": 1}))
+            self.assertEqual((int(contest.stamina(fish.pet, now)), app.game.snacks), (20, {"wafer": 1}))
             self.assertTrue([s for s in app.sparkles if s.fish is fish])
             app.move_sparkles()
         app.hidden = True
@@ -1283,6 +1368,32 @@ class OneWindow(AppCase):
         text = "\n".join(texts(app.game_menu.content.info))
         self.assertIn("A mystery until it grows up", text)
         self.assertNotIn("Pattern", text)
+        self.assertNotIn("Grade", text)                                # and its limits would tell
+        self.assertIn(f"{pet.stats['focus']} / ?", text)
+        self.assertNotIn(f"/ {pet.caps['focus']}", text)
+        said = []
+        app.sync_fish()
+        fish = next(f for f in app.fishes if f.pet is pet)
+        pet.xp = 15
+        pet.reveal()
+        with mock.patch.object(app, "say", lambda text, *a, **k: said.append(text)):
+            fish.grew(True)
+        self.assertIn(f"grade is {pet.grade}", said[0])
+        app.game_menu.refresh()
+        self.assertIn(f"Grade {pet.grade}", texts(app.game_menu.content.info))
+
+    def test_the_grade_shows_in_the_list_and_warns_before_a_good_one_goes(self):
+        app = self.start(1000)
+        pet = app.game.buy_fish("veiltail")
+        order = {"type": None, "pattern": None, "bonus": 5}
+        for cap, warned in ((114, False), (115, True), (150, True)):
+            pet.caps = dict.fromkeys(contest.STATS, cap)
+            for d in (mytank.confirm_sell(app, pet), mytank.confirm_release(app, pet), mytank.confirm_order(app, pet, order)):
+                self.assertEqual("hard to breed" in " ".join(texts(d)), warned)
+        app.show_game_menu("fish", pet)
+        page = app.game_menu.content
+        self.assertIn("SSS  \u2022  Juvenile\n", page.tree.set(str(id(pet)), "state"))
+        self.assertIn("Grade SSS", texts(page.info))
 
     def test_every_fish_of_today_can_be_bought_however_long_its_name(self):
         app = self.start(99999)
@@ -1769,8 +1880,59 @@ class HelpersPage(AppCase):
         self.assertEqual((len(press("\u2713  Working")), len(press("Use"))), (1, 1))
         press("Use")[0].invoke()
         self.assertEqual((app.game.helpers, len(press("Use"))), (["snail"], 1))
+        self.assertEqual(str(press("350 coins")[0]["state"]), "disabled")           # the composter needs harvesting
         app.buy("harvest")
         self.assertEqual(str(press("Learned")[0]["state"]), "disabled")
+        self.assertEqual(str(press("350 coins")[0]["state"]), "normal")
+        self.assertEqual(self.errors, [])
+
+
+class NewSkills(AppCase):
+    def ready(self):
+        app = self.start(5000)
+        for item in ("snail", "harvest", "composter", "guard", "bounty", "fetcher", "lucky"):
+            self.assertTrue(app.game.buy(item), item)
+        app.sync_shop()
+        app.hidden = False
+        return app, next(iter(app.helpers.values()))
+
+    def test_composter_and_lucky_shell(self):
+        app, _ = self.ready()
+        with mock.patch.object(app.game.rng, "random", lambda: 0):
+            self.assertEqual((app.game.harvest_algae(), app.game.snacks["wafer"]), (2, 2))
+            self.assertEqual(app.game.collector_takes(3), 6)
+        with mock.patch.object(app.game.rng, "random", lambda: .99):
+            self.assertEqual((app.game.harvest_algae(), app.game.collector_takes(3)), (1, 3))
+
+    def test_a_crab_it_chases_off_pays_the_bounty(self):
+        app, snail = self.ready()
+        app.hostile.start_raid()
+        before = app.game.coins
+        app.hostile.scare(by=snail)
+        self.assertEqual(app.game.coins - before, hostile.BOUNTY)
+
+    def test_it_fetches_what_you_are_about_to_miss(self):
+        app, snail = self.ready()
+        with mock.patch.object(app.surprises, "new_here", lambda: False):
+            app.surprises.start("chest")
+            chest = app.surprises.thing
+            self.assertIsNone(app.surprises.job())                  # yours to click for now
+            chest.age = surprise.CHEST_STAY - 1
+            self.assertEqual(app.surprises.job(), chest.x)
+            before = app.game.coins, sum(app.game.food.values())
+            chest.age = surprise.CHEST_STAY
+            app.surprises.move()
+            self.assertIsNone(app.surprises.thing)
+            self.assertNotEqual((app.game.coins, sum(app.game.food.values())), before)
+
+            app.surprises.start("bottle")
+            bottle, letters = app.surprises.thing, len(app.game.letters)
+            bottle.way = 1
+            bottle.move(app.right - 50, bottle.y)
+            app.surprises.move()
+            self.assertIsNone(app.surprises.thing)
+            self.assertEqual(len(app.game.letters), letters + 1)
+            self.assertTrue(any("caught a bottle" in s for s in self.said), self.said)
         self.assertEqual(self.errors, [])
 
 

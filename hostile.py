@@ -62,15 +62,15 @@ class Hostile:
             if self.crab or self.algae:
                 self.clear()
             return
-        if not app.overlay:
+        if not app.overlay and not app.focus:
             if not self.crab:                       # it stays until it is chased off: no second one meanwhile
                 self.raid_in -= TICK
             self.algae_in -= TICK * app.game.boon("algae")
         if self.crab:
             self.move_crab(now)
-        elif self.raid_in <= 0 and app.fishes and not app.invasion.foe:       # one trouble at a time
+        elif self.raid_in <= 0 and not app.focus and app.fishes and not app.invasion.foe:       # one trouble at a time
             self.start_raid()
-        if self.algae_in <= 0 and len(self.algae) < MAX_ALGAE:
+        if self.algae_in <= 0 and not app.focus and len(self.algae) < MAX_ALGAE:
             self.grow_algae()
         for patch in self.algae:
             patch.set_image(self.app.picture(ITEMS, f"algae_{app.ticks // 4 % 16}.png"))
@@ -119,8 +119,9 @@ class Hostile:
             return
         back = sum(crab.loot)
         self.refund()
-        got = back + (BOUNTY if bounty else 0)
-        app.game.coins += BOUNTY if bounty else 0
+        reward = BOUNTY if bounty or (by and "bounty" in app.game.owned) else 0
+        got = back + reward
+        app.game.coins += reward
         if bounty:                              # you shooed it yourself
             app.game.progress_quest("crab")
         crab.mode, crab.goal = "flee", self.edge()
@@ -224,9 +225,11 @@ class Hostile:
         if patch in self.algae:
             game = self.app.game
             # wiped by you, or harvested by your collector
-            if game.wipe_algae() if event is not None else game.harvest_algae():
+            wafers = game.wipe_algae() if event is not None else game.harvest_algae()
+            if wafers:
                 self.app.moment("glimmer", patch.x, patch.y - 10)
-                self.app.say(f"An algae wafer! You have {game.snacks['wafer']}.", 3)
+                found = "Two algae wafers" if wafers > 1 else "An algae wafer"
+                self.app.say(f"{found}! You have {game.snacks['wafer']}.", 3)
                 self.app.persist()
             self.algae.remove(patch)
             x, y = patch.x, patch.y

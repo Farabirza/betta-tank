@@ -15,6 +15,8 @@ INK, SOFT, FAINT = "#22304a", "#6b6458", "#a79c84"
 AMBER, SEA, GOOD, LOW, BAD, HEART = "#8a5f0c", "#12756b", "#2f7d3c", "#9a5b00", "#b8372f", "#d3322d"
 GOLD_HEART = "#e39a12"
 GOLD, MINT, GLASS = "#eebc46", "#cfe6dd", "#dcebe4"             # behind things, never for text
+GRADES = {"E": "#8a8272", "D": "#6f7d8c", "C": "#2f7d3c", "B": "#12756b", "A": "#2b62a8", "S": "#6d3fa0", "SS": "#b0541a",
+          "SSS": "#b8372f"}                                   # behind white letters
 MEDALS = {1: "#eebc46", 2: "#c4c8d4", 3: "#d99a63"}
 FONT, BOLD, SMALL = ("Segoe UI", -14), ("Segoe UI", -14, "bold"), ("Segoe UI", -13)
 LARGE, TITLE, HEAD = ("Segoe UI", -18, "bold"), ("Segoe Print", -28, "bold"), ("Segoe Print", -18, "bold")

@@ -30,10 +30,13 @@ GROUPS = (("My fish", ("fish", "pairs", "care", "family", "hall")), ("Shop", ("s
 PAGES = (("fish", "All fish"), ("pairs", "Pairs"), ("care", "Fish care"), ("family", "Family"), ("hall", "Hall of Fame"), ("shop", "Shop"), ("quests", "Quests"), ("rank", "Aquarium rank"), ("train", "Training"),
          ("cup", "Tournament"), ("race", "Races"), ("show", "Fish show"), ("book", "Collection"), ("wall", "Wallpapers"), ("tank", "Tank"), ("film", "Film"))
 NOT_SANDBOX = ("shop", "quests", "train", "cup", "race", "pairs", "care", "show", "family", "hall", "rank")
-SKILL_ART = {"harvest": "wafer", "guard": "crab_0", "treasure": "chest"}      # the pictures of what a collector can learn
+SKILL_ART = {"harvest": "wafer", "composter": "algae_0", "guard": "crab_0", "bounty": "coin_silver_0",      # what a collector
+             "treasure": "chest", "fetcher": "bottle", "lucky": "coin_gold_0"}                             # can learn, pictured
 HELPER_SAYS = {"snail": "Collects coins", "hermit": "A bit faster", "ghostcrab": "Very fast",      # in a few words, on its card
                "prawn": "Fastest, leaps at falling coins", "harvest": "Algae taken by you or a collector becomes wafers",
-               "guard": "Chases the mud crab off", "treasure": "Now and then digs something up"}
+               "guard": "Chases the mud crab off", "treasure": "Now and then digs something up",
+               "composter": "A patch sometimes gives two wafers", "bounty": "Earns you the crab bounty",
+               "fetcher": "Gets a chest or bottle you would miss", "lucky": "Sometimes doubles a coin it picks up"}
 WORKING = "\u2713  Working"                  # the collector that is out
 CONTENT = {"fish": pages.MyFish, "quests": pages.Quests, "train": arena.Training, "cup": arena.Tournament, "race": arena.Races,
            "pairs": pages.Pairs, "care": pages.FishCare, "wall": pages.Wallpapers, "book": pages.Book, "show": pages.Show, "film": filming.Film,
@@ -581,18 +584,18 @@ class GameMenu(pages.Pictures):
         """Who works on the left, what they can all learn on the right."""
         app, game = self.app, self.app.game
 
-        def offer(key):
-            """(what it says, button, command, enabled) for one that is not yours yet."""
-            price, need = g.UPGRADES[key][1], game.needs(key)
-            locked = bool(need) and need not in game.owned
-            says = HELPER_SAYS[key] + (f".  Buy the {g.HELPERS[need].lower()} first." if locked else "")
-            return says, f"Buy  -  {price} coins", lambda: app.buy(key), not locked and game.coins >= price
+        def locked(key):
+            """The name of what has to be bought before it, or None."""
+            need = game.needs(key)
+            return None if not need or need in game.owned else g.HELPERS.get(need) or g.UPGRADES[need][0].split(" (")[0]
 
         self.heading(self.left, "Collectors", "Only one works at a time.")
         items = []
         for key, called in g.HELPERS.items():
             if key not in game.owned:
-                says, text, command, enabled = offer(key)
+                price, first = g.UPGRADES[key][1], locked(key)
+                says = HELPER_SAYS[key] + (f".  Buy the {first.lower()} first." if first else "")
+                text, command, enabled = f"Buy  -  {price} coins", lambda k=key: app.buy(k), not first and game.coins >= price
             elif key in game.helpers:
                 says, text, command, enabled = HELPER_SAYS[key], WORKING, None, True
             else:
@@ -602,18 +605,20 @@ class GameMenu(pages.Pictures):
         self.fitted(self.left, items, 2)
 
         self.heading(self.right, "Skills", "Learn each one once. Every collector can use it.")
-        for key, art in SKILL_ART.items():
-            says, text, command, enabled = ((HELPER_SAYS[key], "Learned", None, False) if key in game.owned else offer(key))
-            box = card(self.right, padx=10, pady=8)
-            box.outer.pack(fill="x", padx=3, pady=4)
-            holder = tk.Frame(box, bg=GLASS, width=64, height=64, highlightthickness=1, highlightbackground="#b9cfc4")
-            holder.pack(side="left", anchor="n", padx=(0, 10))
+        for key, art in SKILL_ART.items():                      # slim rows, so that all of them fit on the page
+            owned, price, first = key in game.owned, g.UPGRADES[key][1], locked(key)
+            box = card(self.right, padx=8, pady=4)
+            box.outer.pack(fill="x", padx=3, pady=2)
+            holder = tk.Frame(box, bg=GLASS, width=44, height=44, highlightthickness=1, highlightbackground="#b9cfc4")
+            holder.pack(side="left", padx=(0, 8))
             holder.pack_propagate(False)
-            picture = self.fit(("skill", key), self.item_file(art + "_shop"), 56, 56) or self.fit(("skill", key), self.item_file(art), 56, 56)
+            picture = self.fit(("skill", key), self.item_file(art + "_shop"), 38, 38) or self.fit(("skill", key), self.item_file(art), 38, 38)
             tk.Label(holder, bg=GLASS, image=picture or "").pack(expand=True)
-            label(box, g.UPGRADES[key][0].split(" (")[0], font=BOLD, anchor="w").pack(fill="x")
-            label(box, says, fg=SOFT, font=SMALL, anchor="w", justify="left", wraplength=320).pack(fill="x", pady=(0, 6))
-            button(box, text, command, enabled).pack(fill="x")
+            button(box, "Learned" if owned else f"{price} coins", lambda k=key: app.buy(k),
+                   not owned and not first and game.coins >= price).pack(side="right", padx=(8, 0))
+            label(box, g.UPGRADES[key][0].split(" (")[0], font=BOLD, anchor="w", pady=0).pack(fill="x")
+            says = f"Needs {first.lower()} first" if first else HELPER_SAYS[key]
+            label(box, says, fg=SOFT, font=SMALL, anchor="w", justify="left", wraplength=255, pady=0).pack(fill="x")
 
     def photo_print(self, *a):
         return pages.photo_print(self.app, *a)

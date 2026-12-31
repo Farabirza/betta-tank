@@ -3,6 +3,7 @@
 Run:  python tools/slice_letters.py      (needs Pillow and numpy, only to build)
 
 - source/foods.jpg             stamina and buff food: a small picture for the water, and a larger one for the shop
+- source/foods_2.jpg           the ones that came later
 - source/feeder_letters.jpg    the auto feeder shut and open, a rolled letter, and three ink drawings
 - source/parchment.jpg         an empty sheet of parchment and a treasure map
 """
@@ -20,6 +21,8 @@ import slice_sheets as sheets  # noqa: E402
 LETTERS = os.path.join(sheets.ROOT, "sprites", "letters")
 FOODS = {"wafer": (30, 24), "krill": (30, 24), "caviar": (30, 26), "spirulina": (30, 24),
          "mosquito": (26, 27), "waxworm": (28, 22), "fireshrimp": (31, 22), "moonjelly": (24, 26)}      # in the water
+FOODS_2 = {"tubifex": (26, 26), "beefheart": (26, 26), "glassworm": (32, 22), "clam": (30, 28),
+           "plankton": (28, 28), "royaljelly": (24, 28), "eggyolk": (27, 25), "seagrape": (26, 28)}
 SHOP = 104, 68                           # and on its card
 FEEDER = 122                             # pixels high
 SHEET = 440, 610                         # the letter's paper: slice of a window
@@ -53,9 +56,9 @@ def trimmed(img):
     return img.crop(img.getchannel("A").getbbox())
 
 
-def foods():
-    sheet = arena.source("foods")
-    for n, (name, fit) in enumerate(FOODS.items()):
+def foods(source, names):
+    sheet = arena.source(source)
+    for n, (name, fit) in enumerate(names.items()):
         a = np.array(cut(arena.cell(sheet, 4, 2, n)))
         pink = (np.minimum(a[..., 0], a[..., 2]).astype(int) - a[..., 1] > 60) & (a[..., 2] > 100)
         a[sheets.neighbours(sheets.neighbours(pink))] = 0        # what shows between its legs too
@@ -111,7 +114,8 @@ def paper():
 
 def main():
     os.makedirs(LETTERS, exist_ok=True)
-    foods()
+    foods("foods", FOODS)
+    foods("foods_2", FOODS_2)
     sheet = arena.source("feeder_letters")
     feeder(sheet)
     drawings(sheet)

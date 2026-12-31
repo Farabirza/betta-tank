@@ -106,7 +106,7 @@ class Rules(unittest.TestCase):
         self.assertTrue(all(0 < sum(game.buy_snack(k) for _ in range(9)) < 9 for k in g.SNACKS))
         self.assertEqual(set(g.TREAT_LIMIT) | set(g.FOUND), set(g.TREATS))
         self.assertEqual({game.packs_left(k) for k in reload(game).packs}, {0})
-        self.assertEqual([g.FINDS.count(k) for k in g.FOUND], [2, 2, 2])
+        self.assertEqual([g.FINDS.count(k) for k in g.FOUND], [2] * len(g.FOUND))
 
     def test_daphnia_and_larvae(self):
         game, pet = adult()

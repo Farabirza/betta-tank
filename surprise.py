@@ -19,6 +19,8 @@ OPEN_FOR = 1.9                  # how long an opened one stays to be seen
 OUT_FOR = 1.3                   # and a bottle, until you see the letter
 SHAKE = 0.6                     # a chest rattles before it springs open
 TWIRL, DART = 1.1, 1.1          # a visitor loops for joy, and then darts off, faster and faster
+FETCH_LAST = 40.0               # a collector with Fetcher sets out for a chest this long before it is gone
+FETCH_EDGE = 0.15               # and catches a bottle this near the far side, as a share of the screen
 CHEST_STAY = 90.0               # a chest sinks and waits; the others swim across and away
 PACE = {"bottle": 1.0, "visitor": 2.2}       # pixels a tick across the screen
 TICK = 0.04
@@ -73,7 +75,7 @@ class Surprises:
         if self.thing:
             self.move()
             return
-        if app.overlay:
+        if app.overlay or app.focus:
             return
         if self.guest:
             self.arrive()
@@ -135,6 +137,19 @@ class Surprises:
         self.thing = thing
         app.say(HELLO[thing.kind], 6)
 
+    def fetcher(self):
+        """The collector that gets what you are about to miss, or None.  The very first chest is yours."""
+        app = self.app
+        if "fetcher" not in app.game.owned or app.overlay or self.new_here():
+            return None
+        return next((h for h in app.helpers.values() if not h.held and not h.sinking), None)
+
+    def job(self):
+        """Where that one should run to: under a chest that will not wait much longer, or None."""
+        thing = self.thing
+        late = thing and thing.kind == "chest" and thing.age > CHEST_STAY - FETCH_LAST
+        return thing.x if late and self.fetcher() else None
+
     def move(self):
         app, thing = self.app, self.thing
         thing.age += TICK
@@ -142,7 +157,10 @@ class Surprises:
             thing.set_image(self.frame("chest", thing.age))
             floor = app.floor(thing)
             thing.move(thing.x, min(thing.y + 2.0, floor))
-            if thing.age > CHEST_STAY:
+            by = self.fetcher() if thing.age > CHEST_STAY - FETCH_LAST else None
+            if by and (thing.age > CHEST_STAY or (abs(by.x - thing.x) < 40 and thing.y >= floor - 1)):
+                self.click(by=by)
+            elif thing.age > CHEST_STAY:
                 self.clear()
             return
         x = thing.x + thing.way * PACE[thing.kind]
@@ -151,6 +169,12 @@ class Surprises:
         else:
             thing.set_image(self.frame("bottle", thing.age))
         thing.move(x, thing.base + math.sin(thing.age * 2) * 10)
+        ahead = app.right - x if thing.way > 0 else x - app.left
+        if thing.kind == "bottle" and ahead < (app.right - app.left) * FETCH_EDGE:
+            by = self.fetcher()
+            if by:
+                self.click(by=by)
+                return
         gone = x > app.right + thing.size[0] if thing.way > 0 else x < app.left - thing.size[0]
         if gone:
             self.clear()
@@ -168,7 +192,8 @@ class Surprises:
         shown.move(x, y + (closed.height() - shown.size[1]) / 2)
         self.opened = shown
 
-    def click(self, event=None):
+    def click(self, event=None, by=None):
+        """You opened it, or `by`, your collector, got it for you."""
         app, thing = self.app, self.thing
         if not thing:
             return
@@ -176,7 +201,10 @@ class Surprises:
             app.drop(event.x_root, event.y_root)
             return
         bottle = thing.kind == "bottle"                                # yours from now on, whatever you see of it
-        gift = app.game.open_bottle() if bottle else app.game.open_surprise(thing.kind)
+        gift = app.game.open_bottle(not by) if bottle else app.game.open_surprise(thing.kind, not by)
+        thing.by = g.HELPERS[by.look].lower() if by else None
+        if by:
+            app.bubbles.puff(lambda: (by.x, by.y - 10), 3, gap=2, limit=14)
         app.persist()
         self.put_away()
         self.thing = None
@@ -185,6 +213,14 @@ class Surprises:
         if bottle:
             thing.destroy()
             self.show_open("bottle", thing.x, thing.y)
+            if by:                                  # no window pops up by itself: the letter waits in the book
+                coins, food = gift["coins"], gift["food"]
+                got = ([f"{coins} coins"] if coins else []) + (
+                    [f"{gift['pieces']} x {({**g.TREATS, **g.SNACKS})[food][0].lower()}"] if food else [])
+                app.chime("gold")
+                app.say(f"Your {thing.by} caught a bottle!" + (f"\nIt held {' and '.join(got)}." if got else "")
+                        + "\nThe letter is under Collection > Letters.", 6)
+                return
             self.opened.letter = gift
             self.prize = Sprite(app.root, app.picture(LETTERS, "rolled.png"))          # it comes out, and then it unrolls
             self.prize.move(thing.x, thing.y)
@@ -257,4 +293,6 @@ class Surprises:
             text = {"chest": f"Treasure! {coins} coins.",
                     "visitor": f"The visitor left you {coins} coins."}[kind]
         app.chime({"chest": "treasure", "visitor": "visitor"}[kind])
+        if thing.by:
+            text = f"Your {thing.by} opened a chest!\n{text}"
         app.say(text, 5)

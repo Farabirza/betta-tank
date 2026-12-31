@@ -145,7 +145,7 @@ class Band:
                 self.clear()
             return
         if not self.foe:
-            if not app.overlay:
+            if not app.overlay and not app.focus:
                 self.wait -= TICK
                 if self.wait <= 0:
                     self.wait = RETRY

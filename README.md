@@ -100,8 +100,8 @@ feeder, your coin collector and its chasing of the wild crab don't count. Nothin
 
 - Deliver a healthy **adult** that matches and you get its sell value **plus a bonus** (rarer patterns and
   pricier tails pay more). The fish is gone for good, and the last fish in the tank can't go.
-- Requests never run out of time. A filled one is replaced the next day.
-- Don't fancy one? **Ask for another**, once a day.
+- New requests come every day (your PC's date), and the ones you did not fill go.
+- **Refresh requests** brings all new ones at once, also for those you filled. It is free, once a day.
 
 ## Bond
 
@@ -161,8 +161,24 @@ Every fish has four stats, **strength, agility, toughness and focus**, and **sta
 - A bred baby starts with part of its parents' stats. Other fish start with random ones.
 - **Limits:** every fish has a limit of its own for each stat (say 94 strength, 96 agility, 99 toughness and 87 focus), and no training
   or play takes it past that. The Training page and **Fish details** show them. A fish you buy or find has them from 75 to 100. A bred
-  baby's start close to those of the better parent
-  and is more often higher than lower (unless the two are very far apart), so a family gets better over the generations, up to 150. The other competitors stop at 100.
+  baby's start close to those of the better parent and are more often higher than lower, so a family gets better over the
+  generations, up to 150. A much weaker parent pulls them down a lot, and the nearer the top, the more often a baby
+  falls short: then you have to pick the best ones to go on. The other competitors stop at 100.
+- **Grade:** the average of its four limits gives a fish its grade. **Fish details**, the list in **My fish** and the message
+  when eggs hatch show it. Grade is how good a fish can become; its pattern is how rare it looks.
+  Selling, releasing or delivering an S or better warns you first.
+
+| Grade | Average limit | Bought or found | Selling: of the type's first price |
+|---|---|---|---|
+| E | below 82 | 7 in 100 | 10% less |
+| D | 82 | 27 in 100 | 5% less |
+| C | 86 | 47 in 100 | the same |
+| B | 91 | 19 in 100 | 10% more |
+| A | 100 | hardly ever | 25% more |
+| S | 115 | bred only | 50% more |
+| SS | 130 | bred only | 100% more |
+| SSS | 145 | bred only | 200% more |
+
 - The Training page lists the juveniles and adults that swim in your tank.
 
 A fish can enter each cup and each race **once a day** (your PC's date): a Local cup, a Regional cup and a Creek race on one
@@ -490,7 +506,8 @@ use a decoration you can see, not one behind a window.
 
 A baby always sells for 10 coins. A juvenile sells for 30% of its type's first price and an adult for 80%, more with a rare
 pattern, shimmer or giant size. Every first place in a show, tournament or race adds 10% (up to 10 times), and training
-adds 3 coins for each stat point above 120 in all.
+adds 3 coins for each stat point above 120 in all. The **grade** adds or takes a share of the type's first price (see
+**Limits**); a rare look does not multiply that part. The farewell gift is a share of the sell value, so it follows the grade too.
 
 **Shop > Fish** shows the shape of every type. You choose the **type**; the colours and pattern are a surprise, so two of the same type rarely match.
 
@@ -534,7 +551,7 @@ Plakat costs 150, then 188, then 225. Selling does not bring the price down.
 The Shop shows only the black shape of a type, because the colours are a surprise.
 
 **Mystery Fish** (250 coins, never dearer) is a dusky purple baby. When it grows into a juvenile it shows
-which type and colours it is.
+which type and colours it is, and its grade.
 
 **Selling** (right-click a fish, or **My fish**):
 
@@ -545,7 +562,7 @@ which type and colours it is.
 | Adult | 80% of its type's first price |
 
 Juveniles and adults fetch 30% more for marble, 50% more for koi, 60% for samurai and dragon scale,
-80% for galaxy and alien, and 30% more again for shimmer or a giant. The
+80% for galaxy and alien, and 30% more again for shimmer or a giant. The grade counts too (see **Limits**). The
 last fish in the tank can't be sold, and neither can one that is ready to go back to nature.
 
 About 8 in 100 also shimmer. A fish can carry a rarer pattern or tail, dumbo fins or shimmer without
@@ -570,10 +587,10 @@ Every pellet fills a fish by the same 20 minutes; the better ones only make it g
 watch: Premium throws a few sparks, Protein more of them with a ring, Gourmet bursts into gold glitter, and Royal
 trails stardust and leaves it twinkling round the fish.
 
-**Shop > Food** sells buff food in packs, 3 of each a day. Three kinds are never sold: they come out of surprises (treasure
+**Shop > Food** sells buff food in packs, 2 or 3 of each a day. Four kinds are never sold: they come out of surprises (treasure
 chests and drifting bottles) and what a collector with Treasure sense digs up.
 
-| Food | Pack | Coins | What it does for 10 minutes |
+| Food | Pack | Coins | What it does (10 minutes a piece, unless it says otherwise) |
 |---|---|---|---|
 | Bloodworm | 10 | 120 | coins come twice as fast |
 | Brine shrimp | 10 | 100 | gold coins are five times as likely |
@@ -583,14 +600,26 @@ chests and drifting bottles) and what a collector with Treasure sense digs up.
 | Spirulina | - | only found | good training teaches one point more |
 | Moon jelly | 10 | 90 | never falls ill by itself, and gets hungry half as fast |
 | Fire shrimp | - | only found | breakthroughs and auras are twice as likely |
+| Egg yolk | 10 | 80 | every meal of a baby or a juvenile counts double |
+| Sea grapes | 10 | 90 | training never fails |
+| Beef heart | 5 | 100 | +15 strength for 30 minutes |
+| Glassworm | 5 | 100 | +15 agility for 30 minutes |
+| Clam | 5 | 100 | +15 toughness for 30 minutes |
+| Glowing plankton | 5 | 100 | +15 focus for 30 minutes |
+| Royal jelly | - | only found | +10 to all four stats for 30 minutes |
+
+**Stat food** (the last five) lifts a stat past the fish's own limit, and even past 150. It counts in tournaments, races, shows and
+against invaders, and shows as a gold part of the bar in **Fish details**. Training, what a baby inherits, the grade and the
+sell value go by the real stats. In a tournament the stats are taken when the fish enters. More of the same adds time, not points;
+royal jelly works on top of the others.
 
 - Click a fish to see how long each boost has left.
 - A pack you buy is what the feeder drops next. Switch with `Ctrl+Alt+G`, the mouse wheel or **Food** in the menu.
 - Each piece dropped uses one. A piece nobody eats goes back in stock.
 - The fish that eats it lights up, and you read what it got.
 - Buff food is not a meal: a fish takes it full or hungry, and it changes neither hunger nor growth.
-  Babies drop no coins and don't train, so they leave bloodworm, brine shrimp, mosquito larvae, spirulina and fire shrimp
-  alone. A fish that couldn't love you more leaves waxworms.
+  Babies drop no coins and don't train, so they leave bloodworm, brine shrimp, mosquito larvae, spirulina, fire shrimp,
+  sea grapes and stat food alone, and an adult has no use for egg yolk. A fish that couldn't love you more leaves waxworms.
 - A second piece of the same food adds its time once more.
 - Different treats work together. Boosts pause while a fish is put away or the game is closed.
 - Sandbox mode has pellets only.
@@ -600,9 +629,13 @@ buttons on the Training, Tournament and Races pages. What you don't use keeps.
 
 | Food | Coins | Brings back | Sold a day |
 |---|---|---|---|
-| Algae wafer | 40 | 25 stamina | 3 |
+| Algae wafer | 15 | 10 stamina | 3 |
+| Tubifex cube | 40 | 25 stamina | 3 |
 | Krill | 90 | 50 stamina | 2 |
 | Caviar | 200 | all of it | 1 |
+
+When 20 pellets or fewer are left, a fish reminds you to buy more, and again every half hour until you do.
+In focus mode that waits until you switch it off.
 
 The **auto feeder** drops a pellet of your current stage for each fish about every 20
 minutes, before it is ever peckish, out of your pellet stock. While the tank is hidden or behind a fullscreen app it feeds them unseen;
@@ -614,6 +647,17 @@ Its machine hangs in the upper half of the tank, and the pellets fall out of it.
 
 A **Bigger tank** (one more place) costs 300 coins, then 500, 700 and so on.
 
+## Focus mode
+
+Right-click anything in the tank and choose **Focus mode**, then a bottom corner. The fish go there and swim slowly in that
+part of the screen until you choose **Off** (or start the game again). Meanwhile:
+
+- They don't visit your cursor, quarrel, play or blow bubbles, and nothing pops up or makes a sound by itself. What you do
+  yourself still answers, and Windows still notifies you when a fish is hungry or sick.
+- No new crabs, algae, invaders or surprises come. A crab that was there leaves.
+- They still get hungry and make coins, which fall in that corner. The auto feeder feeds them without dropping pellets.
+- Food you drop yourself still brings them out; then they go back.
+
 ## Trouble in the tank
 
 Three things go wrong now and then. None can hurt a fish for good, and they only run while you can see the tank.
@@ -623,7 +667,7 @@ Three things go wrong now and then. None can hurt a fish for good, and they only
   lying there (it can carry three). It stays until you **click it**: then it drops what it stole, you get that
   back and a 5 coin bounty. A healthy juvenile or adult that isn't shy may flare at it (Feisty fish most often),
   but that only makes it cower for a moment. If your coin collector has **Crab guard**, it runs at the crab after a
-  few seconds and chases it off: you get your coins back, but no bounty.
+  few seconds and chases it off: you get your coins back, but no bounty unless it is a **Bounty hunter**.
 - **Algae.** Every 6 to 12 minutes a patch of algae grows on the floor, up to five. Each patch makes your
   fish hungry 20% sooner, so a murky tank needs feeding more. **Click a patch** to wipe it off. With **Algae harvesting**
   (300 coins) it becomes an algae wafer, and your coin collector gathers patches too, a wafer each.
@@ -657,6 +701,10 @@ On its own a collector only picks up coins. **Shop > Helpers** teaches it more, 
 | Algae harvesting | gathers algae; every patch it or you take becomes a wafer | 300 |
 | Crab guard | chases the mud crab off (after the snail) | 400 |
 | Treasure sense | every 20 to 40 minutes on screen, digs up coins or buff food (after the snail) | 800 |
+| Composter | one patch in four gives two wafers (after Algae harvesting) | 350 |
+| Bounty hunter | a crab your collector chases off pays you the 5 coin bounty (after Crab guard) | 250 |
+| Fetcher | opens a chest, or catches a bottle, that you are about to miss; the letter waits under **Collection > Letters** (after the snail) | 600 |
+| Lucky shell | one coin in ten that your collector picks up counts twice (after the snail) | 900 |
 
 In **Open menu... > Tank**, **Coin collector** picks which one is out. One that is put away collects nothing.
 

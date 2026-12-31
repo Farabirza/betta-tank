@@ -32,6 +32,31 @@ def couple():
     return game, dad, mum
 
 
+class Grades(unittest.TestCase):
+    def test_the_grade_follows_the_average_cap(self):
+        for name, least in c.GRADES[1:]:
+            caps = {s: least for s in c.STATS}
+            self.assertEqual(c.grade(caps), name)
+            caps["focus"] -= 1
+            self.assertNotEqual(c.grade(caps), name)
+        rng = random.Random(1)
+        self.assertEqual({c.grade(c.fresh_caps(rng)) for _ in range(3000)}, set("EDCB"))     # better ones are bred
+        self.assertEqual(c.grade({s: c.STAT_CAP for s in c.STATS}), "SSS")
+        self.assertEqual({name for name, _ in c.GRADES}, set(g.SELL_GRADE))
+
+    def test_a_better_grade_sells_for_more_but_a_baby_does_not(self):
+        game, _ = keeper()
+        def value(cap, pattern="solid", xp=60):
+            pet = g.Pet(g.BRED, "Kit", xp=xp, genome=genes.plain("halfmoon"))
+            pet.genome["pattern"] = [pattern] * 2
+            pet.stats, pet.caps = {s: 20 for s in c.STATS}, {s: cap for s in c.STATS}
+            return game.sell_value(pet)
+        self.assertEqual([value(n) for n in (75, 82, 86, 91, 100, 115, 130, 145)], [144, 152, 160, 176, 200, 240, 320, 480])
+        self.assertEqual(value(145, "galaxy") - value(86, "galaxy"), 320)          # a rare look does not multiply it
+        self.assertEqual((value(75, xp=0), value(145, xp=0)), (g.SELL_BABY,) * 2)
+        self.assertLess(value(99), game.price("halfmoon"))                         # none from the shop makes a profit
+
+
 class Caps(unittest.TestCase):
     def test_training_and_play_stop_at_the_cap_of_the_fish(self):
         for cap in (80, 130):
@@ -67,13 +92,24 @@ class Caps(unittest.TestCase):
     def test_bred_babies_and_eggs_get_theirs_from_both(self):
         game, dad, mum = couple()
         dad.caps = mum.caps = {s: 140 for s in c.STATS}
-        self.assertGreaterEqual(min(game.breed(dad, mum).caps.values()), 138)
+        self.assertGreaterEqual(min(game.breed(dad, mum).caps.values()), 134)
         egg = game.lay(dad, mum, 1000, 500)
-        self.assertGreaterEqual(min(egg["caps"].values()), 138)
+        self.assertGreaterEqual(min(egg["caps"].values()), 134)
         back = reload(game)
         dad.caps = mum.caps = {s: 75 for s in c.STATS}
         for one in (game, back):
             self.assertEqual(one.hatch(1000 + g.EGG_TIME).caps, egg["caps"])
+
+    def test_near_the_top_babies_are_as_often_worse_and_a_weak_mate_costs_a_lot(self):
+        rng = random.Random(3)
+        mean = lambda mum, dad: sum(c.inherit_cap(mum, dad, rng) for _ in range(2000)) / 2000
+        self.assertGreater(mean(90, 90), 93)
+        self.assertLess(mean(146, 146), 146)
+        self.assertLess(mean(150, 87), 136)
+        level = lambda n: {s: n for s in c.STATS}
+        grades = [c.grade(c.inherit_caps(level(146), level(146), rng)) for _ in range(500)]
+        self.assertEqual(set(grades), {"SS", "SSS"})
+        self.assertNotIn("SSS", [c.grade(c.inherit_caps(level(150), level(87), rng)) for _ in range(500)])
 
     def test_each_stat_has_a_cap_of_its_own(self):
         self.assertGreater(len(set(c.fresh_caps(random.Random(2)).values())), 1)

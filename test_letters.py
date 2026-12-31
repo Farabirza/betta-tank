@@ -161,9 +161,39 @@ class Foods(unittest.TestCase):
 
     def test_who_wants_which(self):
         game, pet = adult()
-        self.assertTrue(all(pet.wants(k) for k in g.TREATS))
+        self.assertEqual({k for k in g.TREATS if not pet.wants(k)}, {"eggyolk"})
         pet.love, pet.xp = g.LOVE_MAX, 0
-        self.assertEqual({k for k in g.TREATS if pet.wants(k)}, {"daphnia", "moonjelly"})
+        self.assertEqual({k for k in g.TREATS if pet.wants(k)}, {"daphnia", "moonjelly", "eggyolk"})
+
+    def test_stat_food_lifts_past_the_limit_for_a_while_and_changes_nothing_for_good(self):
+        game, pet = adult()
+        pet.stats, pet.caps = {s: 150 for s in contest.STATS}, {s: 150 for s in contest.STATS}
+        worth, condition = game.sell_value(pet), contest.form(game, pet, 1000)
+        plain = contest.power({**contest.entrant(game, pet, 1000)})
+        for _ in range(2):
+            game.eat(pet, "beefheart")
+        self.assertEqual(pet.buffs, {"beefheart": 3600})
+        self.assertEqual(contest.fit(pet), {"strength": 165, "agility": 150, "toughness": 150, "focus": 150})
+        game.eat(pet, "royaljelly")
+        self.assertEqual(contest.fit(pet), {"strength": 175, "agility": 160, "toughness": 160, "focus": 160})
+        mine = contest.entrant(game, pet, 1000)
+        self.assertGreater(contest.power(mine), plain)
+        self.assertEqual(contest.read_stats(mine["stats"], contest.STAT_TOP), mine["stats"])         # a saved tournament keeps it
+        self.assertEqual((set(pet.stats.values()), game.sell_value(pet), contest.form(game, pet, 1000)), ({150}, worth, condition))
+        self.assertEqual(contest.inherit(pet.stats, pet.stats, random.Random(1)), contest.inherit({s: 150 for s in contest.STATS}, {s: 150 for s in contest.STATS}, random.Random(1)))
+        pet.buffs = {}
+        self.assertEqual(contest.fit(pet), pet.stats)
+
+    def test_egg_yolk_and_sea_grapes(self):
+        game, pet = adult()
+        pet.xp = 0
+        game.eat(pet, "eggyolk")
+        pet.hunger = g.PECKISH
+        game.eat(pet)
+        self.assertEqual(pet.xp, 2 * game.pellet[3])
+        self.assertGreater(contest.train_risk(0, 0, pet), 0)
+        pet.buffs = {"seagrape": 60.0}
+        self.assertEqual(contest.train_risk(0, 0, pet), 0)
 
     def test_waxworm(self):
         game, pet = adult()
