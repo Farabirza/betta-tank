@@ -41,12 +41,12 @@ To quit, right-click the fish or its tray icon and choose **Quit**.
 | `Ctrl+Alt+G` | The next food you have: pellets, then each buff food. A small picture beside the cursor shows which. With the feeder on, the mouse wheel does the same |
 | Right-click a fish | A short menu: status and hunger, feeder, medicine, breed, pair, **Fish details...** (a small window with everything about it), **Film this fish**, rename, **More** (share, sell, release, put away), **Take a photo**, **Open menu...**, sandbox |
 | Right-click the tray icon or the water | Feeder, **Add a fish from a code...**, **Take a photo**, **Open menu...**, sandbox, hide tank, quit |
-| **Open menu...** | Your logbook, with everything in one place. The ribbons on its left are the pages, drag it by its cover, and close it with the round button. Where the Shop has more than fits, turn the page with its buttons or the mouse wheel: **My fish** (All fish, Pairs, Fish care), **Shop** (Today, Fish, Made to order, Food, Decor, Upgrades), **Quests**, **Competition** (Training, Tournament, Races, Fish show), **Collection**, **Wallpapers**, **Tank** settings (names, sounds, crab raids, automatic breeding, fish size, collectors, theme, shortcuts), and **Film**. **Take a photo** and **Hide tank** are the lowest ribbons and the sandbox switch is at the top |
-| Click a coin | Collect it: it bursts into sparks with a chime (switch **Coin sounds** off on the **Tank** page; **Sound effects** there is for everything else: menu, shop, food, training and contests) |
+| **Open menu...** | Your logbook, with everything in one place. The ribbons on its left are the pages, drag it by its cover, and close it with the round button. Where the Shop has more than fits, turn the page with its buttons or the mouse wheel: **My fish** (All fish, Pairs, Fish care), **Shop** (Today, Fish, Food, Decor, Upgrades, Helpers), **Quests**, **Competition** (Training, Tournament, Races, Fish show), **Collection**, **Wallpapers**, **Tank** settings (names, sounds, crab raids, automatic breeding, fish size, collectors, theme, shortcuts), and **Film**. **Take a photo** and **Hide tank** are the lowest ribbons and the sandbox switch is at the top |
+| Click a coin | Collect it: it bursts into sparks with a chime (switch **Coin sounds** off on the **Tank** page, which also covers your coin collector's softer one; **Sound effects** there is for everything else: menu, shop, food, training, contests, wiping algae and chasing the crab) |
 | Click a bubble | Pop it |
 | Click the crab or a patch of algae | Shoo the crab (5 coin bounty), wipe the algae off (a wafer with **Algae harvesting**) |
 | Hold the cursor near a juvenile or adult | It turns and flares at it, or comes to say hello: the more hearts it has, the likelier |
-| Click a fish | See how it is, and pet it. What it does depends on its hearts and its mood: a stranger darts off, a friend rubs along your cursor, one with gold hearts swims circles round it, a gloomy one turns away and a hungry one begs |
+| Click a fish | See how it is, and pet it. What it does depends on its hearts and its mood: a stranger darts off, a friend rubs along your cursor, one with gold hearts swims a slow circle round it, a gloomy one turns away and a hungry one begs |
 | Drag the fish or a decoration | Move it |
 | Drag a coin collector | Pick it up (a snail or hermit crab hides in its shell for a few seconds); let go up high and it sinks back down in bubbles |
 
@@ -159,8 +159,9 @@ Every fish has four stats, **strength, agility, toughness and focus**, and **sta
 - Each day every fish has a **condition** (Poor to Peak) and a **mood** (Gloomy to Fired up) that change how well
   it does. A bond lifts the mood; hunger and murky water drag things down.
 - A bred baby starts with part of its parents' stats. Other fish start with random ones.
-- **Limits:** every fish has a limit of its own, the same for all four stats, and no training or play takes it past that. The Training
-  page and **Fish details** show it. A fish you buy or find has one from 75 to 100. A bred baby's starts close to that of the better parent
+- **Limits:** every fish has a limit of its own for each stat (say 94 strength, 96 agility, 99 toughness and 87 focus), and no training
+  or play takes it past that. The Training page and **Fish details** show them. A fish you buy or find has them from 75 to 100. A bred
+  baby's start close to those of the better parent
   and is more often higher than lower (unless the two are very far apart), so a family gets better over the generations, up to 150. The other competitors stop at 100.
 - The Training page lists the juveniles and adults that swim in your tank.
 
@@ -443,9 +444,9 @@ Choose **Try the sandbox** at the top of the main window, or in the right-click 
 They stand on the desktop itself, so any window you open covers them; the fish swim in front of everything.
 The plants sway with the water, and now and then bubbles come out of the castle gate.
 
-The tank holds **6 decorations** at once, and **4 of their effects** work at once; the top of **Shop > Decor** counts both. One you buy (or
-are given) when it is full is put away, or waits with its effect off, until you swap it. A tank from before these limits keeps
-everything it owns, but the surplus is put away or switched off.
+The tank holds **6 decorations** at once; the effects have no limit, so every decoration you own can be working. The top of
+**Shop > Decor** counts both. One you buy (or are given) when the tank is full is put away until you swap it. A tank from before
+this limit keeps everything it owns, but the surplus is put away.
 
 An effect comes on top of what your wallpaper does, and works also when the decoration is put away. **Effect off** beside it in
 **Shop > Decor** (or in its right-click menu) stops that:
@@ -530,9 +531,7 @@ About 3 in 100 are **giants**: the adult is half as big again. It is a hidden tr
 Each fish you buy makes the **next one of that type** dearer, by a quarter of its first price: a
 Plakat costs 150, then 188, then 225. Selling does not bring the price down.
 
-The Shop shows only the black shape of a type, because the colours are a surprise. **Shop > Made to order** gets you a juvenile of exactly the type and pattern you choose, for example to fill a gap in
-your Collection book. It costs the type's first price plus 8000 divided by the pattern's chance in 100: a Solid
-Veiltail is 365 coins, an Alien Dumbo 4600.
+The Shop shows only the black shape of a type, because the colours are a surprise.
 
 **Mystery Fish** (250 coins, never dearer) is a dusky purple baby. When it grows into a juvenile it shows
 which type and colours it is.
@@ -571,8 +570,8 @@ Every pellet fills a fish by the same 20 minutes; the better ones only make it g
 watch: Premium throws a few sparks, Protein more of them with a ring, Gourmet bursts into gold glitter, and Royal
 trails stardust and leaves it twinkling round the fish.
 
-**Shop > Food** sells buff food in packs, 3 of each a day (fire shrimp 2). Two kinds are never sold: they come out of treasure
-chests and drifting bottles.
+**Shop > Food** sells buff food in packs, 3 of each a day. Three kinds are never sold: they come out of surprises (treasure
+chests and drifting bottles) and what a collector with Treasure sense digs up.
 
 | Food | Pack | Coins | What it does for 10 minutes |
 |---|---|---|---|
@@ -583,7 +582,7 @@ chests and drifting bottles.
 | Mosquito larvae | - | only found | stamina comes back six times as fast, for an hour each |
 | Spirulina | - | only found | good training teaches one point more |
 | Moon jelly | 10 | 90 | never falls ill by itself, and gets hungry half as fast |
-| Fire shrimp | 10 | 150 | breakthroughs and auras are twice as likely |
+| Fire shrimp | - | only found | breakthroughs and auras are twice as likely |
 
 - Click a fish to see how long each boost has left.
 - A pack you buy is what the feeder drops next. Switch with `Ctrl+Alt+G`, the mouse wheel or **Food** in the menu.
@@ -649,8 +648,9 @@ There is room for **one** coin collector at a time. You can own several; putting
 (and sold once you own the snail). The **red crab**, sold after it for 600 coins, is much faster. The **prawn**, sold after
 the red crab for 1200 coins, is the fastest: it swims just above the bottom and leaps to catch coins as they fall.
 Right-click a collector to put it away; **Tank** in the menu brings it back.
+**Shop > Helpers** sells the collectors on its left page and their skills on its right. There, too, **Use** puts one you own\nto work, and **Working** marks the one that is out.
 
-On its own a collector only picks up coins. **Shop > Upgrades** teaches it more, once for all of them:
+On its own a collector only picks up coins. **Shop > Helpers** teaches it more, once for all of them:
 
 | Upgrade | What it does | Coins |
 |---|---|---|

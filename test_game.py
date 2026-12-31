@@ -610,30 +610,6 @@ class RandomFish(unittest.TestCase):
             self.assertEqual(genes.type_of(genome), kind)
 
 
-class MadeToOrder(unittest.TestCase):
-    def test_you_get_exactly_what_you_asked_for(self):
-        game = g.Game(0)
-        for kind in g.FISH:
-            for pattern in genes.PATTERNS:
-                game.coins = game.wish_price(kind, pattern) - 1
-                self.assertIsNone(game.buy_wish(kind, pattern))
-                game.coins += 1
-                pet = game.buy_wish(kind, pattern)
-                self.assertEqual((genes.type_of(pet.genome), genes.phenotype(pet.genome)["pattern"], pet.stage, game.coins),
-                                 (kind, pattern, "juvenile", 0))
-        self.assertIsNotNone(game.next_wish())
-        game.discover()
-        self.assertIsNone(game.next_wish())                 # the book is full
-
-    def test_a_rare_one_costs_more_than_a_customer_pays(self):
-        for kind, (_, first) in g.FISH.items():
-            for pattern in genes.PATTERNS[1:]:
-                sold = first * g.SELL["adult"] * g.SELL_BONUS.get(pattern, 1)
-                bonus = (first * g.ORDER_TYPE + g.ORDER_PATTERN / genes.RARITY[pattern]) * g.ORDER_BOTH
-                if genes.RARITY[pattern] <= 3:
-                    self.assertGreater(g.Game.wish_price(kind, pattern), sold + bonus)
-
-
 class Balance(unittest.TestCase):
     def test_quests_pay_the_same_however_many_fish_you_have(self):
         game = g.Game(0)

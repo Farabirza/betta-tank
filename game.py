@@ -49,7 +49,6 @@ BREED_COST = 50
 BRED = "bred"              # the kind of a fish born here; its looks come from its genes
 MYSTERY = "mystery"        # a baby that shows what it is when it grows up
 MYSTERY_PRICE = 250        # never goes up
-WISH_PATTERN = 8000        # a fish made to order: its type's first price, and this over the pattern's chance in 100
 PRICE_RISE = 0.25          # each one bought adds this share of the first price to its type
 SELL = {"juvenile": 0.3, "adult": 0.8}     # share of the type's first price
 SELL_TRAINED, SELL_BORN = 3, 120           # coins for each stat point above what a shop fish can have (all four together)
@@ -189,7 +188,7 @@ GYM = {"hoop": ("agility", "Fish swim through it, and may gain agility"),
 GYM_ODDS, GYM_DAY = 0.5, 5      # how often it does, and the most points one fish can gain so in a day
 # these are only for sale once a fish of yours has won something: the star it takes (legacy.GOALS)
 TROPHY_DECOR = {"hoop": "race0", "wheel": "cup0", "mirror": "shows1", "vent": "cup1", "mossball": "race1"}
-MAX_DECOR, MAX_DECOR_EFFECTS = 6, 4      # decorations in the tank at once, and how many of their effects work at once
+MAX_DECOR = 6              # decorations in the tank at once; any number of their effects can be on
 FLOATING = ("lily", "lantern", "island", "mossball")      # these hang in the water, wherever you put them
 # what each does while its effect is on, on top of the wallpaper, also when it is put away: (what it changes, how much, in words)
 DECOR_EFFECTS = {
@@ -228,8 +227,8 @@ TREATS = {"bloodworm": ("Bloodworm", 120, 10, "coins twice as fast"),
           "moonjelly": ("Moon jelly", 90, 10, "never falls ill, gets hungry half as fast"),
           "fireshrimp": ("Fire shrimp", 150, 10, "breakthroughs and auras twice as likely")}
 FOND, LARVAE_REST, JELLY_HUNGER, FLEA_HUNGER = 3, 6, 0.5, 2.0      # what the waxworm, the larvae, the jelly and the daphnia do
-TREAT_LIMIT = {"bloodworm": 3, "brineshrimp": 3, "daphnia": 3, "waxworm": 3, "moonjelly": 3, "fireshrimp": 2}     # packs a day
-FOUND = ("mosquito", "spirulina")      # never for sale: only in chests and bottles, and there twice as often as the others
+TREAT_LIMIT = {"bloodworm": 3, "brineshrimp": 3, "daphnia": 3, "waxworm": 3, "moonjelly": 3}     # packs a day
+FOUND = ("mosquito", "spirulina", "fireshrimp")      # never for sale: only in chests and bottles, and there twice as often as the others
 FINDS = [*TREATS, *FOUND]                # what a chest or a bottle picks from
 # stamina food, given straight to one fish: (name, price, stamina it brings back, how many are sold a day)
 SNACKS = {"wafer": ("Algae wafer", 40, 25, 3), "krill": ("Krill", 90, 50, 2), "caviar": ("Caviar", 200, 100, 1)}
@@ -283,7 +282,7 @@ class Pet:
         self.find_clock = 0.0            # towards the next coin a curious one turns up
         self.nibbles = 0                 # pellets towards a greedy one's extra meal
         self.stats = contest.fresh()     # strength, agility and so on (contest.py)
-        self.cap = contest.fresh_cap()   # as far as any of them can ever go
+        self.caps = contest.fresh_caps() # as far as each of them can ever go
         self.stamina, self.stamina_at = float(contest.STAMINA), 0.0     # as of then; it recovers
         self.single_until = 0.0          # separated: no new partner before this
         self.rank = 0                    # the highest tournament level it may enter
@@ -531,7 +530,7 @@ class Game:
         self.decor_y = {}                # and how high, for those that float
         self.decor_hidden = set()        # decorations you own but put away
         self.decor_off = set()           # and those you want no effect of
-        self.trimmed = False             # did this save have more of them out, or at work, than there is room for?
+        self.trimmed = False             # did this save have more of them out than there is room for?
         self.feeder_at, self.feeder_shown = None, True      # the auto feeder's machine: (x, y), and do you want to see it?
         self.hotkey = "ctrl+alt+f"
         self.food_key = "ctrl+alt+g"     # changes what you feed with
@@ -1427,28 +1426,6 @@ class Game:
         pet.xp = dict(STAGES)["juvenile"]                 # shop fish arrive half grown
         return pet
 
-    # ------------------------------------------------------------ fish made to order
-    @staticmethod
-    def wish_price(kind, pattern):
-        """Rare ones cost more than any customer pays for them: they are for keeping."""
-        return 5 * round((FISH[kind][1] + WISH_PATTERN / genes.RARITY[pattern]) / 5)
-
-    def next_wish(self):
-        """The cheapest (type, pattern) your Collection book still misses, or None if it is full."""
-        missing = [(k, p) for k in FISH for p in genes.PATTERNS if f"{k}|{p}" not in self.book["combos"]]
-        return min(missing, key=lambda wish: self.wish_price(*wish), default=None)
-
-    def buy_wish(self, kind, pattern):
-        """A juvenile of exactly this type and pattern.  None if you can't afford it."""
-        price = self.wish_price(kind, pattern)
-        if self.sandbox or self.coins < price:
-            return None
-        self.coins -= price
-        self.progress_step("buy")
-        pet = self.new_fish(kind, genes.random_fish(kind, self.rng, pattern))
-        pet.xp = dict(STAGES)["juvenile"]
-        return pet
-
     @staticmethod
     def worth(genome):
         """What a fish with these looks is worth: its type's first price, and more for rare traits."""
@@ -1519,7 +1496,7 @@ class Game:
         self.coins -= self.breed_cost
         baby = self.new_fish(BRED, genes.breed(mum.genome, dad.genome, self.rng))
         baby.stats = contest.inherit(mum.stats, dad.stats, self.rng)
-        baby.cap = contest.inherit_cap(mum.cap, dad.cap, self.rng)
+        baby.caps = contest.inherit_caps(mum.caps, dad.caps, self.rng)
         baby.parents, baby.parent_ids = [mum.name, dad.name], [mum.id, dad.id]
         self.tally["born"] += not self.sandbox
         return baby
@@ -1549,7 +1526,7 @@ class Game:
                        "ready": now + wait, "wait": wait, "x": int(x), "parents": [owner.name, partner.name],
                        "parent_ids": [owner.id, partner.id],
                        "stats": contest.inherit(owner.stats, partner.stats, self.rng),
-                       "cap": contest.inherit_cap(owner.cap, partner.cap, self.rng)}
+                       "caps": contest.inherit_caps(owner.caps, partner.caps, self.rng)}
         return self.clutch
 
     def hatch(self, now):
@@ -1561,7 +1538,7 @@ class Game:
         baby.parent_ids = self.clutch.get("parent_ids", [])
         self.tally["born"] += 1
         baby.stats = self.clutch.get("stats") or baby.stats
-        baby.cap = self.clutch.get("cap") or baby.cap
+        baby.caps = self.clutch.get("caps") or baby.caps
         self.clutch = self.keeper = None
         return baby
 
@@ -1693,17 +1670,15 @@ class Game:
         return None if legacy.progress(self)[goal] >= need else text
 
     def trim_decor(self, *new):
-        """No more in the tank, and at work, than there is room for: the new ones wait first.  Nothing is lost.
+        """No more in the tank than there is room for: the new ones wait first.  Nothing is lost.
         True if any had to."""
         out = sorted(self.decor_out, key=lambda k: k in new)[MAX_DECOR:]
         self.decor_hidden |= set(out)
-        idle = sorted(self.decor_working, key=lambda k: (k in new, k in self.decor_hidden))[MAX_DECOR_EFFECTS:]
-        self.decor_off |= set(idle)
-        return bool(out or idle)
+        return bool(out)
 
     def decor_waits(self, kind):
         """What a new one has to wait with because there is no room for it, in words, or ""."""
-        return " and ".join(text for text, on in (("put away", kind in self.decor_hidden), ("effect off", kind in self.decor_off)) if on)
+        return "put away" if kind in self.decor_hidden else ""
 
     def works_out(self, pet, kind, now):
         """A fish has played on one of the GYM decorations.  Returns the stat it gained a point of, or None."""
@@ -1712,7 +1687,7 @@ class Game:
             return None
         day = contest.today(now)
         done = pet.played[1] if pet.played[0] == day else 0
-        room = [s for s in contest.STATS if pet.stats[s] < pet.cap and GYM[kind][0] in (s, None)]
+        room = [s for s in contest.STATS if pet.stats[s] < pet.caps[s] and GYM[kind][0] in (s, None)]
         if done >= GYM_DAY or not room or self.rng.random() >= GYM_ODDS:
             return None
         stat = self.rng.choice(room)
@@ -1725,14 +1700,10 @@ class Game:
         return GYM[kind][1] if kind in GYM else DECOR_EFFECTS[kind][2]
 
     def set_decor_effect(self, kind, on):
-        """False if too many others are at work already."""
-        if on and not self.decor_works(kind) and len(self.decor_working) >= MAX_DECOR_EFFECTS:
-            return False
         if on:
             self.decor_off.discard(kind)
         elif kind in DECOR_EFFECTS:
             self.decor_off.add(kind)
-        return True
 
     def show_decor(self, kind, on):
         """False if the tank is full of them already."""
@@ -1849,7 +1820,7 @@ class Game:
                      "sick": p.sick, "shown": p.shown, "earned": p.earned,
                      "genes": p.genome, "nature": p.nature, "buffs": p.buffs,
                      "sex": p.sex, "ribbons": p.ribbons, "parents": p.parents, "fry": p.fry, "love": p.love,
-                     "gift": p.gift_clock, "played": list(p.played), "find": p.find_clock, "nibbles": p.nibbles, "stats": p.stats, "cap": p.cap,
+                     "gift": p.gift_clock, "played": list(p.played), "find": p.find_clock, "nibbles": p.nibbles, "stats": p.stats, "caps": p.caps,
                      "ill": p.ill, "care_until": p.care_until, "well_until": p.well_until,
                      "single_until": p.single_until, "stamina": p.stamina, "stamina_at": p.stamina_at, "rank": p.rank, "trophies": p.trophies,
                      "race_rank": p.race_rank, "race_trophies": p.race_trophies,
@@ -1935,7 +1906,7 @@ class Game:
                     pet = pets[-1]                    # an older save: give it stats that stay put
                     pet.stats = (contest.read_stats(p.get("stats"))
                                  or contest.fresh(random.Random(f"stats{genes.art_id(genome)}{len(pets)}")))
-                    pet.cap = contest.read_cap(p.get("cap"), pet.stats, random.Random(f"cap{genes.art_id(genome)}{len(pets)}"))
+                    pet.caps = contest.read_caps(p.get("caps"), p.get("cap"), pet.stats, random.Random(f"cap{genes.art_id(genome)}{len(pets)}"))
                     pet.stamina_at = number(p, "stamina_at", 0.0, float)
                     pet.defended, pet.proud = min(number(p, "defended", 0), 9999), str(p.get("proud") or "")
                     played = p.get("played")
@@ -2062,7 +2033,7 @@ class Game:
                                        "parents": [clean_name(n) for n in clutch.get("parents") or []][:2],
                                        "parent_ids": legacy.read_ids(clutch.get("parent_ids")),
                                        "stats": contest.read_stats(clutch.get("stats"))}
-                        game.clutch["cap"] = contest.read_cap(clutch.get("cap"), game.clutch["stats"] or {"": 1}, game.rng)
+                        game.clutch["caps"] = contest.read_caps(clutch.get("caps"), clutch.get("cap"), game.clutch["stats"] or {}, game.rng)
                         at, named = clutch.get("keeper"), [p for p in game.own if p.name == game.clutch["owner"]]
                         if type(at) is int and 0 <= at < len(game.own) and game.own[at] in named:
                             game.keeper = game.own[at]         # two fish may share a name

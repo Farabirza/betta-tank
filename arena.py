@@ -170,7 +170,6 @@ class Training:
             box = card(self.body)
             top = tk.Frame(box, bg=CARD)
             top.pack(fill="x")
-            label(top, f"Can reach {pet.cap}", fg=SEA, font=SMALL).pack(side="right")
             label(top, f"{pet.name} {pet.sign}", font=BOLD, anchor="w").pack(fill="x")
             label(box, stamina_text(game, pet, now), fg=SOFT, font=SMALL, anchor="w").pack(fill="x")
             label(box, form_text(game, pet, now), fg=SOFT, font=SMALL, anchor="w").pack(fill="x")
@@ -184,11 +183,12 @@ class Training:
                 label(box, text, fg=SEA, font=SMALL, anchor="w").pack(fill="x")
             row = tk.Frame(box, bg=CARD)
             row.pack(fill="x")
-            for stat in contest.STATS:
-                price, full = contest.train_price(game, pet, stat), pet.stats[stat] >= pet.cap
-                button(row, f"{stat.title()} {pet.stats[stat]}\n" + ("at its limit" if full else f"{price} coins"),
+            row.columnconfigure((0, 1), weight=1, uniform="stat")
+            for n, stat in enumerate(contest.STATS):                  # two by two: each shows its own limit
+                price, full = contest.train_price(game, pet, stat), pet.stats[stat] >= pet.caps[stat]
+                button(row, f"{stat.title()} {pet.stats[stat]} / {pet.caps[stat]}\n" + ("at its limit" if full else f"{price} coins"),
                        lambda p=pet, s=stat: self.train(p, s),
-                       not why and not full and game.coins >= price).pack(side="left", padx=(0, 4))
+                       not why and not full and game.coins >= price).grid(row=n // 2, column=n % 2, sticky="ew", padx=(0, 4), pady=(0, 4))
             snack_row(self.app, box, pet, now, self.refresh)
 
     def train(self, pet, stat):

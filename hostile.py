@@ -129,6 +129,8 @@ class Hostile:
         who = f"Your {g.HELPERS[by.look].lower()} chased it off!" if by else "Shooed!"
         app.say(f"{who} You got {got} coins." if got else who, 3)
         app.bubbles.puff(lambda: (crab.x, crab.y - 10), 3, size=1, gap=2, limit=14)
+        if not app.hidden:
+            (app.helper_sound if by else app.play_item)("snd_shoo")
 
     def edge(self):
         app, crab = self.app, self.crab
@@ -229,6 +231,8 @@ class Hostile:
             self.algae.remove(patch)
             x, y = patch.x, patch.y
             patch.destroy()
+            if not self.app.hidden:
+                (self.app.helper_sound if event is None else self.app.play_item)("snd_wipe")
             self.app.bubbles.puff(lambda: (x + random.uniform(-15, 15), y - 20), 4, gap=2, limit=14)
             self.app.game.murk = len(self.algae)
 

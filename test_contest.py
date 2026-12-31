@@ -21,7 +21,7 @@ def champion(stat=100, now=1000):
     game.rng = random.Random(1)
     pet = game.fish[0]
     pet.xp, pet.hunger, pet.nature = 60, 0.0, "Shy"
-    pet.stats, pet.cap = {s: stat for s in c.STATS}, 100
+    pet.stats, pet.caps = {s: stat for s in c.STATS}, {s: 100 for s in c.STATS}
     return game, pet
 
 

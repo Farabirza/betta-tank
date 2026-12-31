@@ -198,7 +198,7 @@ class App:
         elif news:
             hello += "\nThere are new quests!\n(Open menu > Quests)"
         if self.game.trimmed:
-            hello += (f"\nThe tank now holds {g.MAX_DECOR} decorations, {g.MAX_DECOR_EFFECTS} of them at work.\n"
+            hello += (f"\nThe tank now holds {g.MAX_DECOR} decorations.\n"
                       "Choose yours in the shop, under Decor.")
             self.persist()
         self.say(hello, 10 if self.game.trimmed else 8 if news or self.game.gifted else 5)
@@ -866,7 +866,7 @@ class App:
             self.collect(coin)
 
     def collect(self, coin, show=True, ring=True):
-        """Bank a coin, with a burst and a chime unless told otherwise."""
+        """Bank a coin, with a burst and a chime.  One a collector picked up (`ring` False) sounds softer."""
         if coin not in self.coins:
             return
         self.coins.remove(coin)
@@ -877,6 +877,8 @@ class App:
             self.burst(coin.kind, coin.value, x, y)
             if ring:
                 self.chime(coin.kind)
+            else:
+                self.helper_sound("snd_coin_helper")
 
     def burst(self, kind, value, x, y):
         if len(self.effects) >= MAX_EFFECTS:
@@ -898,6 +900,8 @@ class App:
             e.set_image(self.picture(ITEMS, f"pop_{e.kind}_{min(e.age, 9)}.png"))
             e.move(e.x, e.y - max(1.0, 7 - e.age / 2))
 
+    polite = False             # while true, a sound does not cut off the one playing
+
     def chime(self, kind):
         now = time.time()
         self.combo = min(self.combo + 1, 5) if now - self.picked_at < 1.5 else 0
@@ -910,13 +914,28 @@ class App:
         """A sound of the menu or the feeder."""
         self.play(ITEMS, "snd_" + name)
 
+    def play_item(self, name):
+        """Something you did in the water: it is in the film too."""
+        self.studio.hear(name)
+        self.play(ITEMS, name)
+
+    def helper_sound(self, name):
+        """A sound of the collector at work.  It never cuts off another one."""
+        self.studio.hear(name)
+        self.polite = True
+        try:
+            self.play(ITEMS, name)
+        finally:
+            self.polite = False
+
     def play(self, folder, name):
         coin = name.startswith("snd_coin") or name in ("snd_gold", "snd_diamond")
         if not (self.game.sound if coin else self.game.sfx):
             return
         try:
             winsound.PlaySound(os.path.join(folder, name + ".wav"),
-                               winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+                               winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT
+                               | (winsound.SND_NOSTOP if self.polite else 0))
         except RuntimeError:                      # no sound device
             pass
 
@@ -929,9 +948,7 @@ class App:
         self.refresh_my_fish()
 
     def set_decor_effect(self, kind, on):
-        if not self.game.set_decor_effect(kind, on):
-            self.say(f"Only {g.MAX_DECOR_EFFECTS} decorations can work at once.\nSwitch another one off first.", 5)
-            return
+        self.game.set_decor_effect(kind, on)
         self.sfx("switch")
         self.persist()
         self.refresh_my_fish()
@@ -1223,7 +1240,7 @@ class App:
             s.climb = None
         for c in landed:
             if abs(c.x - s.x) < max(20, s.size[0] / 3):
-                self.collect(c, ring=False)       # it works quietly
+                self.collect(c, ring=False)
         self.hostile.graze(s)
         if chasing:
             self.hostile.chase(s)
@@ -1293,8 +1310,7 @@ class App:
             m.add_command(label=f"Put {g.DECOR[decor][0].lower()} away", command=lambda: self.show_decor(decor, False))
             if decor in g.DECOR_EFFECTS:
                 on = game.decor_works(decor)
-                m.add_command(label=f"{g.DECOR_EFFECTS[decor][2]}: {'switch off' if on else 'switch on'}", command=lambda: self.set_decor_effect(decor, not on),
-                              state="normal" if on or len(game.decor_working) < g.MAX_DECOR_EFFECTS else "disabled")
+                m.add_command(label=f"{g.DECOR_EFFECTS[decor][2]}: {'switch off' if on else 'switch on'}", command=lambda: self.set_decor_effect(decor, not on))
             m.add_separator()
         if fish and self.invasion.open():
             row = next((r for r in self.invasion.choices(time.time()) if r[0] is fish.pet), None)
@@ -1738,12 +1754,6 @@ class App:
 
     def buy_fish(self, kind):
         pet = self.game.buy_fish(kind)
-        if pet:
-            self.sfx("buy")
-            self.welcome(pet)
-
-    def buy_wish(self, kind, pattern):
-        pet = self.game.buy_wish(kind, pattern)
         if pet:
             self.sfx("buy")
             self.welcome(pet)
@@ -2695,7 +2705,6 @@ class App:
         self.paint_daily()
         self.persist()
         if menu:
-            menu.wish = None
             menu.refresh(force=True)
         log(f"progress reset; the old save is {kept}")
         self.say(f"A brand new tank!\nYour old save is kept as\n{os.path.basename(kept)}", 8)

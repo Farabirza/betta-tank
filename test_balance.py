@@ -58,28 +58,29 @@ class FoodRules(unittest.TestCase):
 
 
 class DecorRules(unittest.TestCase):
-    def test_the_tank_and_the_effects_are_limited(self):
+    def test_the_tank_is_limited_and_the_effects_are_not(self):
         game, _ = keeper()
         game.owned |= set(EFFECTS)
         self.assertTrue(game.trim_decor())
-        self.assertEqual((len(game.decor_out), len(game.decor_working)), (g.MAX_DECOR, g.MAX_DECOR_EFFECTS))
+        self.assertEqual((len(game.decor_out), game.decor_working), (g.MAX_DECOR, list(EFFECTS)))     # put away ones too
         self.assertFalse(game.trim_decor())
-        away, idle = next(k for k in EFFECTS if k in game.decor_hidden), next(k for k in EFFECTS if k in game.decor_off)
-        self.assertEqual((game.show_decor(away, True), game.set_decor_effect(idle, True)), (False, False))
+        away = next(k for k in EFFECTS if k in game.decor_hidden)
+        self.assertFalse(game.show_decor(away, True))
         self.assertTrue(game.show_decor(game.decor_out[0], True))              # it is there already
-        self.assertTrue(game.set_decor_effect(game.decor_working[0], True))
         game.show_decor(game.decor_out[0], False)
-        game.set_decor_effect(game.decor_working[0], False)
-        self.assertEqual((game.show_decor(away, True), game.set_decor_effect(idle, True)), (True, True))
+        self.assertTrue(game.show_decor(away, True))
         self.assertIn(away, game.decor_out)
-        self.assertIn(idle, game.decor_working)
+        game.set_decor_effect(away, False)
+        self.assertNotIn(away, game.decor_working)
+        game.set_decor_effect(away, True)
+        self.assertIn(away, game.decor_working)
 
-    def test_an_older_save_over_the_limits_loses_nothing(self):
+    def test_an_older_save_over_the_limit_loses_nothing(self):
         game, _ = keeper()
         game.owned |= set(g.DECOR)
         back = reload(game)
-        self.assertEqual((back.trimmed, back.owned, len(back.decor_out), len(back.decor_working)),
-                         (True, set(g.DECOR), g.MAX_DECOR, g.MAX_DECOR_EFFECTS))
+        self.assertEqual((back.trimmed, back.owned, len(back.decor_out), back.decor_working),
+                         (True, set(g.DECOR), g.MAX_DECOR, list(g.DECOR_EFFECTS)))
         again = reload(back)
         self.assertEqual((again.trimmed, again.decor_out, again.decor_working), (False, back.decor_out, back.decor_working))
 
@@ -93,7 +94,7 @@ class DecorRules(unittest.TestCase):
         with mock.patch.object(legacy, "reached", lambda _: 2):
             self.assertEqual(legacy.promote(game)["decor"], ["stonelamp"])
         self.assertLessEqual({"grass", "stonelamp"}, game.owned)
-        self.assertEqual((game.decor_out, game.decor_working), (out, works))
+        self.assertEqual((game.decor_out, set(game.decor_working)), (out, {*works, "grass", "stonelamp"}))
 
     def test_some_are_only_for_sale_after_a_win(self):
         self.assertEqual(set(g.TROPHY_DECOR) - set(g.DECOR), set())
@@ -153,13 +154,13 @@ class InTheTank(T.AppCase):
         app.game.owned |= set(EFFECTS) - {"grass", "stonelamp"}
         app.game.trim_decor()
         app.buy("grass")
-        self.assertIn("Green plant: put away and effect off", self.said[-1])
+        self.assertIn("Green plant: put away.", self.said[-1])
         with mock.patch.object(legacy, "reached", lambda _: 2):
             result = legacy.promote(app.game)
         window = b.farewell.Ceremony(app, result)
         window.finish()
         words = [window.canvas.itemcget(i, "text") for i in window.canvas.find_all() if window.canvas.type(i) == "text"]
-        self.assertTrue([w for w in words if "Stone lantern: put away and effect off" in w], words)
+        self.assertTrue([w for w in words if "Stone lantern: put away" in w], words)
         window.win.destroy()
         self.assertEqual(self.errors, [])
 
@@ -227,6 +228,7 @@ class InTheTank(T.AppCase):
         app = self.start(9999)
         app.game.owned |= set(EFFECTS)
         app.game.trim_decor()
+        app.game.set_decor_effect("redplant", False)
         app.sync_shop()
         app.show_game_menu("shop")
         menu = app.game_menu
@@ -241,7 +243,7 @@ class InTheTank(T.AppCase):
             return out
         seen = found()
         self.assertEqual((seen["Put away"], seen["Put back"], seen["Effect off"], seen["Effect on"]),
-                         ({"normal"}, {"disabled"}, {"normal"}, {"disabled"}))
+                         ({"normal"}, {"disabled"}, {"normal"}, {"normal"}))
         self.assertEqual(seen["Locked  -  1400 coins"], {"disabled"})
         before = menu.state()
         app.game.own[0].trophies["0:1"] = 1

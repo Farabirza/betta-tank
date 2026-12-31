@@ -99,6 +99,7 @@ class Days(unittest.TestCase):
         def gain(setup):
             game, dad, mum, _ = tank()
             dad.stats = dict.fromkeys(contest.STATS, 20)
+            dad.caps = dict.fromkeys(contest.STATS, 90)            # else the gain depends on how far it can go
             setup(dad, mum)
             game.coins = 5000
             game.rng = mock.Mock(random=lambda: .99)

@@ -11,8 +11,9 @@ import genes
 import rivals
 
 STATS = ("strength", "agility", "toughness", "focus")
-STAT_CAP = 150             # no fish ever gets past this; each has a cap of its own below it (Pet.cap)
-CAP_FRESH = 75, 100        # that cap, for a fish with no known parents
+STAT_CAP = 150             # no fish ever gets past this; each has a cap of its own below it for every stat (Pet.caps)
+CAP_FRESH = 75, 100        # those caps, for a fish with no known parents
+CAP_SPREAD = 7             # an older save had one cap for all four: each of its new ones is this far from it at most
 CAP_STEP = -2, 10          # and for a baby: this much from its parents' cap, so more often up than down
 CAP_WEAKER = 0.1           # how much of the way from the better parent's cap to the other's it starts
 RIVAL_CAP = 100            # as far as the others go
@@ -76,20 +77,39 @@ def inherit(mum, dad, rng=random):
 
 
 def fresh_cap(rng=random):
-    """How far training can ever take each stat of a fish with no known parents."""
+    """How far training can ever take one stat of a fish with no known parents."""
     return rng.randint(*CAP_FRESH)
 
 
+def fresh_caps(rng=random):
+    """The same for all four, each rolled by itself."""
+    return {s: fresh_cap(rng) for s in STATS}
+
+
 def inherit_cap(mum, dad, rng=random):
-    """A baby's: close to the better parent's, and more often above it than below."""
+    """A baby's, for one stat: close to the better parent's, and more often above it than below."""
     best, other = max(mum, dad), min(mum, dad)
     return min(max(round(best - CAP_WEAKER * (best - other)) + rng.randint(*CAP_STEP), CAP_FRESH[0]), STAT_CAP)
 
 
-def read_cap(value, stats, rng):
-    """A saved cap; a new one if it is missing or damaged.  Never below what the fish has reached already."""
-    cap = min(max(value, CAP_FRESH[0]), STAT_CAP) if type(value) is int else fresh_cap(rng)
-    return max(cap, *stats.values())
+def inherit_caps(mum, dad, rng=random):
+    return {s: inherit_cap(mum[s], dad[s], rng) for s in STATS}
+
+
+def read_caps(value, single, stats, rng):
+    """Saved caps.  An older save had a `single` one for all four: they are spread around it.  New ones for what is
+    missing or damaged, and never below what the fish has reached already."""
+    value = value if isinstance(value, dict) else {}
+    if type(single) is int:      # the spread stays inside what a fish can have, or a low one would end up flat
+        single = min(max(single, CAP_FRESH[0]), STAT_CAP)
+        low, high = max(CAP_FRESH[0], single - CAP_SPREAD), min(STAT_CAP, single + CAP_SPREAD)
+    caps = {}
+    for s in STATS:
+        cap = value.get(s)
+        if type(cap) is not int:
+            cap = rng.randint(low, high) if type(single) is int else fresh_cap(rng)
+        caps[s] = max(min(max(cap, CAP_FRESH[0]), STAT_CAP), stats.get(s, 1))
+    return caps
 
 
 def read_stats(data):
@@ -199,7 +219,7 @@ def spark(pet, rng):
 
 def train(game, pet, stat, now):
     """One session, settled and paid for here; the window only shows it.  None if it could not train."""
-    if stat not in STATS or why_not_train(game, pet, now) or pet.stats[stat] >= pet.cap:
+    if stat not in STATS or why_not_train(game, pet, now) or pet.stats[stat] >= pet.caps[stat]:
         return None
     before, cost = pet.stats[stat], train_price(game, pet, stat)
     if game.coins < cost:
@@ -210,11 +230,12 @@ def train(game, pet, stat, now):
     condition, mood = form(game, pet, now)
     failed = game.rng.random() < train_risk(condition, mood)
     gain, boost, taught = 0, 1, 0
+    cap = pet.caps[stat]
     if not failed:                         # a fish in form learns more
         shape = 1 + 2 * (CONDITIONS[condition][1] + MOODS[mood][1])
         import legacy                      # it builds on this module
         shape *= legacy.ELDER_PACE if pet.elder else 1
-        usual, room = max(1, round(TRAIN_GAIN * (1 - before / (1.2 * pet.cap)) * shape)), pet.cap - before
+        usual, room = max(1, round(TRAIN_GAIN * (1 - before / (1.2 * cap)) * shape)), cap - before
         taught = sum(points for points, _ in legacy.lesson(game, pet, stat))
         luck = game.rng.random() / luck_of(pet)
         for chance, times in BREAKTHROUGHS:

@@ -97,7 +97,7 @@ class Rules(unittest.TestCase):
                 vars(pet).update(change)
                 self.assertIsNone(game.works_out(pet, "wheel", 1000), change)
 
-    def test_every_food_has_a_limit_and_two_are_only_found(self):
+    def test_every_food_has_a_limit_or_is_only_found(self):
         game, _ = adult()
         game.coins = 10 ** 6
         for kind in g.TREATS:
@@ -106,7 +106,7 @@ class Rules(unittest.TestCase):
         self.assertTrue(all(0 < sum(game.buy_snack(k) for _ in range(9)) < 9 for k in g.SNACKS))
         self.assertEqual(set(g.TREAT_LIMIT) | set(g.FOUND), set(g.TREATS))
         self.assertEqual({game.packs_left(k) for k in reload(game).packs}, {0})
-        self.assertEqual([g.FINDS.count(k) for k in g.FOUND], [2, 2])
+        self.assertEqual([g.FINDS.count(k) for k in g.FOUND], [2, 2, 2])
 
     def test_daphnia_and_larvae(self):
         game, pet = adult()
@@ -197,8 +197,8 @@ class Tank(AppCase):
                 shown = [c.args[0] for c in moment.call_args_list]
             far = max(math.dist(s, spots[0]) for s in spots)
             self.assertGreater(far, {"dart": 200, "bluff": -1, "beg": 5, "nod": 5}.get(name, 12), name)          # that one stands its ground
-            self.assertEqual({"nuzzle": "heart", "loop": "glimmer", "dance": "love"}.get(name), shown[-1] if shown else None, name)
-            if name in ("loop", "dance"):                             # really round it
+            self.assertEqual({"nuzzle": "heart", "loop": "heart", "dance": "heart"}.get(name), shown[-1] if shown else None, name)
+            if name == "dance":                                       # really round it
                 turned = [math.atan2(y - at[1], x - at[0]) for x, y in spots]
                 self.assertEqual({(x > 0, y > 0) for x, y in ((math.cos(t), math.sin(t)) for t in turned)}, {(i, j) for i in (True, False) for j in (True, False)})
             self.assertEqual(self.errors, [], name)

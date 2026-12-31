@@ -145,16 +145,16 @@ def nod(fish, now, at):
 
 
 def nuzzle(fish, now, at):
-    """Rubs along your cursor, there and back, with a little heart."""
+    """Rubs gently along your cursor, there and back once, with a little heart."""
     todo = {"leg": 0, "until": now + 1.4}
 
     def run(fish, t):
         if t >= todo["until"]:
             todo["leg"] += 1
-            todo["until"] = t + .9
+            todo["until"] = t + 1.1
             if todo["leg"] == 1:
                 hearts_up(fish)
-        if todo["leg"] > 3:
+        if todo["leg"] > 2:
             return None
         if not todo["leg"]:
             spot, fish.chase_way = beside(fish, at)
@@ -162,15 +162,14 @@ def nuzzle(fish, now, at):
             return spot, 4.0
         fish.mode = "act"
         way = 1 if todo["leg"] % 2 else -1
-        return place(fish, at[0] + way * fish.half[0] * .7, at[1] + fish.half[1] * .5), 4.5
+        return place(fish, at[0] + way * fish.half[0] * .4, at[1] + fish.half[1] * .4), 3.0
     return run
 
 
 def rounds(fish, now, at, turns, lap, last):
-    """Round and round your cursor; `last` bursts out at the end."""
+    """Unhurried, close about your cursor: `turns` of a circle, and `last` at the end."""
     start = math.atan2(fish.y - at[1], fish.x - at[0])
-    wide, high = fish.half[0] + 34, fish.half[1] + 26
-    todo = {"hearts": 0}
+    wide, high = fish.half[0] * .8 + 12, fish.half[1] * .6 + 8
 
     def run(fish, t):
         part = (t - now) / lap
@@ -178,20 +177,17 @@ def rounds(fish, now, at, turns, lap, last):
         if part >= turns:
             hearts_up(fish, last)
             return None
-        if part * 2 >= todo["hearts"] + 1:           # one every half round
-            todo["hearts"] += 1
-            hearts_up(fish)
         angle = start + math.tau * part + .7         # it always lags a little
-        return place(fish, at[0] + wide * math.cos(angle), at[1] + high * math.sin(angle)), 8.0
+        return place(fish, at[0] + wide * math.cos(angle), at[1] + high * math.sin(angle)), 4.0
     return run
 
 
 def loop(fish, now, at):
-    return rounds(fish, now, at, 1, 2.8, "glimmer")
+    return rounds(fish, now, at, .5, 3.6, "heart")           # half way round
 
 
 def dance(fish, now, at):
-    return rounds(fish, now, at, 2, 2.4, "love")
+    return rounds(fish, now, at, 1, 3.6, "heart")            # all the way, once
 
 
 ANSWERS = {"dart": (2.6, dart), "bluff": (2.6, bluff), "sulk": (3.5, sulk), "beg": (3.0, beg), "nod": (3.0, nod),

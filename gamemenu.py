@@ -20,10 +20,10 @@ import pages
 import paper
 import paths
 import win
-from paper import AMBER, AT, BOLD, CARD, FONT, GLASS, HEAD, INK, LINE, MINT, PAPER, RIBBONS, SEA, SMALL, SOFT, TITLE, VIEW, WINDOW, Press, button, card, label
+from paper import AT, BOLD, CARD, FONT, GLASS, HEAD, INK, PAPER, RIBBONS, SEA, SMALL, SOFT, TITLE, VIEW, WINDOW, Press, button, card, label
 from sprite import KEY
 
-TABS = [("today", "Today"), ("fish", "Fish"), ("wish", "Made to order"), ("food", "Food"), ("decor", "Decor"), ("upgrades", "Upgrades")]
+TABS = [("today", "Today"), ("fish", "Fish"), ("food", "Food"), ("decor", "Decor"), ("upgrades", "Upgrades"), ("helpers", "Helpers")]
 # the list on the left; a group with several pages has them as tabs at the top
 GROUPS = (("My fish", ("fish", "pairs", "care", "family", "hall")), ("Shop", ("shop",)), ("Quests", ("quests", "rank")),
           ("Competition", ("train", "cup", "race", "show")), ("Collection", ("book",)), ("Wallpapers", ("wall",)), ("Tank", ("tank",)), ("Film", ("film",)))
@@ -31,6 +31,10 @@ PAGES = (("fish", "All fish"), ("pairs", "Pairs"), ("care", "Fish care"), ("fami
          ("cup", "Tournament"), ("race", "Races"), ("show", "Fish show"), ("book", "Collection"), ("wall", "Wallpapers"), ("tank", "Tank"), ("film", "Film"))
 NOT_SANDBOX = ("shop", "quests", "train", "cup", "race", "pairs", "care", "show", "family", "hall", "rank")
 SKILL_ART = {"harvest": "wafer", "guard": "crab_0", "treasure": "chest"}      # the pictures of what a collector can learn
+HELPER_SAYS = {"snail": "Collects coins", "hermit": "A bit faster", "ghostcrab": "Very fast",      # in a few words, on its card
+               "prawn": "Fastest, leaps at falling coins", "harvest": "Algae taken by you or a collector becomes wafers",
+               "guard": "Chases the mud crab off", "treasure": "Now and then digs something up"}
+WORKING = "\u2713  Working"                  # the collector that is out
 CONTENT = {"fish": pages.MyFish, "quests": pages.Quests, "train": arena.Training, "cup": arena.Tournament, "race": arena.Races,
            "pairs": pages.Pairs, "care": pages.FishCare, "wall": pages.Wallpapers, "book": pages.Book, "show": pages.Show, "film": filming.Film,
            "family": heritage.Family, "hall": heritage.Hall, "rank": heritage.Rank}
@@ -117,7 +121,6 @@ class GameMenu(pages.Pictures):
         self.tabs = {}                       # page -> its tab at the top, on a page that has them
         self.album = "types"                 # the open tab of the Collection
         self.relative = 0                    # whose family was looked at last
-        self.wish = None                     # the (type, pattern) picked under Made to order
         self.sig = self.content = None
         self.pending = []                    # (label, fish, stage) still being painted
         self.canvas = self.drawn = None      # the scrolling cards, and which page and tab they are
@@ -233,9 +236,8 @@ class GameMenu(pages.Pictures):
         prices += [t[1] for t in g.TREATS.values()] + [s[1] for s in g.SNACKS.values()] + [c[1] for c in g.CATALOG.values()] + [game.room_price]
         prices += [g.PELLET_PRICE]
         prices += [game.restock_price] if game.restock_price else []
-        prices += [game.wish_price(*self.wish)] if self.wish else []
         afford = sum(game.coins >= p for p in prices)      # a coin more only matters if it buys something
-        return (self.page, self.tab, self.spread, self.wish, len(game.book["combos"]), game.sandbox, afford, tuple(sorted(game.bought.items())), len(game.fish), game.capacity,
+        return (self.page, self.tab, self.spread, len(game.book["combos"]), game.sandbox, afford, tuple(sorted(game.bought.items())), len(game.fish), game.capacity,
                 tuple(sorted(game.owned)), tuple(sorted(game.food.items())), tuple(sorted(game.packs.items())), tuple(sorted(game.snacks.items())), tuple(id(o) for o in game.daily),
                 (game.daily_background or {}).get("key"), game.restocked, game.size, game.hostile, game.invaders, game.sound, game.sfx, game.hotkey, game.food_key,
                 game.show_names, game.surprises, game.auto_breed, tuple(sorted(game.helpers)), game.pellets, tuple(game.decor_out), tuple(sorted(game.decor_off)), tuple(k for k in g.TROPHY_DECOR if game.decor_lock(k)), game.feeder_out, game.theme_mode, len(game.backgrounds))
@@ -407,7 +409,8 @@ class GameMenu(pages.Pictures):
             if text:
                 row = tk.Frame(box, bg=box["bg"])
                 row.pack(fill="x", side="bottom")
-                button(row, text, command, enabled).pack(fill="x", side="left", expand=True)
+                first = (Press(row, text, command, enabled, "sea") if text == WORKING else button(row, text, command, enabled))
+                first.pack(fill="x", side="left", expand=True)
                 for more, also, can in pic[1:]:
                     button(row, more, also, can, gold=False).pack(fill="x", side="left", expand=True, padx=(4, 0))
         for c in range(across):
@@ -472,11 +475,12 @@ class GameMenu(pages.Pictures):
 
     def shop_page(self):
         app, game = self.app, self.app.game
-        self.title("Shop", "New fish arrive every day." if self.tab != "decor" else
-                   f"{len(game.decor_out)} of {g.MAX_DECOR} in the tank, {len(game.decor_working)} of {g.MAX_DECOR_EFFECTS} effects on.")
+        note = {"decor": f"{len(game.decor_out)} of {g.MAX_DECOR} in the tank, {len(game.decor_working)} effects on.",
+                "helpers": "Someone to pick up your coins, and what to teach them."}
+        self.title("Shop", note.get(self.tab, "New fish arrive every day."))
         self.tab_bar(TABS, self.tab, self.pick_tab)
-        if self.tab == "wish":
-            self.wish_page()
+        if self.tab == "helpers":
+            self.helpers_page()
             return
         coins = game.coins
         items = []
@@ -527,7 +531,7 @@ class GameMenu(pages.Pictures):
                               f"Buy  -  {price} coins" if left else "Sold out today",
                               lambda k=kind: app.buy_snack(k), coins >= price and left > 0, self.item_art(kind)))
         elif self.tab == "decor":
-            room, free = len(game.decor_out) < g.MAX_DECOR, len(game.decor_working) < g.MAX_DECOR_EFFECTS
+            room = len(game.decor_out) < g.MAX_DECOR
             for kind, (called, price) in g.DECOR.items():
                 if kind in game.owned:
                     out = kind in game.decor_out
@@ -535,7 +539,7 @@ class GameMenu(pages.Pictures):
                     note = (("" if out else ", once it is back") if gym else "  -  switched off" if not works else "" if out else ", also while put away")
                     items.append((called, game.decor_words(kind) + note, "Put away" if out else "Put back",
                                   lambda k=kind, on=not out: app.show_decor(k, on), out or room, self.item_art(kind),
-                                  *([] if gym else [("Effect off" if works else "Effect on", lambda k=kind, on=not works: app.set_decor_effect(k, on), works or free)])))
+                                  *([] if gym else [("Effect off" if works else "Effect on", lambda k=kind, on=not works: app.set_decor_effect(k, on), True)])))
                 elif game.decor_lock(kind):
                     items.append((called, f"{game.decor_words(kind)}.  {game.decor_lock(kind)} first.", f"Locked  -  {price} coins",
                                   None, False, self.item_art(kind)))
@@ -550,7 +554,7 @@ class GameMenu(pages.Pictures):
             stages = [row[0] for row in g.PELLETS[1:]]
             upcoming = next((k for k in stages if k not in game.owned), stages[-1])
             for key, (called, price) in g.UPGRADES.items():
-                if key in pellets and key != upcoming:
+                if (key in pellets and key != upcoming) or key in g.HELPERS or key in SKILL_ART:       # those are under Helpers
                     continue
                 owned = key in game.owned
                 need = game.needs(key)
@@ -570,53 +574,49 @@ class GameMenu(pages.Pictures):
                     continue
                 art = f"pellet_{key}" if key in pellets else SKILL_ART.get(key, key)
                 items.append((called, detail, "Owned" if owned else f"Buy  -  {price} coins",
-                              lambda k=key: app.buy(k), not owned and not locked and coins >= price,
-                              self.fit(("helper", key), os.path.join(paths.BUNDLE, "sprites", "helpers", key,
-                                                                      "swim_0.png")) if key in g.HELPERS
-                              else self.item_art(art)))
+                              lambda k=key: app.buy(k), not owned and not locked and coins >= price, self.item_art(art)))
         self.cards(items, 3 if self.tab == "fish" else 2)
 
-    def wish_page(self):
-        """Any type in any pattern, for a price: something to save up for."""
+    def helpers_page(self):
+        """Who works on the left, what they can all learn on the right."""
         app, game = self.app, self.app.game
-        self.wish = self.wish or game.next_wish() or (g.START, "solid")
-        kind, pattern = self.wish
-        price = game.wish_price(kind, pattern)
-        label(self.left, "Choose the type and the pattern. It arrives as a juvenile; its exact colours are a surprise.", fg=SOFT, anchor="w",
-              justify="left", wraplength=440).pack(fill="x", pady=(0, 6))
-        self.photo_print(self.left, self.silhouette(kind)).pack()
-        box = tk.Frame(self.left, bg=PAPER)
-        box.pack(fill="x")
-        row = tk.Frame(box, bg=PAPER)
-        row.pack(fill="x")
-        kinds = {genes.TYPE_NAMES[k]: k for k in g.FISH}
-        patterns = {p.title(): p for p in genes.PATTERNS}
-        for names, now, pick in ((kinds, genes.TYPE_NAMES[kind], lambda n: self.pick_wish(kinds[n], pattern)),
-                                 (patterns, pattern.title(), lambda n: self.pick_wish(kind, patterns[n]))):
-            choice = tk.OptionMenu(row, tk.StringVar(self.win, value=now), *names, command=pick)
-            choice.config(text=now, textvariable="", width=16, relief="flat", bg=CARD, fg=INK, activebackground=MINT, activeforeground=INK, highlightthickness=1,
-                          highlightbackground=LINE)
-            choice.pack(side="left", padx=(0, 8))
-        missing = game.next_wish()
-        if missing and missing != self.wish:
-            button(box, "Cheapest one I miss", lambda: self.pick_wish(*missing), gold=False).pack(anchor="w", pady=(8, 0))
-        page = tk.Frame(self.right, bg=PAPER)
-        page.pack(fill="x", pady=(40, 0))
-        self.heading(page, f"{pattern.title()} {genes.TYPE_NAMES[kind]}")
-        new = f"{kind}|{pattern}" not in game.book["combos"]
-        label(page, "New for your Collection book!" if new else "Already in your Collection book.", fg=SEA if new else SOFT, anchor="w").pack(
-            fill="x", pady=(4, 14))
-        label(page, f"{price} coins", font=("Segoe UI", -26, "bold"), fg=AMBER, anchor="w").pack(fill="x")
-        label(page, "Made to order: the rarer the pattern, the dearer." if game.coins >= price else
-              f"You need {price - game.coins} more coins.", fg=SOFT, anchor="w").pack(fill="x", pady=(0, 14))
-        button(page, f"Order  -  {price} coins", lambda: app.buy_wish(kind, pattern), game.coins >= price).pack(anchor="w")
+
+        def offer(key):
+            """(what it says, button, command, enabled) for one that is not yours yet."""
+            price, need = g.UPGRADES[key][1], game.needs(key)
+            locked = bool(need) and need not in game.owned
+            says = HELPER_SAYS[key] + (f".  Buy the {g.HELPERS[need].lower()} first." if locked else "")
+            return says, f"Buy  -  {price} coins", lambda: app.buy(key), not locked and game.coins >= price
+
+        self.heading(self.left, "Collectors", "Only one works at a time.")
+        items = []
+        for key, called in g.HELPERS.items():
+            if key not in game.owned:
+                says, text, command, enabled = offer(key)
+            elif key in game.helpers:
+                says, text, command, enabled = HELPER_SAYS[key], WORKING, None, True
+            else:
+                says, text, command, enabled = HELPER_SAYS[key], "Use", lambda k=key: app.show_helper(k, True), True
+            picture = self.fit(("helper", key), os.path.join(paths.BUNDLE, "sprites", "helpers", key, "swim_0.png"))
+            items.append((called, says, text, command, enabled, picture))
+        self.fitted(self.left, items, 2)
+
+        self.heading(self.right, "Skills", "Learn each one once. Every collector can use it.")
+        for key, art in SKILL_ART.items():
+            says, text, command, enabled = ((HELPER_SAYS[key], "Learned", None, False) if key in game.owned else offer(key))
+            box = card(self.right, padx=10, pady=8)
+            box.outer.pack(fill="x", padx=3, pady=4)
+            holder = tk.Frame(box, bg=GLASS, width=64, height=64, highlightthickness=1, highlightbackground="#b9cfc4")
+            holder.pack(side="left", anchor="n", padx=(0, 10))
+            holder.pack_propagate(False)
+            picture = self.fit(("skill", key), self.item_file(art + "_shop"), 56, 56) or self.fit(("skill", key), self.item_file(art), 56, 56)
+            tk.Label(holder, bg=GLASS, image=picture or "").pack(expand=True)
+            label(box, g.UPGRADES[key][0].split(" (")[0], font=BOLD, anchor="w").pack(fill="x")
+            label(box, says, fg=SOFT, font=SMALL, anchor="w", justify="left", wraplength=320).pack(fill="x", pady=(0, 6))
+            button(box, text, command, enabled).pack(fill="x")
 
     def photo_print(self, *a):
         return pages.photo_print(self.app, *a)
-
-    def pick_wish(self, kind, pattern):
-        self.wish = kind, pattern
-        self.refresh(force=True)
 
     # ------------------------------------------------------------ tank page
     def check(self, parent, text, var, command):

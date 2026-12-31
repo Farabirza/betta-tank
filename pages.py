@@ -237,7 +237,7 @@ class FishInfo:
         if not game.sandbox:
             self.section("Competition")
             for stat in contest.STATS:
-                self.stat(stat.title(), lambda s=stat: pet.stats[s], pet.cap)
+                self.stat(stat.title(), lambda s=stat: pet.stats[s], pet.caps[stat])
             self.line("From play", lambda: f"{pet.played[1] if pet.played[0] == contest.today(time.time()) else 0} of {g.GYM_DAY} points today")
             self.line("Condition", lambda: contest.CONDITIONS[contest.form(game, pet, time.time())[0]][0])
             self.line("Mood", lambda: contest.MOODS[contest.form(game, pet, time.time())[1]][0])

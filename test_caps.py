@@ -36,7 +36,7 @@ class Caps(unittest.TestCase):
     def test_training_and_play_stop_at_the_cap_of_the_fish(self):
         for cap in (80, 130):
             game, pet = keeper(10 ** 6)
-            pet.cap, pet.stats = cap, {s: 20 for s in c.STATS}
+            pet.caps, pet.stats = {s: cap for s in c.STATS}, {s: 20 for s in c.STATS}
             with mock.patch.object(c, "form", lambda *_: (2, 1)):
                 for n in range(400):
                     pet.stamina = 100.0
@@ -66,39 +66,50 @@ class Caps(unittest.TestCase):
 
     def test_bred_babies_and_eggs_get_theirs_from_both(self):
         game, dad, mum = couple()
-        dad.cap = mum.cap = 140
-        self.assertGreaterEqual(game.breed(dad, mum).cap, 138)
+        dad.caps = mum.caps = {s: 140 for s in c.STATS}
+        self.assertGreaterEqual(min(game.breed(dad, mum).caps.values()), 138)
         egg = game.lay(dad, mum, 1000, 500)
-        self.assertGreaterEqual(egg["cap"], 138)
+        self.assertGreaterEqual(min(egg["caps"].values()), 138)
         back = reload(game)
-        dad.cap = mum.cap = 75
+        dad.caps = mum.caps = {s: 75 for s in c.STATS}
         for one in (game, back):
-            self.assertEqual(one.hatch(1000 + g.EGG_TIME).cap, egg["cap"])
+            self.assertEqual(one.hatch(1000 + g.EGG_TIME).caps, egg["caps"])
+
+    def test_each_stat_has_a_cap_of_its_own(self):
+        self.assertGreater(len(set(c.fresh_caps(random.Random(2)).values())), 1)
+        self.assertEqual(set(g.Game(1000).fish[0].caps), set(c.STATS))
 
     def test_saves(self):
         game, pet = keeper()
-        pet.cap, pet.stats["focus"] = 137, 131
+        pet.caps["focus"], pet.stats["focus"] = 137, 131
+        caps = dict(pet.caps)
         back = reload(game).own[0]
-        self.assertEqual((back.cap, back.stats["focus"]), (137, 131))
+        self.assertEqual((back.caps, back.stats["focus"]), (caps, 131))
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, "save.json")
             game.save(path)
             with open(path, encoding="utf-8") as f:
                 data = json.load(f)
-            for odd in (None, "x", True, [], 4.5):                       # an older save, and damaged ones
-                caps = []
-                for focus in (20, 20, 100):
-                    data["fish"][0].update(cap=odd)
-                    data["fish"][0]["stats"]["focus"] = focus
-                    if odd is None:
-                        del data["fish"][0]["cap"]
-                    with open(path, "w", encoding="utf-8") as f:
-                        json.dump(data, f)
-                    old = g.Game.load(path, 0)
-                    self.assertIsNone(old.rescued)
-                    caps.append(old.own[0].cap)
-                self.assertEqual(caps[0], caps[1])                       # the same each time
-                self.assertTrue(75 <= caps[0] <= 100 == caps[2], caps)   # and never below what it has
+
+            def load(focus=20, **fields):
+                fish = data["fish"][0]
+                fish.pop("caps", None), fish.pop("cap", None)
+                fish.update(fields)
+                fish["stats"]["focus"] = focus
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(data, f)
+                old = g.Game.load(path, 0)
+                self.assertIsNone(old.rescued)
+                return old.own[0].caps
+
+            for odd in ({}, {"caps": None}, {"caps": "x"}, {"caps": []}, {"caps": {"focus": 4.5}}, {"cap": True}):
+                self.assertEqual(load(**odd), load(**odd))                  # the same each time
+                self.assertTrue(all(75 <= v <= 100 for v in load(**odd).values()), load(**odd))
+                self.assertGreaterEqual(load(120, **odd)["focus"], 120)     # never below what it has
+            older = load(cap=90)                                            # one cap for all: spread around it
+            self.assertGreater(len(set(older.values())), 1)
+            self.assertTrue(all(90 - c.CAP_SPREAD <= v <= 90 + c.CAP_SPREAD for v in older.values()), older)
+
 
     def test_contests_work_at_the_very_top(self):
         import races
@@ -167,13 +178,12 @@ class Pages(T.AppCase):
     def test_only_fish_in_the_tank_are_listed_for_training(self):
         app = self.start(100)
         dad, mum, eve = app.game.own
-        mum.shown, dad.cap, dad.stats["focus"] = False, 91, 91
+        mum.shown, dad.caps["focus"], dad.stats["focus"] = False, 91, 91
         app.show_game_menu("train")
         text = "\n".join(T.texts(app.game_menu.view))
         self.assertIn("Dad", text)
         self.assertNotIn("Mum", text)
-        self.assertIn("Can reach 91", text)
-        self.assertTrue(any("Focus 91" in x["text"] and "at its limit" in x["text"] for x in T.buttons(app.game_menu.view)))
+        self.assertTrue(any("Focus 91 / 91" in x["text"] and "at its limit" in x["text"] for x in T.buttons(app.game_menu.view)))
         dad.shown = eve.shown = False
         app.game_menu.refresh()
         self.assertIn("None of your grown fish are in the tank right now.", T.texts(app.game_menu.view))

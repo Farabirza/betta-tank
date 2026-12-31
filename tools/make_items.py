@@ -176,6 +176,9 @@ def sounds():
         chime(f"snd_coin_{combo}", (988 * high, 1319 * high))
     chime("snd_gold", (784, 988, 1175, 1568), step=0.06, tail=0.25)
     chime("snd_diamond", (1047, 1319, 1568, 2093, 2637, 2093, 2637), step=0.065, tail=0.4)
+    chime("snd_coin_helper", (1319, 1760), step=0.045, tail=0.1, volume=0.12)     # the collector picks one up
+    chime("snd_wipe", (523, 659, 880, 1175), step=0.04, tail=0.1, volume=0.18)    # algae comes off
+    chime("snd_shoo", (622, 466, 349, 262), step=0.07, tail=0.14, volume=0.22)    # the crab runs for it
 
 
 def bubbles():

@@ -1208,25 +1208,6 @@ class Menu(AppCase):
         self.assertEqual((len(app.game.own), app.game.own[-1].stage, app.game.coins), (4, "baby", 100))
 
 
-    def test_a_fish_made_to_order(self):
-        app = self.start(5000)
-        app.show_game_menu()
-        menu = app.game_menu
-        menu.pick_tab("wish")
-        self.assertTrue([x for x in buttons(menu.view) if x["text"].startswith("Order")])
-        menu.pick_wish("dumbo", "alien")
-        order = [x for x in buttons(menu.view) if x["text"].startswith("Order")]
-        self.assertEqual([(x["text"], x["state"]) for x in order], [("Order  -  4600 coins", "normal")])
-        order[0].invoke()
-        self.assertEqual((app.game.own[-1].type_name.split()[-2:], app.game.coins), (["Alien", "Dumbo"], 400))
-        menu.refresh()
-        self.assertEqual([x["state"] for x in buttons(menu.view) if x["text"].startswith("Order")], ["disabled"])
-        choices = [w for w in every(menu.view) if isinstance(w, tk.Menubutton)]
-        self.assertEqual([w["text"] for w in choices], ["Dumbo", "Alien"])
-        choices[1]["menu"] and choices[1].nametowidget(choices[1]["menu"]).invoke(0)
-        self.assertEqual(menu.wish, ("dumbo", "solid"))
-        self.assertEqual(self.errors, [])
-
     def test_a_right_click_on_things_stops_the_feeder(self):
         app = self.start(100)
         app.overlay = tk.Toplevel(app.root)
@@ -1770,6 +1751,27 @@ class Collectors(AppCase):
         app.open_menu.invoke("Put red crab away")
         self.assertEqual(list(app.helpers), [])
         self.assertIn("ghostcrab", app.game.owned)
+
+
+class HelpersPage(AppCase):
+    def test_it_shows_who_works_and_switches_them(self):
+        app = self.start(5000)
+        app.show_game_menu("shop")
+        app.game_menu.pick_tab("helpers")
+
+        def press(text):
+            app.game_menu.refresh(force=True)
+            return [x for x in buttons(app.game_menu.view) if x["text"] == text]
+
+        self.assertEqual(str(press("Buy  -  250 coins")[0]["state"]), "disabled")      # the snail comes first
+        app.buy("snail")
+        app.buy("hermit")
+        self.assertEqual((len(press("\u2713  Working")), len(press("Use"))), (1, 1))
+        press("Use")[0].invoke()
+        self.assertEqual((app.game.helpers, len(press("Use"))), (["snail"], 1))
+        app.buy("harvest")
+        self.assertEqual(str(press("Learned")[0]["state"]), "disabled")
+        self.assertEqual(self.errors, [])
 
 
 class PelletCard(AppCase):
