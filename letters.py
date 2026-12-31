@@ -45,7 +45,7 @@ def tips():
         "tip_rest": letter("tip", "About bad days", "Look at a fish before you train it. When it is in poor condition and gloomy, "
                            f"{round(100 * bad)} sessions in 100 go wrong, and then it falls ill as well. When it is great and cheerful, none do."),
         "tip_algae": letter("tip", "About green corners", "Three patches of algae, and fish fall ill twice as often, and are in worse form too. "
-                            "Click the green away. The snail and its friends help, if you have them."),
+                            "Click the green away. A collector that has learnt to harvest helps, if you have one."),
         "tip_diamond": letter("tip", "About diamonds", f"Only a grown fish drops one, and only after it has found more than {g.DIAMOND_AFTER} coins in its life. "
                               "So think twice before you sell an old friend."),
         "tip_elder": letter("tip", "About old fish", f"From its {legacy.ELDER_AT}th day as an adult a fish is an elder. While one swims in the tank, "

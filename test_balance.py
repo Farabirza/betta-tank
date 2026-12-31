@@ -1,4 +1,4 @@
-"""What food costs, the limits on decorations, the ones a win unlocks, and the collectors that algae makes faster."""
+"""What food costs, the limits on decorations, the ones a win unlocks, and the what the collectors can learn."""
 import time
 import unittest
 from unittest import mock
@@ -20,32 +20,40 @@ def keeper(coins=1000, **pet):
 
 
 class FoodRules(unittest.TestCase):
-    def test_a_pellet_costs_what_you_can_afford(self):
-        for coins, paid in ((100, g.PELLET_PRICE), (3, 3), (0, 0)):
-            game, _ = keeper(coins)
-            self.assertEqual((game.pay_pellet(), game.coins), (paid, coins - paid))
-            game.return_food(g.PELLET, paid)
-            self.assertEqual(game.coins, coins)
-        game.coins = 50
-        game.set_sandbox(True)
-        self.assertEqual((game.pay_pellet(), game.coins), (0, 50))
+    def test_pellets_come_out_of_stock_and_are_bought_by_the_pack(self):
+        game, _ = keeper(500)
+        self.assertEqual(game.pellets, g.PELLET_PACK)
+        game.pellets = 1
+        self.assertEqual((game.use_pellet(), game.pellets, game.ran_out, game.use_pellet()), (True, 0, True, False))
+        game.return_food(g.PELLET, 1)
+        self.assertEqual((game.pellets, game.coins), (1, 500))
+        self.assertTrue(game.buy_pellets() and game.buy_pellets())             # no limit a day
+        self.assertEqual((game.pellets, game.coins), (1 + 2 * g.PELLET_PACK, 500 - 2 * g.PELLET_PRICE))
+        game.owned.add("premium")                                              # a better stage, the same price
+        self.assertTrue(game.coins < g.PELLET_PRICE and not game.buy_pellets())
+        self.assertEqual(reload(game).pellets, game.pellets)
 
-    def test_the_auto_feeder_pays_unless_fish_earn_nothing(self):
-        for step, away, paid in ((1, False, g.PELLET_PRICE), (1, True, 0), (g.GAP + 1, False, 0)):
+    def test_the_auto_feeder_uses_your_pellets_unless_fish_earn_nothing(self):
+        for step, away, used in ((1, False, 1), (1, True, 0)):
             game, pet = keeper(hunger=g.AUTO_FEED)
             game.owned.add("autofeeder")
             game.tick(step, away=away)
             self.assertLess(pet.hunger, g.AUTO_FEED)
-            self.assertEqual(game.coins, 1000 - paid, (step, away))
+            self.assertEqual(game.pellets, g.PELLET_PACK - used, (step, away))
+        game, pet = keeper(hunger=g.AUTO_FEED)
+        game.owned.add("autofeeder")
+        game.pellets = 0
+        game.tick(1)
+        self.assertEqual(pet.hunger, g.AUTO_FEED + 1)
 
-    def test_slower_hunger_saves_coins(self):
+    def test_slower_hunger_saves_pellets(self):
         left = []
         for owned in ((), ("grass",)):
             game, _ = keeper()
             game.owned |= {"autofeeder", *owned}
             for t in range(30, 10 * 3600, 30):
                 game.tick(t)
-            left.append(game.coins)
+            left.append(game.pellets)
         self.assertGreater(left[1], left[0])
 
 
@@ -114,29 +122,24 @@ class DecorRules(unittest.TestCase):
 
 
 class InTheTank(T.AppCase):
-    def test_dropped_pellets_are_paid_for_and_uneaten_ones_paid_back(self):
+    def test_dropped_pellets_leave_the_stock_and_uneaten_ones_go_back(self):
         app = self.start(100)
         app.drop(500, 300)
-        self.assertEqual(app.game.coins, 100 - g.PELLET_PRICE)
+        self.assertEqual((app.game.pellets, app.game.coins), (g.PELLET_PACK - 1, 100))
         for _ in range(3000):
             app.ticks += 1
             app.move_items()
-        self.assertEqual((app.pellets, app.game.coins), ([], 100))
+        self.assertEqual((app.pellets, app.game.pellets), ([], g.PELLET_PACK))
+        app.game.pellets = 1
         app.drop(500, 300)
-        app.clear_food()
-        self.assertEqual(app.game.coins, 100)
-        app.drop(500, 300)
-        app.fishes[0].pet.hunger = g.HUNGRY
-        app.fishes[0].eat(app.pellets[0], time.time())
-        self.assertEqual(app.game.coins, 100 - g.PELLET_PRICE)
-        app.game.food, app.game.feed = {"daphnia": 2}, "daphnia"
-        app.drop(500, 300)                                                     # its pack was paid for
-        app.game.coins = 2
-        app.auto_drop(app.fishes[0])
-        self.assertEqual((app.game.coins, [p.paid for p in app.pellets]), (0, [0, 2]))
+        app.rules(time.time())
+        self.assertIn("last pellet", self.said[-1])
+        app.drop(500, 300)                                                     # nothing left to drop
+        self.assertEqual(len(app.pellets), 1)
+        self.assertIn("No pellets left", self.said[-1])
         self.assertEqual(self.errors, [])
 
-    def test_you_are_told_what_food_costs_and_what_waits(self):
+    def test_you_are_told_how_much_food_is_left_and_what_waits(self):
         app = self.start(9999)
         app.hidden = app.user_hidden = False
         for sandbox, feed, told in ((False, g.PELLET, True), (False, "daphnia", False), (True, g.PELLET, False)):
@@ -144,7 +147,7 @@ class InTheTank(T.AppCase):
             app.set_sandbox(sandbox)
             app.toggle_feeder()
             line = next(s for s in reversed(self.said) if "Feeder on" in s)
-            self.assertEqual("coins" in line, told, (sandbox, feed))
+            self.assertEqual("pellets left" in line, told, (sandbox, feed))
             app.stop_feeding()
         app.set_sandbox(False)
         app.game.owned |= set(EFFECTS) - {"grass", "stonelamp"}
@@ -160,31 +163,64 @@ class InTheTank(T.AppCase):
         window.win.destroy()
         self.assertEqual(self.errors, [])
 
-    def test_a_collector_that_eats_algae_is_faster_for_a_while(self):
+    def test_algae_is_only_harvested_with_the_upgrade(self):
         app = self.start(0)
-        app.game.owned = {"snail", "hermit"}
+        app.game.owned = {"snail"}
         app.sync_shop()
-        snail, other = app.helpers["snail"], app.helpers["hermit"]
+        snail = app.helpers["snail"]
         app.hostile.grow_algae()
         patch = app.hostile.algae[0]
         snail.move(patch.x, app.floor(snail))
-        while app.hostile.algae:
+        for _ in range(200):
             app.hostile.graze(snail)
-
-        def pace(helper):
-            helper.move(app.left + 100, app.floor(helper))
-            app.ticks += 3 - app.ticks % 3
-            with mock.patch.object(b.random, "random", lambda: 1):
-                helper.goal = app.left + 400
-                app.move_helper(helper)
-            return helper.x - app.left - 100
-        self.assertAlmostEqual(pace(snail), b.HELPER_PACE["snail"] * b.ALGAE_BOOST)
-        self.assertAlmostEqual(pace(other), b.HELPER_PACE["hermit"])
-        app.ticks += b.BOOST_TICKS
-        self.assertAlmostEqual(pace(snail), b.HELPER_PACE["snail"])
+        self.assertEqual(app.hostile.algae, [patch])
+        app.hostile.wipe(patch, mock.Mock(x_root=0, y_root=0))                 # by hand: clean, but no wafer
+        self.assertEqual((app.hostile.algae, app.game.snacks), ([], {}))
+        app.game.owned.add("harvest")
         app.hostile.grow_algae()
-        app.hostile.wipe(app.hostile.algae[0], mock.Mock())                    # one you wipe off feeds nobody
-        self.assertAlmostEqual(pace(snail), b.HELPER_PACE["snail"])
+        patch = app.hostile.algae[0]
+        snail.move(patch.x, app.floor(snail))
+        for _ in range(200):
+            app.hostile.graze(snail)
+        self.assertEqual((app.hostile.algae, app.game.snacks), ([], {"wafer": 1}))
+        self.assertEqual(self.errors, [])
+
+    def test_only_one_collector_is_out_and_only_a_taught_one_guards(self):
+        app = self.start(9999)
+        self.assertEqual(app.game.needs("guard"), "snail")
+        for kind in ("snail", "hermit"):
+            app.buy(kind)
+        self.assertEqual(list(app.helpers), ["hermit"])
+        app.show_helper("snail", True)
+        self.assertEqual(list(app.helpers), ["snail"])
+        self.assertEqual(app.hostile.guards(), [])
+        app.buy("guard")
+        self.assertEqual(app.hostile.guards(), [app.helpers["snail"]])
+        app.game.helpers_hidden.clear()                                        # an older save had all of them out
+        self.assertEqual(reload(app.game).helpers, ["hermit"])
+        self.assertEqual(self.errors, [])
+
+    def test_a_grabbed_snail_hides_for_a_while_and_the_prawn_swims(self):
+        app = self.start(0)
+        app.game.owned = {"snail"}
+        app.sync_shop()
+        snail = app.helpers["snail"]
+        app.grab_helper(mock.Mock(x_root=snail.x, y_root=snail.y), snail)
+        app.drop_helper(snail)
+        self.assertGreater(snail.shell_until, app.ticks)
+        where = snail.x
+        snail.goal = where + 100
+        app.move_helper(snail)
+        self.assertEqual(snail.x, where)
+        app.ticks = snail.shell_until
+        snail.goal = snail.x
+        with mock.patch.object(b.random, "random", lambda: 1):                 # it has nothing to do
+            app.move_helper(snail)
+        self.assertEqual((snail.shell_until, snail.y), (0, app.helper_floor(snail)))
+        app.game.owned = {"prawn"}
+        app.sync_shop()
+        prawn = app.helpers["prawn"]
+        self.assertEqual(app.helper_floor(prawn), app.floor(prawn) - b.SWIM_HIGH)
         self.assertEqual(self.errors, [])
 
     def test_the_shop_shows_locks_and_limits(self):

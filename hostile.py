@@ -13,7 +13,6 @@ import social
 from sprite import Sprite
 
 CRAB_PACE, CRAB_RUN = 2.2, 6.5          # pixels a tick when raiding, and when running away
-GUARDS = ("hermit", "ghostcrab")          # your own crabs, that chase it off for you
 GUARD_WAIT, GUARD_PACE = 6.0, 4.5       # seconds before one goes for it, and pixels a tick when it does
 FLINCH, STAND_REST = 50, 45.0           # ticks it cowers from a flaring fish, and seconds between those
 CRAB_GREED = 3                          # coins it can carry
@@ -21,7 +20,7 @@ BOUNTY = 5                              # for shooing it yourself
 RAID_GAP = (15 * 60, 35 * 60)           # seconds of tank you can see between raids
 ALGAE_GAP = (6 * 60, 12 * 60)           # and between new patches
 MAX_ALGAE = 5
-NIBBLE = 100                            # work a snail or hermit crab needs to clear a patch (about five seconds)
+NIBBLE = 100                            # work your collector needs to harvest a patch (about five seconds)
 TICK = 0.04
 ITEMS = os.path.join(paths.BUNDLE, "sprites", "items")
 
@@ -88,7 +87,7 @@ class Hostile:
         crab.canvas.bind("<Button-1>", self.click)
         crab.canvas.bind("<Button-3>", lambda e: app.right_click())
         self.crab, self.stay, self.stand_at = crab, 0.0, 0.0
-        app.say("A mud crab is sneaking in!\n" + ("Click it, or leave it to your own crab." if self.guards()
+        app.say("A mud crab is sneaking in!\n" + ("Click it, or leave it to your collector." if self.guards()
                                                else "It won't leave until you click it."), 5)
 
     def click(self, event):
@@ -98,8 +97,8 @@ class Hostile:
             self.scare(bounty=True)
 
     def guards(self):
-        """Your own crabs that are out in the tank."""
-        return [h for kind, h in self.app.helpers.items() if kind in GUARDS]
+        """Your collector, if it has learnt to chase the crab."""
+        return list(self.app.helpers.values()) if "guard" in self.app.game.owned else []
 
     def chaser(self):
         """The one of them that goes for the wild crab now, or None."""
@@ -211,7 +210,8 @@ class Hostile:
         patch.move(x, app.floor(patch))
         self.algae.append(patch)
         if len(self.algae) == 1:
-            app.say("Algae is growing on the floor!\nClick it to wipe it off, for an algae wafer.\nYour coin collectors eat it too, and get faster.", 5)
+            app.say("Algae is growing on the floor!\nClick it to wipe it off."
+                    + ("" if "harvest" in app.game.owned else "\nWith Algae harvesting (Shop) it becomes a wafer."), 5)
         elif len(self.algae) == 3:
             app.say("The water is getting murky:\nfish get hungry sooner.", 5)
 
@@ -220,11 +220,12 @@ class Hostile:
             self.app.drop(event.x_root, event.y_root)
             return
         if patch in self.algae:
-            if event is not None:               # wiped by you, not grazed by a collector
-                game = self.app.game
-                game.wipe_algae()
+            game = self.app.game
+            # wiped by you, or harvested by your collector
+            if game.wipe_algae() if event is not None else game.harvest_algae():
                 self.app.moment("glimmer", patch.x, patch.y - 10)
-                self.app.say(f"An algae wafer! You have {game.snacks.get('wafer', 0)}.", 3)
+                self.app.say(f"An algae wafer! You have {game.snacks['wafer']}.", 3)
+                self.app.persist()
             self.algae.remove(patch)
             x, y = patch.x, patch.y
             patch.destroy()
@@ -232,11 +233,12 @@ class Hostile:
             self.app.game.murk = len(self.algae)
 
     def graze(self, helper):
-        """A snail or hermit crab beside a patch eats it, a little each time it is called, and is quicker for it."""
+        """A collector that can harvest works at a patch beside it, a little each time it is called."""
+        if "harvest" not in self.app.game.owned:
+            return
         for patch in self.algae:
             if abs(patch.x - helper.x) < 24:
                 patch.bites += 3
                 if patch.bites >= NIBBLE:
                     self.wipe(patch)
-                    self.app.energize(helper)
                 return

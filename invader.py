@@ -228,8 +228,14 @@ class Band:
         self.snatch()
         if self.clock > STAY:
             self.go("leave")
-            self.app.say(f"{self.foe['name']} got bored and swims off.\nIt will remember this tank." if self.foe["won"] else
-                         f"{self.foe['name']} got bored and swims off.", 6)
+            coins, food, n = invasion.toll(self.app.game, random)         # nobody beat it
+            self.app.persist()
+            taken = [f"{coins} coins"] if coins else []
+            if food:
+                taken.append(f"{n} {'pellets' if food == 'pellets' else {**g.TREATS, **g.SNACKS}[food][0].lower()}")
+            self.app.say(f"{self.foe['name']} swims off unbeaten"
+                         + (f"\nwith {' and '.join(taken)}!" if taken else ".")
+                         + ("\nIt will remember this tank." if self.foe["won"] else ""), 8)
 
     def on_leave(self, now):
         fish, app = self.fish, self.app

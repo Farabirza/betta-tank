@@ -132,6 +132,34 @@ def settle(game, pet, foe, won, now):
     return prize(foe)
 
 
+TOLL = 0.10, 0.30             # of your coins, taken by one that leaves unbeaten
+TOLL_FOOD = 0.5               # and up to this share of one kind of food you have
+
+
+def toll(game, rng):
+    """It helps itself on the way out.  Returns (coins, what food or None, how many of it)."""
+    coins = round(game.coins * rng.uniform(*TOLL))
+    game.coins -= coins
+    larder = [("pellets", game.pellets)] if game.pellets else []
+    larder += [("food", k) for k in game.food] + [("snacks", k) for k in game.snacks]
+    if not larder:
+        return coins, None, 0
+    where, what = rng.choice(larder)
+    have = what if where == "pellets" else getattr(game, where)[what]
+    taken = rng.randint(1, max(1, int(have * TOLL_FOOD)))
+    if where == "pellets":
+        game.pellets -= taken
+        game.ran_out = not game.pellets
+        return coins, "pellets", taken
+    stock = getattr(game, where)
+    stock[what] -= taken
+    if not stock[what]:
+        del stock[what]
+        if game.feed == what:
+            game.feed = "pellet"
+    return coins, what, taken
+
+
 def today(now):
     return time.strftime("%Y-%m-%d", time.localtime(now))
 

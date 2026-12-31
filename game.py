@@ -30,7 +30,7 @@ PELLETS = (("pellet", "Plain pellets", 0, 1),
            ("gourmet", "Gourmet pellets", 800, 4),
            ("royal", "Royal pellets", 2000, 5))
 FILLS = 20 * 60            # seconds of hunger one pellet takes away, at every stage
-PELLET_PRICE = 8           # coins for each pellet dropped, at every stage: what a fish that stays full longer saves you
+PELLET_PACK, PELLET_PRICE = 100, 200    # pellets are sold by the pack, at one price whatever their stage; no limit
 AUTO_FEED = 20 * 60        # the auto feeder drops a pellet for a fish this long after it was full
 AUTO_LATE = 28 * 60        # and if that one never reaches it, feeds it directly, before it is peckish
 STAGES = (("baby", 0), ("juvenile", 15), ("adult", 50))    # (name, meals needed)
@@ -153,7 +153,7 @@ MILESTONES = (("types", 5, 100), ("types", 10, 300), ("types", 15, 1000),
               ("combos", 10, 150), ("combos", 25, 400), ("combos", 50, 1000),
               ("combos", 100, 2500), ("combos", 165, 10000))
 # "First steps": done once, in any order, each paid as it is done: (what it asks, how many, coins, how)
-STEPS = {"feed": ("Feed a fish", 1, 20, f"Right-click the water and start the feeder, then click to drop a pellet ({PELLET_PRICE} coins)."),
+STEPS = {"feed": ("Feed a fish", 1, 20, "Right-click the water and start the feeder, then click to drop a pellet."),
          "coins": ("Pick up {n} coins yourself", 5, 30, "A well-fed fish drops one about every minute. Click them."),
          "pet": ("Pet a fish", 1, 20, "Click it. Fish that are fond of you bring presents."),
          "surprise": ("Open a surprise", 1, 30, "The first treasure chest sinks into the tank within a few minutes."),
@@ -211,9 +211,13 @@ UPGRADES = {**{key: (name, price) for key, name, price, _ in PELLETS[1:]},
             "hermit": ("Hermit crab (collects coins, a bit faster)", 250),
             "ghostcrab": ("Red crab (collects coins, very fast)", 600),
             "prawn": ("Prawn (the fastest, leaps to catch falling coins)", 1200),
-            "autofeeder": ("Auto feeder (feeds every fish in the tank)", 1000)}
+            "autofeeder": ("Auto feeder (feeds every fish from your pellets)", 1000),
+            # what your coin collector can learn; without these it only picks up coins
+            "harvest": ("Algae harvesting (algae you or your collector take becomes wafers)", 300),
+            "guard": ("Crab guard (your collector chases the mud crab off)", 400),
+            "treasure": ("Treasure sense (your collector now and then digs something up)", 800)}
 HELPERS = {"snail": "Snail", "hermit": "Hermit crab", "ghostcrab": "Red crab", "prawn": "Prawn"}      # the coin collectors
-PELLET = "pellet"          # the endless food, paid for by the piece, at whatever stage you have bought
+PELLET = "pellet"          # the everyday food, bought by the pack, at whatever stage you have bought
 # buff food: (name, price of a pack, pieces in it, what it does).  Bought again and again.
 TREATS = {"bloodworm": ("Bloodworm", 120, 10, "coins twice as fast"),
           "brineshrimp": ("Brine shrimp", 100, 10, "far more gold coins"),
@@ -281,6 +285,7 @@ class Pet:
         self.stats = contest.fresh()     # strength, agility and so on (contest.py)
         self.cap = contest.fresh_cap()   # as far as any of them can ever go
         self.stamina, self.stamina_at = float(contest.STAMINA), 0.0     # as of then; it recovers
+        self.single_until = 0.0          # separated: no new partner before this
         self.rank = 0                    # the highest tournament level it may enter
         self.trophies = {}               # "level:place" -> how many
         self.race_rank, self.race_trophies = 0, {}      # the same, for races
@@ -547,6 +552,8 @@ class Game:
         self.original_wallpaper = ""     # where to find your own, to put it back
         self.wall_until = 0.0            # when you can switch again
         self.food = {}                   # treat -> pieces in stock
+        self.pellets = PELLET_PACK       # everyday pellets in stock: a new tank starts with a pack
+        self.ran_out = False             # the last one has just gone, for the app to announce
         self.feed = PELLET               # what the feeder drops
         self.snacks = {}                 # stamina food -> how many you have
         self.packs = {}                  # buff and stamina food -> packs bought today
@@ -990,10 +997,26 @@ class Game:
 
     # ------------------------------------------------------------ affection and surprises
     def wipe_algae(self):
-        """You wiped off a patch: it is good for something."""
+        """You wiped off a patch.  True if it became a wafer."""
         self.progress_quest("algae")
-        if not self.sandbox:
-            self.snacks["wafer"] = self.snacks.get("wafer", 0) + 1
+        return self.harvest_algae()
+
+    def harvest_algae(self):
+        """A patch is taken up: a wafer, if you have the upgrade for that.  True if so."""
+        if self.sandbox or "harvest" not in self.owned:
+            return False
+        self.snacks["wafer"] = self.snacks.get("wafer", 0) + 1
+        return True
+
+    def dig_treasure(self):
+        """(coins, buff food or None): what your collector dug up.  Like a chest, but no quest counts it."""
+        if self.rng.random() < CHEST_TREATS:
+            treat = self.rng.choice(FINDS)
+            self.food[treat] = self.food.get(treat, 0) + CHEST_PIECES
+            return 0, treat
+        coins = self.rng.randint(*SURPRISES["chest"])
+        self.coins += coins
+        return coins, None
 
     def fed_by_hand(self, pet):
         """A pellet you dropped.  True if that earned a new heart."""
@@ -1179,8 +1202,8 @@ class Game:
         """Feed it directly, when no pellet can fall to it.  Returns events."""
         events = []
         while pet.wants_food() and pet.hunger >= AUTO_FEED:
-            if not free:
-                self.pay_pellet()
+            if not free and not self.use_pellet():
+                break
             secret = pet.hidden
             if self.eat(pet):
                 events.append(("surprise" if secret else "grew", pet))
@@ -1235,6 +1258,8 @@ class Game:
     @staticmethod
     def needs(item):
         """The upgrade to buy before this one, or None."""
+        if item in ("guard", "treasure"):            # there has to be someone to teach
+            return next(iter(HELPERS))
         if item in list(HELPERS)[1:]:
             return list(HELPERS)[list(HELPERS).index(item) - 1]
         keys = [row[0] for row in PELLETS]
@@ -1257,7 +1282,7 @@ class Game:
     def can_snack(self, pet, now):
         """Is there any use in stamina food for this fish?"""
         return (not self.sandbox and pet in self.own and pet.stage != "baby" and not pet.unfit
-                and contest.stamina(pet, now) < contest.STAMINA)
+                and contest.stamina(pet, now) < contest.max_stamina(pet))
 
     def give_snack(self, pet, kind, now):
         """Returns the stamina it brought back, or 0 if it was not given."""
@@ -1267,7 +1292,7 @@ class Game:
         if not self.snacks[kind]:
             del self.snacks[kind]
         before = contest.stamina(pet, now)
-        pet.stamina, pet.stamina_at = min(before + SNACKS[kind][2], float(contest.STAMINA)), now
+        pet.stamina, pet.stamina_at = min(before + SNACKS[kind][2], float(contest.max_stamina(pet))), now
         return max(1, round(pet.stamina - before))
 
     def buy_food(self, kind):
@@ -1294,12 +1319,23 @@ class Game:
             self.feed = PELLET
         return kind
 
-    def pay_pellet(self):
-        """A pellet costs what you can afford, like medicine, so no fish ever goes hungry for want of coins.
-        Returns the coins paid."""
-        paid = 0 if self.sandbox else min(PELLET_PRICE, self.coins)
-        self.coins -= paid
-        return paid
+    def use_pellet(self):
+        """Take one out of stock.  False if there is none; the sandbox never runs out."""
+        if self.sandbox:
+            return True
+        if self.pellets < 1:
+            return False
+        self.pellets -= 1
+        self.ran_out = not self.pellets
+        return True
+
+    def buy_pellets(self):
+        if self.sandbox or self.coins < PELLET_PRICE:
+            return False
+        self.coins -= PELLET_PRICE
+        self.pellets += PELLET_PACK
+        self.ran_out = False
+        return True
 
     @property
     def foods(self):
@@ -1312,9 +1348,9 @@ class Game:
         self.feed = foods[(foods.index(self.feed) + by) % len(foods) if self.feed in foods else 0]
         return self.feed
 
-    def return_food(self, kind, paid=0):
-        """A treat nobody ate goes back in the tin, and what a pellet cost in your purse."""
-        self.coins += paid
+    def return_food(self, kind, stocked=0):
+        """A treat nobody ate goes back in the tin, and a pellet that came out of stock back in the box."""
+        self.pellets += stocked
         if kind in TREATS:
             self.food[kind] = self.food.get(kind, 0) + 1
 
@@ -1631,15 +1667,16 @@ class Game:
         self.coins -= price
         self.owned.add(item)
         self.trim_decor(item)
-        self.helpers_hidden.discard(item)
+        if item in HELPERS:
+            self.show_helper(item, True)
         return True
 
     decor_sold, collectors = tuple(k for k in DECOR if k not in GIFTS), tuple(HELPERS)      # what counts for a star
 
     @property
     def helpers(self):
-        """The coin collectors that are out."""
-        return [k for k in HELPERS if k in self.owned and k not in self.helpers_hidden]
+        """The coin collector that is out, as a list: there is room for only one."""
+        return [k for k in HELPERS if k in self.owned and k not in self.helpers_hidden][-1:]
 
     @property
     def decor_out(self):
@@ -1714,7 +1751,7 @@ class Game:
 
     def show_helper(self, kind, on):
         if on:
-            self.helpers_hidden.discard(kind)
+            self.helpers_hidden = set(HELPERS) - {kind}      # the others make room
         elif kind in HELPERS:
             self.helpers_hidden.add(kind)
 
@@ -1814,7 +1851,7 @@ class Game:
                      "sex": p.sex, "ribbons": p.ribbons, "parents": p.parents, "fry": p.fry, "love": p.love,
                      "gift": p.gift_clock, "played": list(p.played), "find": p.find_clock, "nibbles": p.nibbles, "stats": p.stats, "cap": p.cap,
                      "ill": p.ill, "care_until": p.care_until, "well_until": p.well_until,
-                     "stamina": p.stamina, "stamina_at": p.stamina_at, "rank": p.rank, "trophies": p.trophies,
+                     "single_until": p.single_until, "stamina": p.stamina, "stamina_at": p.stamina_at, "rank": p.rank, "trophies": p.trophies,
                      "race_rank": p.race_rank, "race_trophies": p.race_trophies,
                      "entries": [p.entries[0], sorted(p.entries[1])], "id": p.id, "parent_ids": p.parent_ids,
                      "days": p.days, "swum": p.swum, "swum_day": p.swum_day,
@@ -1833,7 +1870,7 @@ class Game:
                 "backgrounds": sorted(self.backgrounds), "wallpaper": self.wallpaper, "wall_until": self.wall_until,
                 "bonds": pairs.write(self, self.last), "auto_breed": self.auto_breed,
                 "original_wallpaper": self.original_wallpaper,
-                "food": self.food, "feed": self.feed, "packs": self.packs, "snacks": self.snacks, "rooms": self.rooms,
+                "pellets": self.pellets, "food": self.food, "feed": self.feed, "packs": self.packs, "snacks": self.snacks, "rooms": self.rooms,
                 "bought": self.bought, "book": {k: sorted(v) for k, v in self.book.items()}, "shows": self.shows, "clutch": clutch,
                 "theme": {"mode": self.theme_mode, "done": self.theme_done, **self.theme_picks},
                 "orders": self.orders, "orders_day": self.orders_day, "skip_day": self.skip_day,
@@ -1899,7 +1936,6 @@ class Game:
                     pet.stats = (contest.read_stats(p.get("stats"))
                                  or contest.fresh(random.Random(f"stats{genes.art_id(genome)}{len(pets)}")))
                     pet.cap = contest.read_cap(p.get("cap"), pet.stats, random.Random(f"cap{genes.art_id(genome)}{len(pets)}"))
-                    pet.stamina = min(number(p, "stamina", float(contest.STAMINA), float), contest.STAMINA)
                     pet.stamina_at = number(p, "stamina_at", 0.0, float)
                     pet.defended, pet.proud = min(number(p, "defended", 0), 9999), str(p.get("proud") or "")
                     played = p.get("played")
@@ -1909,6 +1945,9 @@ class Game:
                     pet.trophies = contest.read_trophies(p.get("trophies"))
                     pet.race_rank = min(number(p, "race_rank", 0), len(contest.LEVELS) - 1)
                     pet.race_trophies = contest.read_trophies(p.get("race_trophies"))
+                    most = float(contest.max_stamina(pet))          # after the trophies: they raise it
+                    pet.stamina = min(number(p, "stamina", most, float), most)
+                    pet.single_until = min(number(p, "single_until", 0.0, float), now + pairs.SEPARATE_REST)
                     pet.entries = contest.read_entries(p.get("entries"))
                     # never longer than from now: the clock may have been changed
                     pet.care_until = min(number(p, "care_until", 0.0, float), now + CARE_TIME)
@@ -1960,6 +1999,9 @@ class Game:
             hidden = data.get("helpers_hidden",       # an older save had one collector, shown or not
                               [] if data.get("helper_shown", True) else list(HELPERS))
             game.helpers_hidden = {k for k in hidden if k in HELPERS}
+            for kind in game.helpers:                  # an older save may have had several out
+                game.show_helper(kind, True)
+            game.pellets = number(data, "pellets", PELLET_PACK)
             game.letters = letters.read(data.get("letters"))
             game.decor_hidden = {k for k in data.get("decor_hidden") or [] if k in DECOR}
             game.decor_off = {k for k in data.get("decor_off") or [] if k in DECOR_EFFECTS}

@@ -37,18 +37,18 @@ To quit, right-click the fish or its tray icon and choose **Quit**.
 
 | Do this | What happens |
 |---|---|
-| `Ctrl+Alt+F` | Feeder on: click to drop pellets, 8 coins each. `Esc`, right-click or the shortcut again to stop. It also stops after 30 s without a click. |
+| `Ctrl+Alt+F` | Feeder on: click to drop pellets, from the packs you buy. `Esc`, right-click or the shortcut again to stop. It also stops after 30 s without a click. |
 | `Ctrl+Alt+G` | The next food you have: pellets, then each buff food. A small picture beside the cursor shows which. With the feeder on, the mouse wheel does the same |
 | Right-click a fish | A short menu: status and hunger, feeder, medicine, breed, pair, **Fish details...** (a small window with everything about it), **Film this fish**, rename, **More** (share, sell, release, put away), **Take a photo**, **Open menu...**, sandbox |
 | Right-click the tray icon or the water | Feeder, **Add a fish from a code...**, **Take a photo**, **Open menu...**, sandbox, hide tank, quit |
 | **Open menu...** | Your logbook, with everything in one place. The ribbons on its left are the pages, drag it by its cover, and close it with the round button. Where the Shop has more than fits, turn the page with its buttons or the mouse wheel: **My fish** (All fish, Pairs, Fish care), **Shop** (Today, Fish, Made to order, Food, Decor, Upgrades), **Quests**, **Competition** (Training, Tournament, Races, Fish show), **Collection**, **Wallpapers**, **Tank** settings (names, sounds, crab raids, automatic breeding, fish size, collectors, theme, shortcuts), and **Film**. **Take a photo** and **Hide tank** are the lowest ribbons and the sandbox switch is at the top |
 | Click a coin | Collect it: it bursts into sparks with a chime (switch **Coin sounds** off on the **Tank** page; **Sound effects** there is for everything else: menu, shop, food, training and contests) |
 | Click a bubble | Pop it |
-| Click the crab or a patch of algae | Shoo the crab (5 coin bounty), wipe the algae off for an algae wafer |
+| Click the crab or a patch of algae | Shoo the crab (5 coin bounty), wipe the algae off (a wafer with **Algae harvesting**) |
 | Hold the cursor near a juvenile or adult | It turns and flares at it, or comes to say hello: the more hearts it has, the likelier |
 | Click a fish | See how it is, and pet it. What it does depends on its hearts and its mood: a stranger darts off, a friend rubs along your cursor, one with gold hearts swims circles round it, a gloomy one turns away and a hungry one begs |
 | Drag the fish or a decoration | Move it |
-| Drag a coin collector | Pick it up; let go up high and it sinks back down in bubbles |
+| Drag a coin collector | Pick it up (a snail or hermit crab hides in its shell for a few seconds); let go up high and it sinks back down in bubbles |
 
 Both shortcuts can be changed on the **Tank** page of the menu.
 
@@ -94,7 +94,7 @@ the **Quests** ribbon says that coins are waiting. They never run out, also not 
 | Enter a fish show | 50 |
 
 The pay is the same however many fish you have. The auto
-feeder, coin collectors and your own crab chasing the wild one don't count. Nothing is lost if you skip a day.
+feeder, your coin collector and its chasing of the wild crab don't count. Nothing is lost if you skip a day.
 
 **Customer requests** are up to two customers, each after a particular fish: a tail, a pattern, or both.
 
@@ -154,7 +154,8 @@ Every fish has four stats, **strength, agility, toughness and focus**, and **sta
 - **How it feels today matters.** In good condition and mood it learns more. In Fair or Poor condition a session can
   fail (up to 45% with a gloomy mood) and leave the fish unwell; in Good condition with a gloomy mood it can only fail
   to learn. The page shows the risk before you pay. The coins and stamina are spent either way.
-- Stamina comes back by itself, from empty to full in 8 hours, also while the game is closed.
+- Stamina comes back by itself, 100 points in 8 hours, also while the game is closed.
+- A fish's first **1st place** at each level, in tournaments and in races, adds 10 to its top stamina (up to 180).
 - Each day every fish has a **condition** (Poor to Peak) and a **mood** (Gloomy to Fired up) that change how well
   it does. A bond lifts the mood; hunger and murky water drag things down.
 - A bred baby starts with part of its parents' stats. Other fish start with random ones.
@@ -207,7 +208,7 @@ Only a **pair** can breed. **Open menu... > My fish > Pairs** shows yours, and w
   they bond. If it fails they squabble, lose a tenth of the full bond, and the same two need 30 minutes to calm down.
 - **Either way they dance for it:** the two find each other and circle, and a heart bursts between them, or breaks if they squabble.
 - A pair has a ♥ by their names, swims together and never quarrels. A fish has one partner. If you **separate** a pair,
-  the two only become one again if you match them.
+  the two only become one again if you match them, and neither takes a new partner for 2 hours.
 
 Right-click one of a pair and choose **Breed with...** its partner, or use the Pairs page. It costs
 50 coins and always works. In sandbox mode any two adults can, for free and at once. Otherwise it happens in stages:
@@ -453,7 +454,7 @@ An effect comes on top of what your wallpaper does, and works also when the deco
 |---|---|---|
 | Green plant | fish get hungry 15% more slowly | fish hide among the leaves |
 | Coral garden | fish grow fond of you twice as fast | fish peck at it |
-| Stone arch | algae grows 50% faster: more wafers for you, more speed for your coin collectors | fish swim through it, coin collectors climb it |
+| Stone arch | algae grows 50% faster: more wafers, if you can harvest them | fish swim through it, coin collectors climb it |
 | Castle | stamina comes back 25% faster while the game runs | fish hide inside, coin collectors climb its wall |
 | Driftwood arch | +1 agility from good training | fish swim through it |
 | Old jars | +1 toughness from good training | fish rest behind them |
@@ -510,6 +511,9 @@ adds 3 coins for each stat point above 120 in all.
 | Feathertail | 550 | | Water lilies | 450 |
 | Dumbo | 600 | | Glass float | 550 |
 |  |  | | Floating island | 1200 |
+| | | | Algae harvesting (your collector learns) | 300 |
+| | | | Crab guard (your collector learns; after the snail) | 400 |
+| | | | Treasure sense (your collector learns; after the snail) | 800 |
 
 | Pattern | How often |
 |---|---|
@@ -550,9 +554,10 @@ showing it, and pass it on when you breed it.
 
 ## Food
 
-Every pellet you drop costs **8 coins**, whichever kind you have, so a fish that gets hungry more slowly is cheaper to keep (but it
-also eats fewer meals, so a young one grows more slowly). With fewer coins than that you pay what you have, so your fish never
-starve. A pellet nobody eats gives its coins back. **Shop > Upgrades** sells better ones, bought once each. It shows one card, for the next stage, in this order:
+Pellets come in **packs of 100 for 200 coins** (**Shop > Food**), as many packs as you like, whatever their stage. You
+start with one pack. Dropping one uses it up; one nobody eats goes back in the box. When the last one is gone you are
+told, and there are no free ones: buy the next pack before your coins run out. **Shop > Upgrades** sells better
+pellets, bought once each. It shows one card, for the next stage, in this order:
 
 | Pellets | Coins | Meals each counts as toward growing |
 |---|---|---|
@@ -601,7 +606,7 @@ buttons on the Training, Tournament and Races pages. What you don't use keeps.
 | Caviar | 200 | all of it | 1 |
 
 The **auto feeder** drops a pellet of your current stage for each fish about every 20
-minutes, before it is ever peckish, for the same 8 coins. While the tank is hidden or behind a fullscreen app it feeds them unseen;
+minutes, before it is ever peckish, out of your pellet stock. While the tank is hidden or behind a fullscreen app it feeds them unseen;
 behind a fullscreen app, where fish earn nothing, that is free. It can't
 cure a sick fish (give it medicine), and buff food is still yours to give.
 
@@ -618,11 +623,11 @@ Three things go wrong now and then. None can hurt a fish for good, and they only
 - **Crab raider.** Every 15 to 35 minutes a dark mud crab scuttles in along the floor and takes the coins
   lying there (it can carry three). It stays until you **click it**: then it drops what it stole, you get that
   back and a 5 coin bounty. A healthy juvenile or adult that isn't shy may flare at it (Feisty fish most often),
-  but that only makes it cower for a moment. If you have a **hermit crab** or **red crab** of your own in the tank, not
-  put away, that one runs at it after a few seconds and chases it off: you get your coins back, but no bounty.
+  but that only makes it cower for a moment. If your coin collector has **Crab guard**, it runs at the crab after a
+  few seconds and chases it off: you get your coins back, but no bounty.
 - **Algae.** Every 6 to 12 minutes a patch of algae grows on the floor, up to five. Each patch makes your
-  fish hungry 20% sooner, so a murky tank needs feeding more. **Click a patch** to wipe it off: you get an algae wafer for it. The
-  coin collectors eat it too, in about four seconds a patch, and the one that finishes it is **75% faster for a minute**.
+  fish hungry 20% sooner, so a murky tank needs feeding more. **Click a patch** to wipe it off. With **Algae harvesting**
+  (300 coins) it becomes an algae wafer, and your coin collector gathers patches too, a wafer each.
 
 - **Invading fish.** Every 1 to 2 hours a dark stranger with a skull before its name swims in and wants your tank. It only
   comes when your best adult has about 25 in its stats, and never while one of your fish is unwell or in care.
@@ -632,21 +637,28 @@ Three things go wrong now and then. None can hurt a fish for good, and they only
     **A fish that loses is unwell** and needs fish care. Hiding the tank or closing the game doesn't save it.
   - The winner gets 40 to 160 coins (by the invader's level), a better mood for the rest of the day, and it counts on its card.
   - Lost? You can send two more, and the invader is a little more tired each time. No second fish goes by itself.
-  - If nobody beats it, it stays for about 10 minutes, scares the others, steals a pellet now and then, and leaves. One that has
+  - If nobody beats it, it stays for about 10 minutes, scares the others, steals a pellet now and then, and leaves, taking 10 to 30% of your coins and some of one kind of food. One that has
     beaten a fish of yours may come back, for half as much more.
   - One in eight is a **giant**: much stronger, for double the coins.
   - Rarely (6 times in 100, twice that with Fire shrimp), a cornered fish bursts into the same **aura** as in contests.
 
 ## Coin collectors
 
-The **snail** and the **hermit crab** crawl along the bottom, collecting the coins that land and
-eating algae, whichever is nearer. They are
-separate helpers: own both and they work side by side, each going for its own coin or patch when it can. The
-hermit crab is a bit faster (and sold once you own the snail). The **red crab**, sold after the hermit
-crab for 600 coins, is much faster. The **prawn**, sold after the red crab for 1200 coins, is the fastest: it does not wait
-for a coin to land, but runs under it and leaps to catch it. Right-click a collector to put it away; **Tank** in the menu brings it back.
+There is room for **one** coin collector at a time. You can own several; putting one out puts the other away. The
+**snail** and the **hermit crab** crawl along the bottom picking up the coins that land. The hermit crab is a bit faster
+(and sold once you own the snail). The **red crab**, sold after it for 600 coins, is much faster. The **prawn**, sold after
+the red crab for 1200 coins, is the fastest: it swims just above the bottom and leaps to catch coins as they fall.
+Right-click a collector to put it away; **Tank** in the menu brings it back.
 
-In **Open menu... > Tank**, **Coin collectors** lets you show or hide each one. A hidden one collects nothing.
+On its own a collector only picks up coins. **Shop > Upgrades** teaches it more, once for all of them:
+
+| Upgrade | What it does | Coins |
+|---|---|---|
+| Algae harvesting | gathers algae; every patch it or you take becomes a wafer | 300 |
+| Crab guard | chases the mud crab off (after the snail) | 400 |
+| Treasure sense | every 20 to 40 minutes on screen, digs up coins or buff food (after the snail) | 800 |
+
+In **Open menu... > Tank**, **Coin collector** picks which one is out. One that is put away collects nothing.
 
 ## Today's fish
 
@@ -782,7 +794,7 @@ burst and writes the chimes. The crab, algae (`source/algae.webp`), foods are dr
 `source/items_pests.webp` and `source/items_goods.webp`, cut and shrunk by `tools/slice_items.py`
 (run it after changing one; it overwrites those sprites in `sprites/items/`).
 The newer decorations, the prawn, the wild crab (the red crab in other colours) and the feeding cursor come from `source/decor_2.jpg`,
-`source/prawn.webp`, `source/ghostcrab.webp` and `source/feeder.jpg`, by `tools/slice_more.py`. The stamina food, the five newer
+`source/prawn.webp`, `source/snail_shell.webp`, `source/hermit_shell.webp`, `source/ghostcrab.webp` and `source/feeder.jpg`, by `tools/slice_more.py`. The stamina food, the five newer
 buff foods, the auto feeder and the letters come from `source/foods.jpg`, `source/feeder_letters.jpg` and `source/parchment.jpg`, by
 `tools/slice_letters.py`.
 The decorations fish play on come from `source/decor_3.jpg`, by `tools/slice_play.py`, which also turns the wheel and crumples the letter.
@@ -793,4 +805,4 @@ by `tools/slice_logbook.py` (run it after changing one, or the sizes in `paper.p
 To build a Windows program that needs no Python, run `pip install pyinstaller` once, then
 `python build_exe.py`. It appears in `dist/BettaTank/`.
 
-Tests: `python -m unittest` (`test_game.py` has the rules, `test_pairs.py` pairs, breeding and the wait between wallpapers, `test_quests.py` claiming rewards, `test_balance.py` the price of food and the limits and locks on decorations, `test_caps.py` the limits of each fish, claiming milestones and painting show rivals ahead, `test_play.py` gold hearts, petting and the decorations fish play on, `test_film.py` filming, `test_legacy.py` farewells, the family and the rank, `test_invasion.py` invading fish, `test_letters.py` letters, the newer foods, the auto feeder's machine and auras in contests, `test_app.py` the app and its windows, off screen)
+Tests: `python -m unittest` (`test_game.py` has the rules, `test_pairs.py` pairs, breeding and the wait between wallpapers, `test_quests.py` claiming rewards, `test_balance.py` the price of food and the limits and locks on decorations, `test_caps.py` the limits of each fish, claiming milestones and painting show rivals ahead, `test_rules.py` stamina from first places, the wait after separating and what an invader takes, `test_play.py` gold hearts, petting and the decorations fish play on, `test_film.py` filming, `test_legacy.py` farewells, the family and the rank, `test_invasion.py` invading fish, `test_letters.py` letters, the newer foods, the auto feeder's machine and auras in contests, `test_app.py` the app and its windows, off screen)

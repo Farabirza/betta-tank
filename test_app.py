@@ -214,13 +214,13 @@ class Extras(AppCase):
     def test_your_own_crab_chases_it_off(self):
         for kind in ("hermit", "ghostcrab"):
             app = self.start(0)
-            app.game.owned |= {"snail", "hermit", "ghostcrab"}
-            app.game.helpers_hidden = {"hermit", "ghostcrab"}
+            app.game.owned |= {"snail", "hermit", "ghostcrab", "guard"}
+            app.game.helpers_hidden = {"snail", "hermit", "ghostcrab"}
             app.sync_shop()
             crab = self.raid(app)
             now = self.tank(app, 30)
             self.assertEqual(crab.mode, "raid", kind)           # put away, they do nothing
-            app.game.helpers_hidden = {"hermit", "ghostcrab"} - {kind}
+            app.game.show_helper(kind, True)
             app.sync_shop()
             self.assertEqual(app.hostile.chaser(), app.helpers[kind])
             coins = app.game.coins
@@ -1572,7 +1572,7 @@ class Helpers(AppCase):
 
     def clean_up(self, kind):
         app = self.start(0)
-        app.game.owned = {kind}
+        app.game.owned = {kind, "harvest"}
         app.sync_shop()
         app.hostile.grow_algae()
         helper, patch = app.helpers[kind], app.hostile.algae[0]
@@ -1588,17 +1588,6 @@ class Helpers(AppCase):
             app.ticks += 1
             app.move_items()
         self.assertEqual(app.coins, [], kind)                      # and then the coin
-
-    def test_two_helpers_take_a_patch_each(self):
-        app = self.start(0)
-        app.game.owned = set(g.HELPERS)
-        app.sync_shop()
-        app.hostile.grow_algae()
-        app.hostile.grow_algae()
-        for _ in range(3):
-            app.ticks += 1
-            app.move_items()
-        self.assertEqual({h.goal for h in app.helpers.values()}, {p.x for p in app.hostile.algae})
 
     def test_the_auto_feeder_drops_a_pellet_from_the_top(self):
         app = self.start(1000)
@@ -1774,12 +1763,12 @@ class Collectors(AppCase):
         self.assertFalse(app.game.buy("ghostcrab"))              # after the hermit crab
         for kind in ("snail", "hermit", "ghostcrab"):
             app.buy(kind)
-        self.assertEqual(list(app.helpers), ["snail", "hermit", "ghostcrab"])
+        self.assertEqual(list(app.helpers), ["ghostcrab"])      # the newest takes the place of the others
         self.assertGreater(b.HELPER_PACE["ghostcrab"], b.HELPER_PACE["hermit"])
         with mock.patch.object(b.tk.Menu, "tk_popup"):
             app.menu(helper="ghostcrab")
         app.open_menu.invoke("Put red crab away")
-        self.assertEqual(list(app.helpers), ["snail", "hermit"])
+        self.assertEqual(list(app.helpers), [])
         self.assertIn("ghostcrab", app.game.owned)
 
 
@@ -2117,8 +2106,8 @@ class Newcomers(AppCase):
         app.game.helpers_hidden = {"snail", "hermit", "ghostcrab"}
         app.sync_helpers()
         s = app.helpers["prawn"]
-        s.move(500, app.floor(s))
-        ground, purse, highest = app.floor(s), app.game.coins, []
+        s.move(500, app.helper_floor(s))
+        ground, purse, highest = app.helper_floor(s), app.game.coins, []
         self.coin(app, 640, app.bottom - 420)
         caught = self.run_items(app, 400, lambda: highest.append(s.y) or not app.coins)
         self.assertIsNotNone(caught)
@@ -2126,7 +2115,7 @@ class Newcomers(AppCase):
         self.assertGreater(app.game.coins, purse)
         self.run_items(app, 60)
         self.assertIsNone(s.jump)
-        self.assertAlmostEqual(s.y, ground, delta=1)
+        self.assertAlmostEqual(s.y, ground, delta=b.SWIM_BOB + 1)
         for spoil in ("gone", "grabbed", "screen"):                       # what can go wrong on the way up
             coin = self.coin(app, s.x + 60, app.bottom - 260)
             self.assertIsNotNone(self.run_items(app, 200, lambda: s.y < ground - 40), spoil)
@@ -2141,9 +2130,9 @@ class Newcomers(AppCase):
             else:
                 with mock.patch.object(win, "work_area", lambda: (app.left, app.top, app.right - 200, app.bottom - 60)):
                     app.fit_screen()
-                ground = app.floor(s)
+                ground = app.helper_floor(s)
             self.assertIsNone(s.jump, spoil)
-            self.assertAlmostEqual(s.y, ground, delta=1, msg=spoil)
+            self.assertAlmostEqual(s.y, ground, delta=b.SWIM_BOB + 1, msg=spoil)
             for c in app.coins[:]:
                 app.collect(c)
         self.assertEqual(self.errors, [])

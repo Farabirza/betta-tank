@@ -258,10 +258,13 @@ class Tank(AppCase):
 
     def test_wiping_algae_by_hand_gives_a_wafer(self):
         app, _ = self.awake()
+        app.game.owned.add("harvest")
         app.hostile.grow_algae()
         app.hostile.grow_algae()
-        app.hostile.wipe(app.hostile.algae[0])                       # a snail did this one
+        app.game.owned.remove("harvest")
+        app.hostile.wipe(app.hostile.algae[0])                       # nobody can make a wafer of it yet
         self.assertEqual(app.game.snacks, {})
+        app.game.owned.add("harvest")
         app.hostile.wipe(app.hostile.algae[0], types.SimpleNamespace(x_root=1, y_root=1))
         self.assertEqual((app.game.snacks, app.hostile.algae), ({"wafer": 1}, []))
 

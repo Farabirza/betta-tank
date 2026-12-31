@@ -61,7 +61,10 @@ SAVE = os.path.join(paths.DATA, "save_demo.json" if DEMO else "save.json")
 LOG = os.path.join(paths.DATA, "error.log")
 TICK_MS = 40
 HELPER_PACE = {"snail": 3.0, "hermit": 4.0, "ghostcrab": 7.0, "prawn": 11.0}      # how far each coin collector steps
-ALGAE_BOOST, BOOST_TICKS = 1.75, 60 * 1000 // TICK_MS      # how much faster a patch of algae makes one, and for how long
+SHELL_TICKS = 4 * 1000 // TICK_MS        # how long a snail or hermit crab stays in its shell once you let go
+SHELLED = ("snail", "hermit")            # the ones with a shell to hide in
+SWIM_HIGH, SWIM_BOB = 26, 5              # the prawn swims this far above the floor, rising and falling this much
+DIG_GAP = (20 * 60, 40 * 60)             # seconds of tank you can see between treasures (with the upgrade)
 MAX_PELLETS, MAX_COINS = 10, 20       # a fuller tank raises both
 MAX_PAINTING = 2           # fish painted at once; the rest wait their turn
 MAX_EFFECTS = 8            # pickup bursts on screen at once
@@ -135,6 +138,7 @@ class App:
         self.food_sign, self.food_until = None, 0     # the food you changed to, beside the cursor
         self.feeder_clock = 0
         self.helpers = {}                        # kind -> the coin collector crawling about
+        self.dig_in = random.uniform(*DIG_GAP) / 2      # until it next turns up treasure
         self.helper_cache = {}
         self.bubble = None
         self.bubble_place = None
@@ -541,7 +545,7 @@ class App:
         full = 1.0 if self.game.sandbox else 0.0 if pet.sick else max(0.0, 1 - pet.hunger / g.HUNGRY)
         fry = f" ({int(pet.fry // 60) + 1} min)" if pet.fry > 0 else ""
         life = "Ready to go back to nature" if pet.leaving else f"{'Elder' if pet.elder else pet.progress()}{fry}, {pet.nature.lower()}"
-        rested = None if self.game.sandbox else contest.stamina(pet, time.time()) / contest.STAMINA
+        rested = None if self.game.sandbox else contest.stamina(pet, time.time()) / contest.max_stamina(pet)
         self.say(f"{pet.name} {pet.sign}: {pet.mood}\n{life}{boosts}",
                  5, fish, bar=full, hearts=None if self.game.sandbox else pet.hearts, below=form, stamina=rested)
 
@@ -645,7 +649,7 @@ class App:
             self.food_sign.canvas.bind("<Button-1>", lambda e: self.overlay and self.drop(e.x_root, e.y_root))
             self.food_sign.canvas.bind("<Button-3>", lambda e: self.right_click())
         self.food_sign.set_image(self.cache[key])
-        self.food_sign.set_label(self.game.pellet[1] if food == g.PELLET else f"{g.TREATS[food][0]}  x{self.game.food[food]}")
+        self.food_sign.set_label((self.game.pellet[1] if self.game.sandbox else f"{self.game.pellet[1]}  x{self.game.pellets}") if food == g.PELLET else f"{g.TREATS[food][0]}  x{self.game.food[food]}")
         self.food_until = self.ticks + SIGN_TICKS
         self.move_food_sign()
         self.food_sign.win.lift()
@@ -691,7 +695,7 @@ class App:
         self.raise_all()
         self.show_food()
         more = f"\n{self.hotkey_label('food_key')} or the mouse wheel: other food" if len(self.game.foods) > 1 else ""
-        price = "" if self.game.sandbox or self.game.feed != g.PELLET else f"\nA pellet costs {g.PELLET_PRICE} coins"
+        price = "" if self.game.sandbox or self.game.feed != g.PELLET else f"\n{self.game.pellets} pellets left"
         self.say("Feeder on - click to drop food, Esc to stop" + price + more, 3)
 
     def stop_feeding(self):
@@ -704,7 +708,12 @@ class App:
         if sum(not p.auto for p in self.pellets) >= max(MAX_PELLETS, len(self.fishes)):
             return
         food = self.game.take_food()
-        self.spawn_pellet(x, y, food, paid=self.game.pay_pellet() if food == g.PELLET else 0)
+        if food == g.PELLET and not self.game.use_pellet():
+            self.say("No pellets left!\nBuy a pack in the Shop, under Food.", 5)
+            return
+        self.spawn_pellet(x, y, food, stocked=self.stocked(food))
+        if food == g.PELLET and self.food_sign:
+            self.show_food()                               # one fewer
         self.sfx("plop")
         if food != g.PELLET:
             if food not in self.game.food:
@@ -718,12 +727,16 @@ class App:
             self.say("I'm sick... I need medicine" if sick else "We're all full!"
                      if len(self.fishes) > 1 else "I'm full!", 3)
 
-    def spawn_pellet(self, x, y, food, auto=None, paid=0):
-        """One piece in the water.  auto: the fish the auto feeder dropped it for; paid: what it cost you."""
+    def stocked(self, food):
+        """How many pellets came out of your stock for one piece of this: none of a treat, or in the sandbox."""
+        return int(food == g.PELLET and not self.game.sandbox)
+
+    def spawn_pellet(self, x, y, food, auto=None, stocked=0):
+        """One piece in the water.  auto: the fish the auto feeder dropped it for; stocked: see stocked()."""
         stage = self.game.pellet[0]
         image = self.food_picture(food)
         p = Sprite(self.root, image)
-        p.food, p.auto, p.paid, p.goal = food, auto, paid, None     # goal: the fish the machine threw it to
+        p.food, p.auto, p.stocked, p.goal = food, auto, stocked, None     # goal: the fish the machine threw it to
         p.body = image.height()                       # its trail is a taller picture, but it still lies on the floor
         p.tier = stage if food == g.PELLET and stage in TREAT_BITES else None
         p.phase, p.landed = random.uniform(0, 6), 0
@@ -733,14 +746,14 @@ class App:
 
     def auto_drop(self, fish):
         """The auto feeder: a pellet from the top of the tank, one at a time for each fish."""
-        if any(p.auto is fish.pet for p in self.pellets):
+        if any(p.auto is fish.pet for p in self.pellets) or not self.game.use_pellet():
             return
         if self.machine:
-            self.spawn_pellet(*self.machine.dispense(), g.PELLET, fish.pet, self.game.pay_pellet())
+            self.spawn_pellet(*self.machine.dispense(), g.PELLET, fish.pet, self.stocked(g.PELLET))
             self.pellets[-1].goal = fish
             return
         x = min(max(fish.x + random.uniform(-80, 80), self.left + 20), self.right - 20)
-        self.spawn_pellet(x, self.top + 10, g.PELLET, fish.pet, self.game.pay_pellet())
+        self.spawn_pellet(x, self.top + 10, g.PELLET, fish.pet, self.stocked(g.PELLET))
 
     def take_pellet(self, pellet):
         self.pellets.remove(pellet)
@@ -824,7 +837,7 @@ class App:
     def clear_food(self):
         """Take uneaten food out of the water; you get it back."""
         for pellet in self.pellets[:]:
-            self.game.return_food(pellet.food, pellet.paid)
+            self.game.return_food(pellet.food, pellet.stocked)
             self.take_pellet(pellet)
 
     # ------------------------------------------------------------ coins, helper, decorations
@@ -998,6 +1011,18 @@ class App:
     def helper_folder(look):
         return os.path.join(SPRITES, "helpers", look)
 
+    def helper_shell(self, h):
+        """It pulled into its shell, facing the way it was, or None if it has none."""
+        path = os.path.join(self.helper_folder(h.look), "shell.png")
+        if h.look not in SHELLED or not os.path.exists(path):
+            return None
+        image = self.picture(self.helper_folder(h.look), "shell.png")
+        return image if h.facing > 0 else self.picture_facing(-1, self.helper_folder(h.look), "shell.png")
+
+    def helper_floor(self, h):
+        """How high it goes about: on the ground, but the prawn swims a little above it."""
+        return self.floor(h) - (SWIM_HIGH if h.look == "prawn" else 0)
+
     def helper_frames(self, look):
         """The collector's 16 crawling pictures, facing right (1) and left (-1)."""
         if look not in self.helper_cache:
@@ -1021,20 +1046,35 @@ class App:
                 h.canvas.bind("<Button-3>", lambda e, k=kind:
                               self.stop_feeding() if self.overlay else self.menu(helper=k))
                 h.held, h.sinking, h.fall, h.trail = None, False, 0.0, 0
-                h.quick_until = 0                  # full of algae until this tick
+                h.shell_until = 0                  # in its shell until this tick
                 h.jump = None                      # a leap going on (see prawn.py)
                 h.climb = None                     # what it is up on: (kind, its sprite, where that stood)
                 h.canvas.bind("<ButtonPress-1>", lambda e, h=h: self.grab_helper(e, h))
                 h.canvas.bind("<B1-Motion>", lambda e, h=h: self.drag_helper(e, h))
                 h.canvas.bind("<ButtonRelease-1>", lambda e, h=h: self.drop_helper(h))
-                h.move(random.randint(self.left + 60, self.right - 60), self.floor(h))
+                h.move(random.randint(self.left + 60, self.right - 60), self.helper_floor(h))
 
-    def energize(self, h):
-        """This collector has just finished a patch of algae: it is faster for a while."""
-        if self.ticks >= h.quick_until:
-            self.say(f"Yum! Your {g.HELPERS[h.look].lower()} is full of energy.", 3)
-        h.quick_until = self.ticks + BOOST_TICKS
+    def dig(self):
+        """Once a tick while the tank is on show: a collector that has the knack turns something up now and then."""
+        game = self.game
+        h = next(iter(self.helpers.values()), None)
+        if game.sandbox or "treasure" not in game.owned or not h or self.overlay or h.held or h.sinking:
+            return
+        self.dig_in -= TICK_MS / 1000
+        if self.dig_in > 0:
+            return
+        self.dig_in = random.uniform(*DIG_GAP)
+        coins, treat = game.dig_treasure()
+        who = f"Your {g.HELPERS[h.look].lower()} dug up"
         self.moment("glimmer", h.x, h.y - 10)
+        self.bubbles.puff(lambda: (h.x, h.y - 10), 4, gap=2, limit=14)
+        if treat:
+            self.say(f"{who} {g.CHEST_PIECES} x {g.TREATS[treat][0].lower()}!\nPick it under Food.", 5)
+        else:
+            self.burst("gold", coins, h.x, h.y - 20)
+            self.say(f"{who} {coins} coins!", 5)
+        self.chime("treasure")
+        self.persist()
 
     def grab_helper(self, event, h):
         if self.overlay:
@@ -1042,24 +1082,29 @@ class App:
         else:
             h.held, h.sinking, h.fall = (event.x_root - h.x, event.y_root - h.y), False, 0.0
             h.climb = None
-            if h.jump:
-                h.jump = None
-                h.set_image(self.helper_frames(h.look)[h.facing < 0][0])
+            h.jump = None
+            shell = self.helper_shell(h)
+            h.shell_until = self.ticks + SHELL_TICKS if shell else 0
+            tall = h.size[1]
+            h.set_image(shell or self.helper_frames(h.look)[h.facing < 0][0])
+            h.move(h.x, h.y + (tall - h.size[1]) / 2)      # the bottom stays where it was
 
     def drag_helper(self, event, h):
         if h.held:
             x = min(max(event.x_root - h.held[0], self.left + 20), self.right - 20)
-            y = min(max(event.y_root - h.held[1], self.top + 20), self.floor(h))
+            y = min(max(event.y_root - h.held[1], self.top + 20), self.helper_floor(h))
             h.move(x, y)
 
     def drop_helper(self, h):
         h.held = None
-        h.sinking = h.y < self.floor(h) - 1
+        h.sinking = h.y < self.helper_floor(h) - 1
         h.goal = h.x
+        if h.shell_until:
+            h.shell_until = self.ticks + SHELL_TICKS       # it waits a while before it dares come out
 
     def sink_helper(self, s):
         """Let go up high: it drifts down slowly, trailing bubbles."""
-        floor = self.floor(s)
+        floor = self.helper_floor(s)
         s.fall = min(s.fall + 0.08, 3.0)
         y = min(s.y + s.fall, floor)
         s.move(s.x + math.sin(self.ticks / 9) * 0.5, y)
@@ -1126,12 +1171,22 @@ class App:
         if s.sinking:
             self.sink_helper(s)
             return
+        if s.shell_until:
+            if self.ticks < s.shell_until:
+                return
+            s.shell_until = 0
+            s.set_image(self.helper_frames(s.look)[s.facing < 0][s.stride % 16])
+            s.move(s.x, self.helper_floor(s))              # taller again: back up onto its feet
         leaper = s.look == "prawn"
         if leaper and prawn.leaps(self, s):
             return
+        if leaper:                                      # it paddles even when it goes nowhere
+            s.set_image(self.helper_frames(s.look)[s.facing < 0][self.ticks // 3 % 16])
+            s.move(s.x, self.helper_floor(s) + math.sin(self.ticks / 11) * SWIM_BOB)
         chasing = self.hostile.chaser() is s                             # off to the wild crab, at a run
         landed = [c for c in self.coins if c.y >= self.floor(c) - 1]
-        jobs = [self.hostile.crab.x] if chasing else [thing.x for thing in (*landed, *self.hostile.algae)]     # coins to pick up, algae to eat
+        weeds = self.hostile.algae if "harvest" in self.game.owned else []
+        jobs = [self.hostile.crab.x] if chasing else [thing.x for thing in (*landed, *weeds)]     # coins to pick up, algae to harvest
         if leaper and not landed:
             jobs = prawn.jobs(self, s) or jobs
         if s.climb and (jobs or not decor.holds(self, s)):
@@ -1148,24 +1203,22 @@ class App:
             if s.climb:                                 # enough of the view: down again, on either side
                 s.goal = s.climb[2] + random.choice((-1, 1)) * (s.climb[1].size[0] / 2 + 30)
                 s.goal = min(max(s.goal, self.left + 20), self.right - 20)
-            elif not decor.climb(self, s):
+            elif leaper or not decor.climb(self, s):          # a swimmer has no use for climbing
                 s.goal = random.randint(self.left + 40, self.right - 40)
         if self.ticks % 3 and not chasing:
             return
-        quick = self.ticks < s.quick_until
-        pace = (GUARD_PACE if chasing else HELPER_PACE[s.look]) * (ALGAE_BOOST if quick else 1)
+        pace = GUARD_PACE if chasing else HELPER_PACE[s.look]
         step = max(-pace, min(pace, s.goal - s.x))
         if abs(step) > 0.5:
             s.facing = 1 if step > 0 else -1
             s.stride += 1                          # one picture for each step it takes
-            if quick and s.stride % 6 == 0:
-                self.bubbles.puff(lambda: (s.x - s.facing * s.size[0] / 3, s.y), 1, size=1, gap=1, limit=14)
             for kind in ("grass", "redplant"):     # it rummages through the plants
                 if kind in self.decor and abs(self.decor[kind].x - s.x) < self.decor[kind].size[0] / 3:
                     self.decor[kind].stirred = self.ticks + 10
-        s.set_image(self.helper_frames(s.look)[s.facing < 0][s.stride % 16])
+        if not leaper:
+            s.set_image(self.helper_frames(s.look)[s.facing < 0][s.stride % 16])
         step, up = decor.crawl(s, step)
-        s.move(s.x + step, self.floor(s) - up)
+        s.move(s.x + step, self.helper_floor(s) - up + (math.sin(self.ticks / 11) * SWIM_BOB if leaper else 0))
         if s.climb and abs(s.goal - s.x) < 2 and not up:                 # down on the ground again
             s.climb = None
         for c in landed:
@@ -1185,7 +1238,7 @@ class App:
             else:
                 p.landed += 1
                 if p.landed > 8000 / TICK_MS:          # uneaten food dissolves
-                    self.game.return_food(p.food, p.paid)
+                    self.game.return_food(p.food, p.stocked)
                     self.take_pellet(p)
         if self.machine:
             self.machine.tick()
@@ -1257,7 +1310,7 @@ class App:
             foods = tk.Menu(m, tearoff=0)
             self.feed_choice = tk.StringVar(value=game.feed)
             for kind in [g.PELLET, *game.food]:
-                label = game.pellet[1] if kind == g.PELLET else f"{g.TREATS[kind][0]}  ({game.food[kind]} left)" + (f":  {g.TREATS[kind][3]}" if kind in g.FOUND else "")      # no shop to read it in
+                label = f"{game.pellet[1]}  ({game.pellets} left)" if kind == g.PELLET else f"{g.TREATS[kind][0]}  ({game.food[kind]} left)" + (f":  {g.TREATS[kind][3]}" if kind in g.FOUND else "")      # no shop to read it in
                 foods.add_radiobutton(label=label, value=kind, variable=self.feed_choice,
                                       command=lambda k=kind: self.set_feed(k))
             now = game.pellet[1] if game.feed == g.PELLET else g.TREATS[game.feed][0]
@@ -1277,7 +1330,7 @@ class App:
             for kind in [k for k in g.SNACKS if k in game.snacks]:
                 snacks.add_command(label=f"{g.SNACKS[kind][0]}  (+{g.SNACKS[kind][2]}, {game.snacks[kind]} left)",
                                    command=lambda k=kind: self.give_snack(fish.pet, k))
-            m.add_cascade(label=f"Restore stamina  ({int(contest.stamina(fish.pet, time.time()))}/{contest.STAMINA})",
+            m.add_cascade(label=f"Restore stamina  ({int(contest.stamina(fish.pet, time.time()))}/{contest.max_stamina(fish.pet)})",
                           menu=snacks)
         if fish and fish.pet.leaving and not game.sandbox:
             why, mate = legacy.why_not_leave(game, fish.pet), pairs.mate(game, fish.pet)
@@ -1644,6 +1697,12 @@ class App:
             self.persist()
             self.sfx("buy")
             self.say(f"{pieces} x {name.lower()}!\nPress {self.hotkey_label()} to feed it.", 4)
+
+    def buy_pellets(self):
+        if self.game.buy_pellets():
+            self.persist()
+            self.sfx("buy")
+            self.say(f"{g.PELLET_PACK} pellets!\nYou have {self.game.pellets}.", 4)
 
     def buy_snack(self, kind):
         if self.game.buy_snack(kind):
@@ -2366,8 +2425,10 @@ class App:
             s.move(self.on_screen(s, self.game.decor[kind]), s.base)
         if self.machine:
             self.machine.settle()
-        for s in [*self.helpers.values(), *self.hostile.algae]:
+        for s in self.hostile.algae:
             s.move(inside(s.x), self.floor(s))
+        for s in self.helpers.values():
+            s.move(inside(s.x), self.helper_floor(s))
         for h in self.helpers.values():
             if h.jump:
                 prawn.stand(self, h)
@@ -2457,6 +2518,11 @@ class App:
                 self.shell.notify(f"{pet.name} is well again", "It is back from fish care.")
             else:
                 (hungry if event == "hungry" else sick).append(pet)
+        if self.game.ran_out:
+            self.game.ran_out = False
+            self.persist()
+            self.say("That was the last pellet!\nBuy a pack in the Shop, under Food.", 8)
+            self.shell.notify("Out of fish pellets", "Buy a pack in the Shop, under Food.")
         baby = self.game.hatch(now)
         if baby:
             self.hatched(baby)
@@ -2537,6 +2603,7 @@ class App:
                 self.stop_feeding()
             if not self.hidden:
                 self.hostile.tick(now)
+                self.dig()
                 self.surprises.tick(now)
                 self.move_items()
                 if self.ticks % 2 == 0 and (win.in_front(), *win.desktop()) != self.pile:      # also when only the desktop moved

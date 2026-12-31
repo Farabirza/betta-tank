@@ -30,6 +30,7 @@ GROUPS = (("My fish", ("fish", "pairs", "care", "family", "hall")), ("Shop", ("s
 PAGES = (("fish", "All fish"), ("pairs", "Pairs"), ("care", "Fish care"), ("family", "Family"), ("hall", "Hall of Fame"), ("shop", "Shop"), ("quests", "Quests"), ("rank", "Aquarium rank"), ("train", "Training"),
          ("cup", "Tournament"), ("race", "Races"), ("show", "Fish show"), ("book", "Collection"), ("wall", "Wallpapers"), ("tank", "Tank"), ("film", "Film"))
 NOT_SANDBOX = ("shop", "quests", "train", "cup", "race", "pairs", "care", "show", "family", "hall", "rank")
+SKILL_ART = {"harvest": "wafer", "guard": "crab_0", "treasure": "chest"}      # the pictures of what a collector can learn
 CONTENT = {"fish": pages.MyFish, "quests": pages.Quests, "train": arena.Training, "cup": arena.Tournament, "race": arena.Races,
            "pairs": pages.Pairs, "care": pages.FishCare, "wall": pages.Wallpapers, "book": pages.Book, "show": pages.Show, "film": filming.Film,
            "family": heritage.Family, "hall": heritage.Hall, "rank": heritage.Rank}
@@ -230,13 +231,14 @@ class GameMenu(pages.Pictures):
             return self.page, game.sandbox
         prices = [o["price"] for o in game.daily] + [game.price(k) for k in (*g.FISH, g.MYSTERY)]
         prices += [t[1] for t in g.TREATS.values()] + [s[1] for s in g.SNACKS.values()] + [c[1] for c in g.CATALOG.values()] + [game.room_price]
+        prices += [g.PELLET_PRICE]
         prices += [game.restock_price] if game.restock_price else []
         prices += [game.wish_price(*self.wish)] if self.wish else []
         afford = sum(game.coins >= p for p in prices)      # a coin more only matters if it buys something
         return (self.page, self.tab, self.spread, self.wish, len(game.book["combos"]), game.sandbox, afford, tuple(sorted(game.bought.items())), len(game.fish), game.capacity,
                 tuple(sorted(game.owned)), tuple(sorted(game.food.items())), tuple(sorted(game.packs.items())), tuple(sorted(game.snacks.items())), tuple(id(o) for o in game.daily),
                 (game.daily_background or {}).get("key"), game.restocked, game.size, game.hostile, game.invaders, game.sound, game.sfx, game.hotkey, game.food_key,
-                game.show_names, game.surprises, game.auto_breed, tuple(sorted(game.helpers)), tuple(game.decor_out), tuple(sorted(game.decor_off)), tuple(k for k in g.TROPHY_DECOR if game.decor_lock(k)), game.feeder_out, game.theme_mode, len(game.backgrounds))
+                game.show_names, game.surprises, game.auto_breed, tuple(sorted(game.helpers)), game.pellets, tuple(game.decor_out), tuple(sorted(game.decor_off)), tuple(k for k in g.TROPHY_DECOR if game.decor_lock(k)), game.feeder_out, game.theme_mode, len(game.backgrounds))
 
     def refresh(self, force=False):
         game = self.app.game
@@ -508,6 +510,9 @@ class GameMenu(pages.Pictures):
                           f"Buy  -  {g.MYSTERY_PRICE} coins", lambda: app.buy_fish(g.MYSTERY),
                           coins >= game.price(g.MYSTERY), self.silhouette(g.MYSTERY)))
         elif self.tab == "food":
+            items.append((f"{game.pellet[1]} x{g.PELLET_PACK}", f"everyday food  -  you have {game.pellets}",
+                          f"Buy  -  {g.PELLET_PRICE} coins", app.buy_pellets, coins >= g.PELLET_PRICE, self.item_art(
+                              "pellet" if game.pellet[0] == g.PELLET else f"pellet_{game.pellet[0]}")))
             for kind, (called, price, pieces, effect) in ((k, t) for k, t in g.TREATS.items() if k not in g.FOUND):
                 have = f"  -  you have {game.food[kind]}" if kind in game.food else ""
                 left = game.packs_left(kind)
@@ -518,8 +523,7 @@ class GameMenu(pages.Pictures):
             for kind, (called, price, gain, _) in g.SNACKS.items():
                 have = f"  -  you have {game.snacks[kind]}" if kind in game.snacks else ""
                 left = game.packs_left(kind)
-                items.append((called, ("restores all stamina" if gain >= contest.STAMINA else f"restores {gain} stamina")
-                              + f"{have}  -  {left} left today",
+                items.append((called, f"restores {gain} stamina{have}  -  {left} left today",
                               f"Buy  -  {price} coins" if left else "Sold out today",
                               lambda k=kind: app.buy_snack(k), coins >= price and left > 0, self.item_art(kind)))
         elif self.tab == "decor":
@@ -564,7 +568,7 @@ class GameMenu(pages.Pictures):
                     items.append((called, "drag it where you like" if out else "put away, but it still feeds your fish", "Put away" if out else "Put back",
                                   lambda on=not out: app.show_feeder(on), True, self.item_art(key)))
                     continue
-                art = f"pellet_{key}" if key in pellets else key
+                art = f"pellet_{key}" if key in pellets else SKILL_ART.get(key, key)
                 items.append((called, detail, "Owned" if owned else f"Buy  -  {price} coins",
                               lambda k=key: app.buy(k), not owned and not locked and coins >= price,
                               self.fit(("helper", key), os.path.join(paths.BUNDLE, "sprites", "helpers", key,
@@ -647,7 +651,7 @@ class GameMenu(pages.Pictures):
             self.check(box, text, var, command).pack(fill="x", pady=2)
         helpers = [k for k in g.HELPERS if k in game.owned]
         if helpers:
-            self.heading(box, "Coin collectors")
+            self.heading(box, "Coin collector", "One at a time.")
             app.helper_choices = {}
             for kind in helpers:
                 on = app.helper_choices[kind] = tk.BooleanVar(value=kind in game.helpers)

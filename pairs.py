@@ -14,6 +14,7 @@ BOND_STEP = 10             # seconds between looking who bonds
 MATCH_COST = 30            # coins for trying to pair two fish at once
 MATCH_LOW, MATCH_HIGH = 0.35, 0.90     # the chance that it works: as strangers, and just before they pair up anyway
 MATCH_REST = 30 * 60       # after it failed, before the same two can try again
+SEPARATE_REST = 2 * 60 * 60     # after you separated them, before either takes a new partner
 SQUABBLE = 0.1             # and the bond it costs them
 BREED_REST = 6 * 60 * 60   # after laying eggs, before a pair breeds by itself again
 FAIR_FORM = 2              # they breed by themselves in this condition or a better one ("Good")
@@ -60,11 +61,11 @@ def liking(a, b):
 
 def swim(game, seconds):
     """Healthy singles in the tank grow closer.  Returns the males of the pairs that came of it."""
-    males = [p for p in game.tank if p.sex == "male" and not p.unfit]
+    males = [p for p in game.tank if p.sex == "male" and not p.unfit and p.single_until <= game.last]
     done = []
     for a in males:
         for b in suitors(game, a):
-            if b.unfit or look(game, a, b)["apart"]:       # you separated them: they stay friends
+            if b.unfit or b.single_until > game.last or look(game, a, b)["apart"]:   # separated: they stay friends
                 continue
             row = record(game, a, b)
             row["bond"] = min(1.0, row["bond"] + seconds / BOND_TIME * liking(a, b) * game.boon("bond"))
@@ -92,6 +93,7 @@ def separate(game, a, b):
     if not row["paired"]:
         return False
     row.update(bond=0.0, paired=False, apart=True)
+    a.single_until = b.single_until = game.last + SEPARATE_REST
     return True
 
 
@@ -112,6 +114,8 @@ def why_not_match(game, a, b, now):
     for pet in (a, b):
         if pet.unfit:
             return f"{pet.name} is {contest.unfit(pet)}"
+        if pet.single_until > now:
+            return f"{pet.name} needs {contest.clock(pet.single_until - now)} after separating"
     left = look(game, a, b)["retry"] - now
     if left > 0:
         return f"they need {contest.clock(left)} to calm down"

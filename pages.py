@@ -212,7 +212,7 @@ class FishInfo:
         self.bar(lambda: self.fullness(pet), lambda: self.hunger(pet),
                  lambda part: GOOD if part > .5 else LOW if part > .2 else BAD)
         if not game.sandbox:
-            self.bar(lambda: contest.stamina(pet, time.time()) / contest.STAMINA, lambda: self.rested(pet), lambda part: RESTED)
+            self.bar(lambda: contest.stamina(pet, time.time()) / contest.max_stamina(pet), lambda: self.rested(pet), lambda part: RESTED)
 
         self.section("About")
         self.line("Gender", pet.sex.title())
@@ -728,11 +728,11 @@ class Quests:
             label(box, note, fg=SOFT, font=SMALL, anchor="w", justify="left", wraplength=290).pack(fill="x")
 
     def hint(self, kind):
-        if kind in ("algae", "coins") and self.app.game.helpers:
+        if self.app.game.helpers and (kind == "coins" or kind == "algae" and "harvest" in self.app.game.owned):
             return "Your coin collectors may get there first. You can put them away on the Tank page."
         return {"pet": "Each fish counts once every 10 minutes.",
                 "train": "Under Competition > Training, with a fish that has just eaten.",
-                "crab": "Click it before your own crab chases it off."}.get(kind, "")
+                "crab": "Click it before your collector chases it off."}.get(kind, "")
 
     def card(self, order, pets, can_skip):
         game = self.app.game

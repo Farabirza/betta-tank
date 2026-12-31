@@ -38,7 +38,7 @@ def aim(s, coin, ground):
 
 def leaps(app, s):
     """Every tick.  True while it is jumping: then nothing else moves it."""
-    ground = app.floor(s) if not s.jump else s.jump["ground"]
+    ground = app.helper_floor(s) if not s.jump else s.jump["ground"]
     if not s.jump:
         if s.climb or app.ticks % 3:
             return False
@@ -82,7 +82,7 @@ def stand(app, s):
     """Down on its legs again."""
     s.jump = None
     s.set_image(app.helper_frames(s.look)[s.facing < 0][0])
-    s.move(s.x, app.floor(s))
+    s.move(s.x, app.helper_floor(s))
     s.goal = s.x
 
 

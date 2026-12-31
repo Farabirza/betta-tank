@@ -19,7 +19,8 @@ RIVAL_CAP = 100            # as far as the others go
 BIRTH_CAP = 50             # and as far as anyone is born with
 INHERIT = 0.35             # share of the parents' average a baby starts with, on top of its own luck
 STAMINA = 100
-RECOVER = 8 * 60 * 60      # seconds from empty to full, game open or not
+WIN_STAMINA = 10           # and this much more for each cup and race it has come first in (see max_stamina)
+RECOVER = 8 * 60 * 60      # seconds to recover STAMINA points, game open or not
 TRAIN_COST = 20
 TRAIN_GAIN = 5             # points at the bottom, fewer near the cap
 TRAIN_COINS = 10           # and coins: this, plus half the stat it has reached
@@ -100,10 +101,15 @@ def read_stats(data):
 
 
 # ------------------------------------------------------------ stamina and form
+def max_stamina(pet):
+    """A first place at a level, in a tournament or a race, raises it once: winning it again adds nothing."""
+    return STAMINA + WIN_STAMINA * sum(key.endswith(":1") for won in (pet.trophies, pet.race_trophies) for key in won)
+
+
 def stamina(pet, now):
     """What it has now: it recovers by itself, whether the game is open or not."""
     since = max(0.0, now - pet.stamina_at)
-    return min(STAMINA, pet.stamina + since * STAMINA / RECOVER)
+    return min(max_stamina(pet), pet.stamina + since * STAMINA / RECOVER)
 
 
 def spend(pet, cost, now):
@@ -116,13 +122,13 @@ def spend(pet, cost, now):
 
 def rest(pet, seconds, now):
     """As if it had recovered for this much longer."""
-    if stamina(pet, now) < STAMINA:
-        pet.stamina = min(STAMINA, pet.stamina + seconds * STAMINA / RECOVER)
+    if stamina(pet, now) < max_stamina(pet):
+        pet.stamina = min(max_stamina(pet), pet.stamina + seconds * STAMINA / RECOVER)
 
 
 def full_in(pet, now, pace=1):
     """Seconds until it is rested."""
-    return max(0.0, (STAMINA - stamina(pet, now)) * RECOVER / STAMINA / pace)
+    return max(0.0, (max_stamina(pet) - stamina(pet, now)) * RECOVER / STAMINA / pace)
 
 
 def form(game, pet, now):

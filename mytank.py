@@ -3,7 +3,9 @@ import base64
 import io
 import tkinter as tk
 
+import contest
 import genes
+import pairs
 import paper
 
 
@@ -64,7 +66,8 @@ def forfeit(app, pet):
 def confirm_separate(app, a, b):
     d = box(app, "Separate a pair")
     tk.Label(d, padx=25, pady=12, text=f"Separate {a.name} and {b.name}?\n"
-             "They lose their bond, and only pair up again\nif you match them.").pack()
+             "They lose their bond, and only pair up again\nif you match them.  Neither takes a new\n"
+             f"partner for {contest.clock(pairs.SEPARATE_REST)}.").pack()
     row = tk.Frame(d)
     row.pack(pady=(0, 12))
 

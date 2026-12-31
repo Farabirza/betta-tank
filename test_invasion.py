@@ -258,7 +258,7 @@ class InTheTank(AppCase):
         band.clock = invader.STAY
         self.assertTrue(self.swim(app, 40, lambda: not band.foe))
         self.assertEqual(sum(p.ill for p in app.game.own), 1)
-        self.assertEqual(app.game.coins, 500)
+        self.assertTrue(350 <= app.game.coins <= 450, app.game.coins)      # it helped itself
         self.assertIsNotNone(app.game.grudge)
         self.assertEqual((band.fish, band.over(), band.under()), (None, [], []))
         self.assertGreater(band.wait, invader.GAP[0] - 120)

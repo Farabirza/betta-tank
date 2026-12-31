@@ -539,14 +539,14 @@ class Trading(unittest.TestCase):
 
 
 class Helper(unittest.TestCase):
-    def test_snail_and_hermit_work_side_by_side(self):
+    def test_only_one_collector_is_out_at_a_time(self):
         game = g.Game(0)
         game.coins = 1000
         self.assertFalse(game.buy("hermit"))                  # the snail comes first
         self.assertTrue(game.buy("snail") and game.buy("hermit"))
-        self.assertEqual(game.helpers, ["snail", "hermit"])
-        game.show_helper("snail", False)
         self.assertEqual(game.helpers, ["hermit"])
+        game.show_helper("snail", True)
+        self.assertEqual(game.helpers, ["snail"])
 
     def test_helper_choices_are_saved(self):
         with tempfile.TemporaryDirectory() as folder:

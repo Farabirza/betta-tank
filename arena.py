@@ -32,7 +32,7 @@ def risk_text(game, pet, now):
 
 def stamina_text(game, pet, now):
     left, wait = contest.stamina(pet, now), contest.full_in(pet, now, game.boon("rest"))
-    return f"Stamina {int(left)}/{contest.STAMINA}" + (f"  (full in {contest.clock(wait)})" if wait else "")
+    return f"Stamina {int(left)}/{contest.max_stamina(pet)}" + (f"  (full in {contest.clock(wait)})" if wait else "")
 
 
 def snack_row(app, box, pet, now, done):
@@ -130,7 +130,7 @@ class Training:
 
     def __init__(self, menu, parent):
         self.menu, self.app = menu, menu.app
-        label(parent, f"A session costs coins and {contest.TRAIN_COST} stamina, which comes back by itself (empty to full in "
+        label(parent, f"A session costs coins and {contest.TRAIN_COST} stamina, which comes back by itself ({contest.STAMINA} points in "
               f"{contest.RECOVER // 3600} hours). A fish in good condition and mood learns more. One that is not up to it "
               "can fail, and may even end up unwell. Each fish has a limit that no training takes it past; its babies often have a higher one.", fg=SOFT, font=SMALL, anchor="w", justify="left", wraplength=440).pack(fill="x", pady=(0, 10))
         snapshot(self.app, parent, art(self.app, "gym"), 436, 230, (110, 90))

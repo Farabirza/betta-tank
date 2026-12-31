@@ -1,9 +1,10 @@
-"""Cuts the pictures made later: six more decorations, the prawn, the wild crab and the feeding cursor.
+"""Cuts the pictures made later: six more decorations, the prawn, the shells, the wild crab and the feeding cursor.
 
 Run:  python tools/slice_more.py      (needs Pillow and numpy, only to build)
 
 - source/decor_2.jpg       three things that float and three that stand on the ground
-- source/prawn.webp        sixteen steps; its leaps are made from them
+- source/prawn.webp        sixteen strokes of its swim; its leaps are made from them
+- source/snail_shell.webp, hermit_shell.webp   pulled into the shell, when you pick one up
 - source/ghostcrab.webp    your red crab, in the colours of a crab from the rice fields: the wild one
 - source/feeder.jpg        the jar of food; it is on a grid of its own, which is found again here
 """
@@ -112,6 +113,34 @@ def prawn():
     print("prawn", size)
 
 
+SHELLS = {"snail": 40, "hermit": 52}      # how wide each is in the tank, to match the one walking about
+
+
+def shells():
+    """sprites/helpers/<kind>/shell.png, facing right."""
+    for kind, wide in SHELLS.items():
+        cell = np.array(Image.open(os.path.join(sheets.ROOT, "source", f"{kind}_shell.webp")).convert("RGB"))
+        rgb, solid = sheets.key_out(cell)
+        solid = sheets.drop_specks(solid)
+        rgb = rgb.astype(float)
+        if kind == "snail":                    # painted warmer than the one that walks: give it those colours
+            walking = np.array(Image.open(os.path.join(sheets.ROOT, "source", "snail.webp")).convert("RGB"))
+            theirs, there = sheets.key_out(walking[:165, :245])
+            want = theirs[there].astype(float)
+            rgb = (rgb - rgb[solid].mean(0)) * want.std(0) / rgb[solid].std(0) + want.mean(0)
+        img = Image.fromarray(np.dstack([np.clip(rgb, 0, 255) * solid[..., None], solid * 255]).astype(np.uint8), "RGBA")
+        img = img.crop(img.getbbox())
+        a = np.array(img.resize((wide, round(img.height * wide / img.width)), Image.BOX)).astype(float)
+        keep = a[..., 3] >= 128
+        colour = np.clip(a[..., :3] * 255 / np.maximum(a[..., 3:], 1), 0, 255).astype(np.uint8)
+        flat = np.array(Image.fromarray(colour).quantize(64, method=Image.MEDIANCUT, dither=Image.NONE).convert("RGBA"))
+        flat[~keep] = 0
+        flat[keep, 3] = 255
+        flat[(flat[..., :3] == (1, 2, 3)).all(-1) & keep, 2] = 4       # the window key colour
+        Image.fromarray(np.pad(flat, ((1, 1), (1, 1), (0, 0)))).save(os.path.join(sheets.ROOT, "sprites", "helpers", kind, "shell.png"))
+        print(kind, "shell", img.size)
+
+
 def wild_crab():
     for i, img in enumerate(sheets.cut("ghostcrab", False, items.CRAB, steady=True)):
         a = np.array(img).astype(float)
@@ -170,5 +199,6 @@ def cursor():
 if __name__ == "__main__":
     decorations()
     prawn()
+    shells()
     wild_crab()
     cursor()
