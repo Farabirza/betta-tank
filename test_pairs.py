@@ -372,7 +372,7 @@ class InTheApp(AppCase):
         self.assertEqual(len(menu.nav), 8)
         self.assertEqual(sorted(k for _, keys in gamemenu.GROUPS for k in keys), sorted(k for k, _ in gamemenu.PAGES))
         self.assertNotIn("Rivals", str(gamemenu.PAGES))
-        self.assertEqual([t["text"] for t in menu.tabs.values()], ["Training", "Tournament", "Races", "Fish show"])
+        self.assertEqual([t["text"] for t in menu.tabs.values()], ["Training", "Tournament", "Races", "Fish show", "Expedition"])
         menu.nav["My fish"].invoke()
         self.assertEqual((menu.page, list(menu.tabs)), ("fish", ["fish", "pairs", "care", "family", "hall"]))
         menu.nav["Competition"].invoke()                       # where you were

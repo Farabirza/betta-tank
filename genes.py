@@ -12,6 +12,8 @@ import zlib
 
 PATTERNS = ["solid", "ombre", "butterfly", "cambodian", "mustard gas", "marble", "samurai",
             "dragon scale", "koi", "galaxy", "alien"]                  # dominant first: rare ones hide
+WILD_PATTERNS = ["reed tiger", "forest leopard", "coral mosaic", "deep lantern"]      # only met on expeditions; recessive to all of them
+ALL_PATTERNS = PATTERNS + WILD_PATTERNS
 TAILS = ["wild", "veil", "round", "delta", "plakat", "comb", "halfmoon", "spade", "overhalfmoon",
          "crown", "halfsun", "double", "feathertail", "rosetail"]              # dominant first
 # the types you can buy, with the tail gene of each
@@ -24,7 +26,8 @@ TYPE_NAMES = {"veiltail": "Veiltail", "plakat": "Plakat", "halfmoon": "Halfmoon"
               "halfsun": "Half-sun", "overhalfmoon": "Over-halfmoon", "round": "Round Tail", "comb": "Comb Tail",
               "feathertail": "Feathertail", "wild": "Wild Type"}
 RARITY = {"solid": 30, "ombre": 16, "butterfly": 16, "cambodian": 8, "mustard gas": 8, "marble": 7,
-          "koi": 5, "samurai": 3, "dragon scale": 3, "galaxy": 2, "alien": 2}        # chance in 100
+          "koi": 5, "samurai": 3, "dragon scale": 3, "galaxy": 2, "alien": 2,
+          **dict.fromkeys(WILD_PATTERNS, 1)}        # chance in 100
 COLOURS = ("body", "fin", "accent")
 MUTATION = 0.04              # chance, per trait, that a passed-on allele changes
 
@@ -79,6 +82,10 @@ SCHEMES = {
     "dragon scale": [(SCARLET, SCARLET, PEARL), (INK, SCARLET, PEARL), (ROYAL, ROYAL, SKY), (ORANGE, SCARLET, SUN)],
     "galaxy": [(PEARL, SKY, ROYAL), (PEARL, PEARL, SCARLET), (SKY, VIOLET, INK)],
     "alien": [(INK, TEAL, EMERALD), (INK, ROYAL, CYAN), (INK, EMERALD, SKY)],
+    "reed tiger": [((222, 172, 62), (120, 158, 62), (44, 58, 34)), ((206, 186, 84), (210, 128, 42), (52, 44, 32))],
+    "forest leopard": [((204, 146, 58), (140, 100, 44), (54, 34, 22)), ((186, 160, 76), (104, 122, 52), (44, 36, 20))],
+    "coral mosaic": [((252, 146, 92), (62, 190, 196), (252, 242, 224)), ((244, 110, 116), (70, 150, 216), (252, 236, 206))],
+    "deep lantern": [((26, 34, 68), (32, 48, 100), (90, 242, 236)), ((36, 26, 66), (58, 36, 104), (176, 255, 140))],
 }
 
 
@@ -107,7 +114,8 @@ def random_fish(kind, rng=random, pattern=None):
         if rarer and rng.random() < chance:
             genome[trait][1] = rng.choice(rarer)
 
-    hide("pattern", PATTERNS, 0.3)
+    if pattern in PATTERNS:                                   # a wild one has two of its own
+        hide("pattern", PATTERNS, 0.3)
     hide("tail", TAILS, 0.25)
     if kind != "dumbo" and rng.random() < 0.08:
         genome["ears"][1] = True
@@ -161,7 +169,7 @@ def phenotype(genome):
     """Alleles -> what you can see."""
     return {
         **{c: _blend(*genome[c]) for c in COLOURS},
-        "pattern": min(genome["pattern"], key=PATTERNS.index),
+        "pattern": min(genome["pattern"], key=ALL_PATTERNS.index),
         "tail": min(genome["tail"], key=TAILS.index),
         "ears": all(genome["ears"]), "shimmer": all(genome["shimmer"]),     # recessive
         "giant": all(genome["giant"]),                                       # recessive too
@@ -181,7 +189,7 @@ def clean(genome):
         colour = lambda c: len(c) == 3 and all(type(x) is int and 0 <= x <= 255 for x in c)
         flag = lambda v: type(v) is bool
         return {**{c: [list(v) for v in pair(c, colour)] for c in COLOURS},
-                "pattern": pair("pattern", PATTERNS.__contains__),
+                "pattern": pair("pattern", ALL_PATTERNS.__contains__),
                 "tail": pair("tail", TAILS.__contains__),
                 "ears": pair("ears", flag), "shimmer": pair("shimmer", flag),
                 "giant": pair("giant", flag) if "giant" in genome else [False, False],   # older saves
@@ -193,7 +201,7 @@ def clean(genome):
 # A fish as a short text to share.  These two lists are part of the format: never reorder them,
 # only add new patterns and tails at the end, so every code ever shared keeps working.
 CODE_PATTERNS = ["solid", "ombre", "butterfly", "marble", "koi", "cambodian", "mustard gas", "samurai",
-                 "dragon scale", "galaxy", "alien"]
+                 "dragon scale", "galaxy", "alien", "reed tiger", "forest leopard", "coral mosaic", "deep lantern"]
 CODE_TAILS = ["veil", "delta", "plakat", "halfmoon", "spade", "crown", "double", "rosetail", "halfsun",
               "overhalfmoon", "round", "comb", "feathertail", "wild"]
 CODE_PREFIX = "BETTA"
@@ -265,7 +273,7 @@ def heredity(genome):
     """[(trait, what it shows, what it hides or "")]: what a fish can pass on without showing it."""
     tail = lambda t: TYPE_NAMES[{"crown": "crowntail", "veil": "veiltail"}.get(t, t)]
     rows = []
-    for label, trait, order, name in (("Pattern", "pattern", PATTERNS, str.title), ("Tail", "tail", TAILS, tail)):
+    for label, trait, order, name in (("Pattern", "pattern", ALL_PATTERNS, str.title), ("Tail", "tail", TAILS, tail)):
         shown, other = sorted(genome[trait], key=order.index)
         rows.append((label, name(shown), name(other) if other != shown else ""))
     for label, trait in (("Dumbo fins", "ears"), ("Shimmer", "shimmer"), ("Giant", "giant")):

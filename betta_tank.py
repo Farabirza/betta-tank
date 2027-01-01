@@ -24,6 +24,7 @@ import autofeeder
 import arena
 import contest
 import decor
+import expedition
 import farewell
 import paper
 import prawn
@@ -35,6 +36,7 @@ import genes
 import invader
 import legacy
 import mytank
+import outing
 import pages
 import pairs
 import parchment
@@ -163,6 +165,8 @@ class App:
         self.pageant = None                      # the fish show being watched
         self.heat, self.raced = None, ""         # the race being watched, and how the last one went
         self.workout, self.trained = None, ""    # the training session being watched, and how the last one went
+        self.outing, self.outing_at, self.tripped, self.trip_last = None, None, "", 0.0      # the expedition's window, where it was, how the last one went, and its clock
+        self.last_team = []                     # who went on it
         self.parting = self.party = None         # a farewell, and the ceremony for a new rank
         self.nest, self.nest_at = None, {}       # the bubble nest; where each fish likes to build
 
@@ -334,6 +338,8 @@ class App:
             used.add(genes.art_id(self.game.clutch["genes"]))
         if self.game.cup:
             used |= {genes.art_id(e["genes"]) for e in self.game.cup["entrants"]}
+        if self.game.trip:
+            used |= {genes.art_id(w["genes"]) for w in expedition.cast(self.game.trip)}
         if self.game.grudge:
             used.add(genes.art_id(self.game.grudge["genes"]))
         used |= {genes.art_id(rivals.genome(key)) for key in rivals.RIVALS}
@@ -2330,6 +2336,74 @@ class App:
         self.heat = None if self.hidden else raceway.Race(self, result)       # hidden: the page says how it went
         self.refresh_my_fish()
 
+    # ------------------------------------------------------------ expeditions
+    def set_off(self, team, level, pack):
+        """Send them out, and open the window to watch them."""
+        for pet in team:
+            fish = next((f for f in self.fishes if f.pet is pet), None)
+            if fish and (self.invasion.holds(fish) or (self.court and pet in self.court.parents) or (self.wooing and fish.errand)):
+                self.say(f"{pet.name} is busy. Try again in a moment.", 4, fish)
+                return False
+        if not expedition.start(self.game, team, level, pack, time.time()):
+            return False
+        self.tripped, self.trip_last, self.last_team = "", time.time(), list(team)
+        self.paint_first(expedition.cast(self.game.trip))
+        self.stop_feeding()
+        self.sync_fish()
+        self.persist()
+        self.watch_trip()
+        self.sfx("plop")
+        return True
+
+    def watching_trip(self):
+        return bool(self.outing and self.outing.alive())
+
+    def watch_trip(self):
+        if self.watching_trip():
+            if not self.outing.result:
+                self.outing.win.lift()
+                return
+            self.outing.close()
+        if self.game.trip and not self.hidden:
+            self.outing = outing.Outing(self)
+            self.refresh_my_fish()
+
+    def answer_trip(self, yes):
+        """You said whether the friendly fish may come along."""
+        if expedition.answer(self.game, yes):
+            self.persist()
+            self.refresh_my_fish()
+
+    def journey(self, now):
+        """Move the expedition on.  It waits while the tank is hidden, and never catches up."""
+        if self.game.trip and not self.trip_last:              # it was under way when the game was closed
+            self.paint_first(expedition.cast(self.game.trip))
+        dt, self.trip_last = min(max(0.0, now - self.trip_last), 1.0), now
+        if self.hidden or not self.game.trip:
+            return
+        for what, it in expedition.advance(self.game, dt, now, quiet=bool(self.focus)):
+            watched = self.watching_trip()
+            if what == "coin" and watched:
+                self.outing.caught()
+            elif what == "event" and it["kind"] == "friend" and not watched:
+                self.say(f"{it['who']['name']} wants to come along\nwith your team! See Open menu >\nCompetition > Expedition.", 10)
+            elif what == "over":
+                self.persist()
+            elif what == "home":
+                self.tripped = outing.told(it)
+                for pet in [*it["team"], it["newcomer"]]:
+                    if pet and pet in self.game.tank:
+                        self.arriving[pet] = None             # from the top
+                self.sync_fish()
+                self.persist()
+                self.refresh_my_fish()
+                if watched:
+                    self.outing.home(it)
+                else:
+                    self.say("Your team is back!\n" + self.tripped.replace(". ", ".\n").replace(", and", ",\nand"), 8)
+                if not (self.focus or watched):
+                    self.shell.notify("Your expedition is back", self.tripped)
+
     def ribbons(self, pet):
         """Shows it has won, as far as you have seen."""
         return pet.ribbons - (self.showing() and self.pageant.result["genes"] is pet.genome and self.pageant.result["place"] == 1)
@@ -2680,6 +2754,7 @@ class App:
                         self.persist()
                         self.say("There are new quests!\n(Open menu > Quests)", 5)
             self.rules(now)
+            self.journey(now)
             if self.overlay and (win.key_down(0x1B) or now - self.feeder_clock > FEEDER_TIMEOUT):
                 self.stop_feeding()
             if not self.hidden:
@@ -2749,6 +2824,7 @@ class App:
             log("reset: " + traceback.format_exc())
             self.say("I couldn't keep a copy of your save,\nso nothing was reset.", 6)
             return False
+        self.outing, self.tripped, self.last_team = None, "", []
         self.wooing = self.court = self.match = self.workout = self.heat = self.pageant = self.parting = self.party = None
         self.trained = self.raced = ""
         self.arriving.clear()

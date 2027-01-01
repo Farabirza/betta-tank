@@ -61,11 +61,13 @@ def spring(t):
 class Stage:
     """A window with a clock.  Subclasses set `end` and draw(dt), and say outcome()."""
 
+    SIZE = WIDTH, HEIGHT
+
     def __init__(self, app, title, scene):
         self.app, self.done, self.stopped = app, False, False
         self.win = mytank.box(app, title)
         self.win.configure(bg=BG)
-        self.canvas = tk.Canvas(self.win, width=WIDTH, height=HEIGHT, bg="#1c4a72", highlightthickness=0)
+        self.canvas = tk.Canvas(self.win, width=self.SIZE[0], height=self.SIZE[1], bg="#1c4a72", highlightthickness=0)
         self.canvas.pack(padx=8, pady=8)
         self.row = tk.Frame(self.win, bg=BG)
         self.row.pack(pady=(0, 8))

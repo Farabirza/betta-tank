@@ -41,7 +41,7 @@ To quit, right-click the fish or its tray icon and choose **Quit**.
 | `Ctrl+Alt+G` | The next food you have: pellets, then each buff food. A small picture beside the cursor shows which. With the feeder on, the mouse wheel does the same |
 | Right-click a fish | A short menu: status and hunger, feeder, medicine, breed, pair, **Fish details...** (a small window with everything about it), **Film this fish**, rename, **More** (share, sell, release, put away), **Take a photo**, **Open menu...**, sandbox |
 | Right-click the tray icon or the water | Feeder, **Add a fish from a code...**, **Take a photo**, **Open menu...**, sandbox, hide tank, quit |
-| **Open menu...** | Your logbook, with everything in one place. The ribbons on its left are the pages, drag it by its cover, and close it with the round button. Where the Shop has more than fits, turn the page with its buttons or the mouse wheel: **My fish** (All fish, Pairs, Fish care), **Shop** (Today, Fish, Food, Decor, Upgrades, Helpers), **Quests**, **Competition** (Training, Tournament, Races, Fish show), **Collection**, **Wallpapers**, **Tank** settings (names, sounds, crab raids, automatic breeding, fish size, collectors, theme, shortcuts), and **Film**. **Take a photo** and **Hide tank** are the lowest ribbons and the sandbox switch is at the top |
+| **Open menu...** | Your logbook, with everything in one place. The ribbons on its left are the pages, drag it by its cover, and close it with the round button. Where the Shop has more than fits, turn the page with its buttons or the mouse wheel: **My fish** (All fish, Pairs, Fish care), **Shop** (Today, Fish, Food, Decor, Upgrades, Helpers), **Quests**, **Competition** (Training, Tournament, Races, Fish show, Expedition), **Collection**, **Wallpapers**, **Tank** settings (names, sounds, crab raids, automatic breeding, fish size, collectors, theme, shortcuts), and **Film**. **Take a photo** and **Hide tank** are the lowest ribbons and the sandbox switch is at the top |
 | Click a coin | Collect it: it bursts into sparks with a chime (switch **Coin sounds** off on the **Tank** page, which also covers your coin collector's softer one; **Sound effects** there is for everything else: menu, shop, food, training, contests, wiping algae and chasing the crab) |
 | Click a bubble | Pop it |
 | Click the crab or a patch of algae | Shoo the crab (5 coin bounty), wipe the algae off (a wafer with **Algae harvesting**) |
@@ -288,6 +288,36 @@ Every farewell gives one more, and a champion's two. With enough stars you can h
 | Betta house | 22 | the moon gate |
 | Grand aquarium | 30 | one more place, 1500 coins |
 | Living legend | 40 | the golden betta |
+
+## Expedition
+
+**Open menu... > Competition > Expedition** sends one to three fish exploring for about 8 minutes. They swim, search and fight by
+themselves in a small window you can move, hide and open again. Rules: `expedition.py`, window and page: `outing.py`.
+
+- **Who may go:** healthy, well-fed adults from the tank with 30 stamina each. One fish has to stay in the tank. One in a
+  tournament or guarding eggs can't go. Whoever is away is not hungry and earns nothing, and its place in the tank is kept.
+- **On the way** there are 12 events: coins, food, an old jar (focus), a drifting chest (agility), a net (agility), thorns
+  (toughness), a place to rest, three fish that bar the way, and the boss. Natures count too.
+- **Fights** are one against one. When your first fish gives up, the next one faces what is left of the other. Energy lost stays
+  lost, apart from a little after each event, so take **up to 3 pieces of food**: stamina food wakes up a tired fish by
+  itself, a treat may win a friend, and what is left comes back. Stat food counts, and runs out on the way.
+- **Win** and the place is cleared. One that gave up on the way is 20 stamina more tired. **Lose** and you keep everything they found, but
+  the whole team goes into fish care.
+- **A friendly fish** turns up on about one trip in three. Some join for nothing, some ask for a treat or coins (a bit more than it
+  would sell for). You have a minute to answer, in the window or on the page; after that the rule you set there decides. In focus mode
+  it decides after 4 seconds. Grades go up to A, rarely S, and get better in deeper places.
+- **Exclusive patterns:** about one friend in twelve has a pattern the shop never has, a different one in each place, and asks only half
+  of what it is worth. They are recessive, can be bred, and have their own place in the Collection.
+- **Once a day:** each place can be explored once a day (your PC's date), however it went. The trip waits while the tank is hidden,
+  the game is closed or you are in the sandbox.
+- **Four places.** Beating the boss of one opens the way to the next. Wins are for a team of three, without food:
+
+  | Place | Stats there | Boss | Only there | Exclusive | About half the trips won at | 9 in 10 at | Coins |
+  |---|---|---|---|---|---|---|---|
+  | Reed Shallows | 19 | Old Pike | | Reed Tiger | 20 | 30 | 120 |
+  | Sunken Forest | 40 | Grandpa Whiskers | a trunk to push aside (strength) | Forest Leopard | 42 | 55 | 240 |
+  | Coral Ruins | 62 | Queen Moray | a statue and jellyfish (focus) | Coral Mosaic | 64 | 83 | 350 |
+  | The Deep | 80 | The Lantern | a clam with a pearl (agility), jellyfish | Deep Lantern | 81 | 103 | 500 |
 
 ## Fish show
 
@@ -836,7 +866,7 @@ ready-made types; `tools/bred_art.py` paints it for bred fish).
 The trails and bursts of the better pellets are drawn by `tools/food_effects.py`,
 the finish line and the sounds of a match and a show by `tools/arena_art.py`. The arenas, the crowd, the
 gym, the theatre, the race courses, the judges, the trophies and fish care are painted: `tools/slice_arena.py` cuts
-them from `source/` (both into `sprites/arena`). `ART_PROMPTS.md` has the prompts they were made with.
+them from `source/` (both into `sprites/arena`), and `tools/slice_trip.py` the places of the expeditions. `ART_PROMPTS.md` has the prompts they were made with.
 The coins and diamond are cut from `source/coins.png`; `tools/make_items.py` also draws the pickup
 burst and writes the chimes. The crab, algae (`source/algae.webp`), foods are drawn pictures in `source/crab.webp`,
 `source/items_pests.webp` and `source/items_goods.webp`, cut and shrunk by `tools/slice_items.py`
@@ -853,4 +883,4 @@ by `tools/slice_logbook.py` (run it after changing one, or the sizes in `paper.p
 To build a Windows program that needs no Python, run `pip install pyinstaller` once, then
 `python build_exe.py`. It appears in `dist/BettaTank/`.
 
-Tests: `python -m unittest` (`test_game.py` has the rules, `test_pairs.py` pairs, breeding and the wait between wallpapers, `test_quests.py` claiming rewards, `test_balance.py` the price of food and the limits and locks on decorations, `test_caps.py` the limits of each fish, claiming milestones and painting show rivals ahead, `test_rules.py` stamina from first places, the wait after separating and what an invader takes, `test_play.py` gold hearts, petting and the decorations fish play on, `test_film.py` filming, `test_legacy.py` farewells, the family and the rank, `test_invasion.py` invading fish, `test_letters.py` letters, the newer foods, the auto feeder's machine and auras in contests, `test_app.py` the app and its windows, off screen)
+Tests: `python -m unittest` (`test_game.py` has the rules, `test_pairs.py` pairs, breeding and the wait between wallpapers, `test_quests.py` claiming rewards, `test_balance.py` the price of food and the limits and locks on decorations, `test_caps.py` the limits of each fish, claiming milestones and painting show rivals ahead, `test_rules.py` stamina from first places, the wait after separating and what an invader takes, `test_play.py` gold hearts, petting and the decorations fish play on, `test_film.py` filming, `test_legacy.py` farewells, the family and the rank, `test_invasion.py` invading fish, `test_letters.py` letters, the newer foods, the auto feeder's machine and auras in contests, `test_expedition.py` expeditions, `test_app.py` the app and its windows, off screen)

@@ -23,7 +23,7 @@ def where(who):
     if who.get("past"):
         return legacy.FATES[who["past"]["fate"]]
     pet = who.get("pet")
-    return "" if not pet else "ready to go" if pet.leaving else "an elder" if pet.elder else "in fish care" if pet.care_until else \
+    return "" if not pet else "ready to go" if pet.leaving else "an elder" if pet.elder else "in fish care" if pet.care_until else "on an expedition" if pet.away else \
         "in the tank" if pet.shown else "put away"
 
 

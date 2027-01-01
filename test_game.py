@@ -1025,7 +1025,7 @@ class FishCodes(unittest.TestCase):
             self.assertIsNone(genes.from_code(junk))
 
     def test_the_code_lists_cover_every_pattern_and_tail(self):
-        self.assertEqual(set(genes.CODE_PATTERNS), set(genes.PATTERNS))
+        self.assertEqual(set(genes.CODE_PATTERNS), set(genes.ALL_PATTERNS))
         self.assertEqual(set(genes.CODE_TAILS), set(genes.TAILS))
         self.assertEqual(len(set(genes.CODE_PATTERNS)), len(genes.CODE_PATTERNS))
 

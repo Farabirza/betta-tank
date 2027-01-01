@@ -198,7 +198,7 @@ def form(game, pet, now):
 def unfit(pet):
     """Why a fish can't take part in anything, or ""."""
     return ("in fish care" if pet.care_until else "unwell: take it to fish care" if pet.ill
-            else "sick: give it medicine" if pet.sick else "facing an invader" if pet.fighting else "")
+            else "sick: give it medicine" if pet.sick else "facing an invader" if pet.fighting else "on an expedition" if pet.away else "")
 
 
 def train_price(game, pet, stat):

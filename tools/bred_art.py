@@ -63,6 +63,14 @@ def _hash(ix, iy, seed):
     return ((n ^ (n >> 16)) & 0xFFFF) / 65535
 
 
+def cells(x, y, size, seed):
+    """Like a mosaic: (how far from the edge of its piece, a number of that piece)"""
+    ix, iy = math.floor(x / size), math.floor(y / size)
+    near = sorted((math.hypot(x - (i + .15 + .7 * _hash(i, j, seed)) * size, y - (j + .15 + .7 * _hash(i, j, seed + 1)) * size), _hash(i, j, seed + 2))
+                  for i in range(ix - 1, ix + 2) for j in range(iy - 1, iy + 2))
+    return near[1][0] - near[0][0], near[0][1]
+
+
 def noise(x, y, scale, seed):
     x, y = x / scale, y / scale
     ix, iy = math.floor(x), math.floor(y)
@@ -350,6 +358,34 @@ def recolor(genome, tpl):
                                  p["shimmer"] and part == "body")
             elif pat == "alien":                                 # dark fins, bright rays
                 col = mix(gradient((28, 26, 44), t), gradient(acc_c, t), clamp((t - .4) * 2.2))
+            elif pat == "reed tiger":                            # dark bars down the body, like reeds, and banded fins
+                if part == "body":
+                    bar = math.sin((x + 7 * noise(x, y, 14, seed)) * .36 + .05 * (y - CENTRE[1]))
+                    if bar > .35 and x < tpl.eye[0] - 14:
+                        col = mix(col, acc, clamp((bar - .35) * 5))
+                elif math.sin(f * 21 + 3 * noise(ang * 9, 1, 2, seed)) > .45:
+                    col = mix(col, acc, .8)
+            elif pat == "forest leopard":                        # rings with a dark heart, smaller ones on the fins
+                n = noise(x, y, 7, seed) if part == "body" else noise(blot_x, blot_y, 3.2, seed)
+                if .58 < n < .72 or n < .1:
+                    col = mix(col, acc, .92)
+                elif n >= .72:
+                    col = mix(col, acc, .4)
+            elif pat == "coral mosaic":                          # little tiles in two colours, pale between them
+                edge, piece = cells(x, y, 11 if part == "body" else 15, seed)
+                col = acc if edge < 1.5 else gradient(p["body" if (piece < .6) == (part == "body") else "fin"], t + (piece * 7 % 1 - .5) * .22)
+            elif pat == "deep lantern":                          # lights along a dark fish, and round its fins
+                col = gradient(p[part], t * .8)
+                if part == "body":
+                    row = round((y - CENTRE[1]) / 17)
+                    dx = (x + 7 * (row % 2) + 7) % 14 - 7
+                    far = math.hypot(dx, y - CENTRE[1] - 17 * row - 2 * math.sin(x * .07))
+                    if x < tpl.eye[0] - 12:
+                        col = mix(col, gradient(acc_c, 1 if far < 1.6 else .7), 1 if far < 2.6 else .35 if far < 4.5 else 0)
+                elif f > .8 + (.5 - ray) * .2:
+                    col = acc
+                elif ray > .72:
+                    col = mix(col, acc, .45)
             elif pat == "marble":
                 if noise(blot_x, blot_y, 5, seed) > .57:
                     col = acc

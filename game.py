@@ -7,6 +7,7 @@ import shutil
 import time
 
 import contest
+import expedition
 import genes
 import invasion
 import legacy
@@ -57,7 +58,8 @@ SELL_TRAINED, SELL_BORN = 3, 120           # coins for each stat point above wha
 # best ones for money would beat everything else
 SELL_GRADE = {"E": -0.1, "D": -0.05, "C": 0, "B": 0.1, "A": 0.25, "S": 0.5, "SS": 1.0, "SSS": 2.0}
 SELL_BABY = 10             # flat, so breeding and selling babies loses money
-SELL_BONUS = {"marble": 1.3, "koi": 1.5, "samurai": 1.6, "dragon scale": 1.6, "galaxy": 1.8, "alien": 1.8}
+SELL_BONUS = {"marble": 1.3, "koi": 1.5, "samurai": 1.6, "dragon scale": 1.6, "galaxy": 1.8, "alien": 1.8, "reed tiger": 2.0, "forest leopard": 2.2,
+              "coral mosaic": 2.4, "deep lantern": 2.6}
 SELL_GIANT = 1.3
 SELL_RIBBON, SELL_RIBBONS = 0.1, 10       # each first place adds this much to a fish's value, up to 10 times
 SHOW_PRIZES = {1: 250, 2: 120, 3: 60}      # coins for the top three places
@@ -309,6 +311,7 @@ class Pet:
         self.entries = "", frozenset()    # the day, and the cups and races it was in then
         self.defended, self.proud = 0, ""     # invaders it drove away, and the last day it did (invasion.py)
         self.fighting = False            # facing one right now
+        self.away = False                # on an expedition (expedition.py)
         self.played = "", 0              # the day, and the points decorations taught it then
         self.ill = False                 # under the weather, until it has been in fish care
         self.care_until, self.well_until = 0.0, 0.0     # when that ends (0: not in care), and it can fall ill again
@@ -379,13 +382,15 @@ class Pet:
 
     @property
     def unfit(self):
-        """Not up to anything: hungry too long, under the weather, or in fish care."""
-        return self.sick or self.ill or bool(self.care_until)
+        """Not up to anything: hungry too long, under the weather, in fish care, or not here."""
+        return self.sick or self.ill or bool(self.care_until) or self.away
 
     @property
     def mood(self):
         if self.care_until:
             return "In care"
+        if self.away:
+            return "Exploring"
         if self.sick:
             return "Sick"
         if self.ill:
@@ -581,7 +586,7 @@ class Game:
         self.feed = PELLET               # what the feeder drops
         self.snacks = {}                 # stamina food -> how many you have
         self.packs = {}                  # buff and stamina food -> packs bought today
-        self.book = {"types": set(), "patterns": set(), "extras": set(), "combos": set()}
+        self.book = {"types": set(), "patterns": set(), "extras": set(), "combos": set(), "wild": set()}
         self.shows = []                  # today's fish shows: {"day", "theme", "rivals", "result"}
         self.orders = []                 # customers' wishes: {"type", "pattern", "bonus"}
         self.orders_day = self.swap_day = ""      # when they last came, and when you last asked for new ones
@@ -591,6 +596,9 @@ class Game:
         self.rivals = {}                 # how it stands with each rival you have met (rivals.py)
         self.races = 0                   # how many you have entered: it decides who swims in the next
         self.cup = self.cup_pet = None   # the tournament under way, and your fish in it
+        self.trip, self.team = None, []  # the expedition under way, and who is on it
+        self.trip_days = {}              # the date each place was explored last
+        self.trip_rank, self.trip_rule = 0, ""      # levels cleared, and what to do with a friendly fish when you don't answer
         self.claimed = set()             # collection rewards you have claimed
         self.letters = {}                # the letters you have read -> tries left to solve them (letters.py)
         self.surprises = True            # bottles, chests and visitors turn up now and then
@@ -613,13 +621,13 @@ class Game:
 
     @property
     def housed(self):
-        """The fish that have a place in the tank, also while one is away in fish care."""
+        """The fish that have a place in the tank, also while one is in fish care or on an expedition."""
         return [p for p in self.fish if p.shown]
 
     @property
     def tank(self):
         """The fish swimming in it now."""
-        return [p for p in self.fish if p.shown and not p.care_until]
+        return [p for p in self.fish if p.shown and not p.care_until and not p.away]
 
     def boon(self, what, usual=1):
         """What the wallpaper on your desktop and the decorations in the tank do for this, or the usual."""
@@ -668,7 +676,7 @@ class Game:
     def fresh_start(self, now):
         """A new game with the same settings: nothing earned, bought or raised is kept."""
         new = Game(now)
-        for setting in ("hotkey", "food_key", "size", "show_names", "sound", "sfx", "hostile", "invaders", "surprises", "original_wallpaper", "auto_breed"):
+        for setting in ("hotkey", "food_key", "size", "show_names", "sound", "sfx", "hostile", "invaders", "surprises", "original_wallpaper", "auto_breed", "trip_rule"):
             setattr(new, setting, getattr(self, setting))
         return new
 
@@ -816,14 +824,16 @@ class Game:
             if pet.hidden:                       # a mystery fish keeps its secret
                 continue
             look, kind = genes.phenotype(pet.genome), genes.type_of(pet.genome)
+            wild = look["pattern"] in genes.WILD_PATTERNS      # these have a place of their own, and count for no reward
             for part, key, name in (("types", kind, genes.TYPE_NAMES[kind]),
-                                    ("patterns", look["pattern"], look["pattern"].title() + " pattern"),
+                                    ("wild" if wild else "patterns", look["pattern"], look["pattern"].title() + " pattern"),
                                     ("extras", "shimmer" if look["shimmer"] else None, "Shimmer"),
                                     ("extras", "giant" if look["giant"] else None, "Giant")):
                 if key and key not in self.book[part]:
                     self.book[part].add(key)
                     found.append(name)
-            self.book["combos"].add(f"{kind}|{look['pattern']}")
+            if not wild:
+                self.book["combos"].add(f"{kind}|{look['pattern']}")
         return found
 
     @staticmethod
@@ -1637,11 +1647,13 @@ class Game:
     def can_toggle(self, pet):
         """At least one fish stays in the tank, and no more than it has places for.  One that is ready to
         leave can't be put away for later."""
+        if pet.away:                          # its place is kept
+            return False
         return self.can_spare(pet) and not pet.leaving if pet.shown else len(self.housed) < self.capacity
 
     def can_spare(self, pet):
         """Would another fish still swim in the tank without this one?"""
-        return not pet.shown or any(p is not pet for p in self.tank)
+        return not pet.away and (not pet.shown or any(p is not pet for p in self.tank))
 
     def set_shown(self, pet, shown):
         if pet.shown != shown and self.can_toggle(pet):
@@ -1663,7 +1675,7 @@ class Game:
     def release(self, pet, fate="released"):
         """Give a fish away for good. The last one in the tank stays, and one that is ready to leave has a
         farewell instead (legacy.py)."""
-        if pet not in self.fish or not self.can_spare(pet) or pet.leaving:
+        if pet not in self.fish or not self.can_spare(pet) or pet.leaving or pet.away:
             return False
         if not self.sandbox:
             legacy.remember(self, pet, fate)
@@ -1874,7 +1886,7 @@ class Game:
         clutch = self.clutch and {**self.clutch, "keeper": self.own.index(self.keeper)
                                   if self.keeper in self.own else None}
         cup = self.cup and self.cup_pet in self.own and {**self.cup, "pet": self.own.index(self.cup_pet)}
-        data = {"version": 3, "cup": cup or None, "rivals": self.rivals, "races": self.races, "coins": self.coins, "owned": sorted(self.owned), "decor": self.decor, "decor_y": self.decor_y,
+        data = {"version": 3, "cup": cup or None, "trip": expedition.write(self), "trip_rank": self.trip_rank, "trip_rule": self.trip_rule, "trip_days": {str(k): day for k, day in self.trip_days.items()}, "rivals": self.rivals, "races": self.races, "coins": self.coins, "owned": sorted(self.owned), "decor": self.decor, "decor_y": self.decor_y,
                 "hotkey": self.hotkey, "size": self.size, "show_names": self.show_names, "sound": self.sound,
                 "food_key": self.food_key, "sfx": self.sfx,
                 "hostile": self.hostile, "invaders": self.invaders, "grudge": self.grudge,
@@ -2034,7 +2046,7 @@ class Game:
             if "mealworm" in (data.get("food") or {}):    # mealworm packs are no longer sold: pay them back
                 game.coins += MEALWORM_REFUND * max(0, number(data["food"], "mealworm", 0))
             book = data.get("book", {})
-            valid = {"types": set(genes.TYPES), "patterns": set(genes.PATTERNS), "extras": {"shimmer", "giant"},
+            valid = {"types": set(genes.TYPES), "patterns": set(genes.PATTERNS), "extras": {"shimmer", "giant"}, "wild": set(genes.WILD_PATTERNS),
                      "combos": {f"{t}|{p}" for t in genes.TYPES for p in genes.PATTERNS}}
             game.book = {k: {i for i in book.get(k, []) if i in valid[k]} for k in valid}
             game.discover()                               # an older save: your fish are the start of it
@@ -2091,6 +2103,9 @@ class Game:
                     game.cup, game.cup_pet = contest.read_cup(cup), game.own[cup["pet"]]
             except (KeyError, TypeError, ValueError, AttributeError, IndexError):
                 game.cup = game.cup_pet = None
+            game.trip_rank, game.trip_rule = min(number(data, "trip_rank", 0), 99), "free" if data.get("trip_rule") == "free" else ""
+            game.trip_days = expedition.read_days(data.get("trip_days"))
+            expedition.read(game, data.get("trip"))
             try:                                          # damaged shows are just forgotten
                 saved = data["shows"] if "shows" in data else [data["show"]] if "show" in data else []
                 game.shows = [read_show(s) for s in saved if s["theme"]][:SHOWS]

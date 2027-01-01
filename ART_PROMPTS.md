@@ -201,3 +201,140 @@ Bottom right: a weathered fairy-tale castle ruin with tall towers, slate blue ro
 gate, ivy and coral climbing the walls. Rich detail, strong shapes. Nothing pink, purple or magenta in the decorations.
 No fish, no shadows on the background.
 ```
+
+## Expeditions
+
+### 13. Reed Shallows: 16:9, 2720 x 1530 each
+
+Cut by `tools/slice_trip.py`. In this order: `source/trip_far_1.jpg` (behind), `trip_near_1.jpg` (the riverbed in front), `trip_boss_1.jpg` and
+`trip_props.jpg` (what they come across; the same for every place).
+
+```text
+Pixel art game background, 16-bit style with chunky visible pixels, wide side view, underwater freshwater reed
+shallows at golden morning. Sunbeams through pale green-teal water, tall reed stems and cattail roots fading into
+misty distance, soft hazy far shapes, a few distant lily pads seen from below at the very top. Calm, low contrast, no
+fish, no animals, no text, no foreground objects. The left and right edges match so it tiles seamlessly horizontally.
+16:9.
+```
+
+```text
+One image only. Pixel art game foreground strip, 16-bit style with chunky visible pixels, on a completely flat pure
+magenta #FF00FF background. Along the bottom quarter only: a sandy riverbed with pebbles, short water grass, fallen
+reed stems and a few mossy stones, side view, warm morning light. Everything above the riverbed is plain flat magenta.
+No fish, no animals, no text, no pink or purple in the art. Left and right edges match so it tiles seamlessly
+horizontally. 16:9.
+```
+
+```text
+One image only. Pixel art game boss sprite, 16-bit style with chunky visible pixels and a dark 1-pixel outline, on a
+completely flat pure magenta #FF00FF background. A big old northern pike, exact side view facing left, long body,
+mossy olive green with pale spots, torn fins, a scar over the eye, a rusty fishing hook in its lip, toothy grumpy
+underbite, menacing but cartoonish. The whole fish in view, centred, straight body, with wide empty margins. No text,
+no shadow, no bubbles, no pink or purple in the art. 16:9.
+```
+
+```text
+One image only. Pixel art game item sprites, 16-bit style with chunky visible pixels, a dark 1-pixel outline, light
+from the top left. A sprite sheet of exactly 8 separate objects in a 4 by 2 grid, evenly spaced, one centred in each
+cell, on a completely flat pure magenta #FF00FF background. Top row: 1 a small leather coin pouch with gold coins
+spilling out, 2 a woven reed basket with fish food pellets in it, 3 a closed old clay jar half covered in moss, 4 a
+small open wooden chest with gold coins. Bottom row: 5 a torn old fishing net hanging with cork floats, 6 a tangle of
+thorny brown branches, 7 a soft nest of green moss and lily leaves to rest on, 8 a wooden signpost with a blank arrow
+pointing right. No text, no shadows, no pink or purple in the art. 16:9.
+```
+
+### 14. Sunken Forest (`_2`)
+
+`source/trip_far_N.jpg`, `trip_near_N.jpg` and `trip_boss_N.jpg`, as above.
+
+```text
+One image only. Pixel art game background, 16-bit style with chunky visible pixels, wide side view, a sunken forest
+under water: huge drowned tree trunks with bare roots and hanging moss fading into deep green misty distance, a few
+thin light shafts from above, sandy brown forest floor with leaves at the bottom. Calm, low contrast, mysterious, no
+fish, no animals, no text, no foreground objects. The left and right edges match so it tiles seamlessly horizontally.
+16:9.
+```
+
+```text
+One image only. Pixel art game foreground strip, 16-bit style with chunky visible pixels, on a completely flat pure
+magenta #FF00FF background. Along the bottom quarter only: a dark brown forest floor under water with gnarled roots,
+sunken leaves, green moss, small mushrooms and ferns, side view. Everything above the forest floor is plain flat
+magenta. No fish, no animals, no text, no pink or purple in the art. Left and right edges match so it tiles seamlessly
+horizontally. 16:9.
+```
+
+```text
+One image only. Pixel art game boss sprite, 16-bit style with chunky visible pixels and a dark 1-pixel outline, on a
+completely flat pure magenta #FF00FF background. A huge ancient wels catfish, exact side view facing left, broad flat
+head, very long whiskers, dark brown and mossy green mottled skin, moss growing on its back, a grumpy wide mouth,
+menacing but cartoonish. The whole fish in view, centred, straight body, with wide empty margins. No text, no shadow,
+no bubbles, no pink or purple in the art. 16:9.
+```
+
+### 15. Coral Ruins (`_3`)
+
+`source/trip_far_N.jpg`, `trip_near_N.jpg` and `trip_boss_N.jpg`, as above.
+
+```text
+One image only. Pixel art game background, 16-bit style with chunky visible pixels, wide side view, ancient underwater
+ruins in a coral reef: weathered stone columns, broken arches and a sunken temple overgrown with soft coral, fading
+into bright turquoise blue hazy distance, light rippling from above, pale sandy floor at the bottom. Calm, low
+contrast, no fish, no animals, no text, no foreground objects. The left and right edges match so it tiles seamlessly
+horizontally. 16:9.
+```
+
+```text
+One image only. Pixel art game foreground strip, 16-bit style with chunky visible pixels, on a completely flat pure
+magenta #FF00FF background. Along the bottom quarter only: pale sand with broken carved stone blocks, orange and red
+corals, yellow sponges, shells and sea grass, side view. Everything above the sand is plain flat magenta. No fish, no
+animals, no text, no pink or purple in the art. Left and right edges match so it tiles seamlessly horizontally. 16:9.
+```
+
+```text
+One image only. Pixel art game boss sprite, 16-bit style with chunky visible pixels and a dark 1-pixel outline, on a
+completely flat pure magenta #FF00FF background. A giant moray eel queen, exact side view facing left, long thick body
+stretched out almost straight to the right with a gentle wave, golden yellow skin with dark brown honeycomb spots,
+open toothy jaws, proud evil eye, a small crown of orange coral on her head, menacing but cartoonish. The whole eel in
+view, centred, with wide empty margins. No text, no shadow, no bubbles, no pink or purple in the art. 16:9.
+```
+
+### 16. The Deep (`_4`)
+
+`source/trip_far_N.jpg`, `trip_near_N.jpg` and `trip_boss_N.jpg`, as above.
+
+```text
+One image only. Pixel art game background, 16-bit style with chunky visible pixels, wide side view, the deep sea floor
+at night: dark navy blue water, tall black rock spires and smoking vents fading into misty blue distance, faint
+glowing cyan plants and tiny drifting lights, dark blue-grey sand at the bottom. Calm, low contrast, mysterious but
+still easy to see, no fish, no animals, no text, no foreground objects. The left and right edges match so it tiles
+seamlessly horizontally. 16:9.
+```
+
+```text
+One image only. Pixel art game foreground strip, 16-bit style with chunky visible pixels, on a completely flat pure
+magenta #FF00FF background. Along the bottom quarter only: dark blue-grey deep sea floor with black rocks, glowing
+cyan tube plants, small glowing green crystals and old bones, side view. Everything above the sea floor is plain flat
+magenta. No fish, no animals, no text, no pink or purple in the art. Left and right edges match so it tiles seamlessly
+horizontally. 16:9.
+```
+
+```text
+One image only. Pixel art game boss sprite, 16-bit style with chunky visible pixels and a dark 1-pixel outline, on a
+completely flat pure magenta #FF00FF background. A gigantic old anglerfish, exact side view facing left, big round
+dark slate blue body with rough skin, huge jaw with long crooked teeth, a small pale eye, a bright glowing cyan
+lantern hanging from a stalk in front of its face, faint cyan spots along its side, menacing but cartoonish. The whole
+fish in view, centred, with wide empty margins. No text, no shadow, no glow on the background, no bubbles, no pink or
+purple in the art. 16:9.
+```
+
+### 17. What only some places have: `source/trip_props_2.jpg`
+
+```text
+One image only. Pixel art game item sprites, 16-bit style with chunky visible pixels, a dark 1-pixel outline, light
+from the top left. A sprite sheet of exactly 4 separate objects in a 2 by 2 grid, evenly spaced, one centred in each
+cell with wide empty space around it, on a completely flat pure magenta #FF00FF background. Top left: a short thick
+fallen tree trunk lying on its side, mossy, side view. Top right: a group of three jellyfish, solid opaque pale blue
+and orange bells with short tentacles. Bottom left: a giant open clam, blue-grey ribbed shell, with one big shining
+white pearl inside. Bottom right: a cracked ancient stone fish statue on a small square base, mossy. No text, no
+shadows, no pink or purple in the art. 16:9.
+```

@@ -9,6 +9,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import contest
+import expedition
 import game as g
 import genes
 import legacy
@@ -314,6 +315,8 @@ class FishInfo:
             return "Never hungry in the sandbox"
         if pet.care_until:
             return f"In fish care: it is fed there. {self.app.care_left(pet).capitalize()}."
+        if pet.away:
+            return "On an expedition: it finds its own food there."
         if pet.sick:
             return "Sick: it needs medicine before it can eat"
         if pet.ill:
@@ -464,7 +467,7 @@ class MyFish(FishInfo):
             if row not in self.pets:
                 self.tree.delete(row)
         for index, (row, p) in enumerate(self.pets.items()):
-            where = "in care" if p.care_until else "in the tank" if p.shown else "put away"
+            where = "in care" if p.care_until else "on an expedition" if p.away else "in the tank" if p.shown else "put away"
             grade = "" if game.sandbox or p.hidden else f"{p.grade}  \u2022  "
             kw = {"text": f"{p.name} {p.sign}\n{p.type_name}", "image": self.thumb(p),
                   "values": (f"{grade}{'Fry' if p.fry > 0 else p.stage.title() if game.sandbox or not p.elder else 'Ready to go' if p.leaving else 'Elder'}\n{p.mood}, {where}",)}
@@ -962,6 +965,15 @@ class Book:
                                  if found else f"Not found yet ({rare})")
                 for colour in colours if found else ():
                     swatch(row, colour, 3).pack(side="left", padx=1)
+        self.menu.heading(page, "Only on expeditions")
+        for pattern in genes.WILD_PATTERNS:
+            found = pattern in book["wild"]
+            home = next(n for n, level in enumerate(expedition.LEVELS) if level["wild"] == pattern)
+            place = expedition.the(expedition.LEVELS[home]["name"]) if home <= expedition.open_to(self.app.game) else "a place not found yet"
+            row = self.entry(page, pattern.title() if found else "???", f"sells for {round((g.SELL_BONUS[pattern] - 1) * 100)}% more" if found
+                             else f"Lives in {place} (very rare)")
+            for colour in genes.SCHEMES[pattern][0] if found else ():
+                swatch(row, colour, 3).pack(side="left", padx=1)
         self.menu.heading(page, "Special traits")
         for extra, name, note in extras:
             found = extra in book["extras"]

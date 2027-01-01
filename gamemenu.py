@@ -16,6 +16,7 @@ import genes
 import heritage
 import legacy
 import mytank
+import outing
 import pages
 import paper
 import paths
@@ -26,10 +27,10 @@ from sprite import KEY
 TABS = [("today", "Today"), ("fish", "Fish"), ("food", "Food"), ("decor", "Decor"), ("upgrades", "Upgrades"), ("helpers", "Helpers")]
 # the list on the left; a group with several pages has them as tabs at the top
 GROUPS = (("My fish", ("fish", "pairs", "care", "family", "hall")), ("Shop", ("shop",)), ("Quests", ("quests", "rank")),
-          ("Competition", ("train", "cup", "race", "show")), ("Collection", ("book",)), ("Wallpapers", ("wall",)), ("Tank", ("tank",)), ("Film", ("film",)))
+          ("Competition", ("train", "cup", "race", "show", "trip")), ("Collection", ("book",)), ("Wallpapers", ("wall",)), ("Tank", ("tank",)), ("Film", ("film",)))
 PAGES = (("fish", "All fish"), ("pairs", "Pairs"), ("care", "Fish care"), ("family", "Family"), ("hall", "Hall of Fame"), ("shop", "Shop"), ("quests", "Quests"), ("rank", "Aquarium rank"), ("train", "Training"),
-         ("cup", "Tournament"), ("race", "Races"), ("show", "Fish show"), ("book", "Collection"), ("wall", "Wallpapers"), ("tank", "Tank"), ("film", "Film"))
-NOT_SANDBOX = ("shop", "quests", "train", "cup", "race", "pairs", "care", "show", "family", "hall", "rank")
+         ("cup", "Tournament"), ("race", "Races"), ("show", "Fish show"), ("trip", "Expedition"), ("book", "Collection"), ("wall", "Wallpapers"), ("tank", "Tank"), ("film", "Film"))
+NOT_SANDBOX = ("shop", "quests", "train", "cup", "race", "trip", "pairs", "care", "show", "family", "hall", "rank")
 SKILL_ART = {"harvest": "wafer", "composter": "algae_0", "guard": "crab_0", "bounty": "coin_silver_0",      # what a collector
              "treasure": "chest", "fetcher": "bottle", "lucky": "coin_gold_0"}                             # can learn, pictured
 HELPER_SAYS = {"snail": "Collects coins", "hermit": "A bit faster", "ghostcrab": "Very fast",      # in a few words, on its card
@@ -39,7 +40,7 @@ HELPER_SAYS = {"snail": "Collects coins", "hermit": "A bit faster", "ghostcrab":
                "fetcher": "Gets a chest or bottle you would miss", "lucky": "Sometimes doubles a coin it picks up"}
 WORKING = "\u2713  Working"                  # the collector that is out
 CONTENT = {"fish": pages.MyFish, "quests": pages.Quests, "train": arena.Training, "cup": arena.Tournament, "race": arena.Races,
-           "pairs": pages.Pairs, "care": pages.FishCare, "wall": pages.Wallpapers, "book": pages.Book, "show": pages.Show, "film": filming.Film,
+           "pairs": pages.Pairs, "care": pages.FishCare, "wall": pages.Wallpapers, "book": pages.Book, "show": pages.Show, "trip": outing.Expedition, "film": filming.Film,
            "family": heritage.Family, "hall": heritage.Hall, "rank": heritage.Rank}
 ROWS = 2                                     # of cards on a page of the shop
 
