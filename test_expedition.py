@@ -1,6 +1,7 @@
 """Expeditions: who may go, what happens on the way, what comes home, old and damaged saves, and the window."""
 import copy
 import random
+import time
 import unittest
 from unittest import mock
 
@@ -405,6 +406,10 @@ class Saving(unittest.TestCase):
         self.assertEqual((old.trip, old.trip_rank, len(old.own)), (None, 0, 4))
 
 
+def expedition_why(game, pet):
+    return x.why_not(game, pet, time.time())
+
+
 class Window(test_app.AppCase):
     def again(self):
         """A new app in the same test."""
@@ -473,10 +478,39 @@ class Window(test_app.AppCase):
         self.assertEqual(page.level, 1)
         press("Same team").invoke()
         self.assertEqual([p.name for p in page.team], ["Dad", "Mum"])
-        self.assertEqual((press("Set off").cget("state"), press("The Deep").cget("state")), ("normal", "disabled"))
-        press("Reed Shallows").invoke()
+        self.assertEqual((press("Set off").cget("state"), press("?  ?  ?").cget("state")), ("normal", "disabled"))
+        press("Reed Shallows \u2713").invoke()
         self.assertEqual(press("Set off").cget("state"), "disabled")
         self.assertIn("come back tomorrow", " ".join(test_app.texts(app.game_menu.win)))
+        self.assertEqual(self.errors, [])
+
+    def test_the_list_has_only_those_that_can_go_and_the_rested_ones_first(self):
+        app = self.start(1000)
+        app.hidden = app.user_hidden = False
+        game = app.game
+        game.rooms = 9
+        while len(game.own) < 6:
+            game.new_fish("halfmoon")
+        now = time.time()
+        for n, pet in enumerate(game.own):
+            pet.name, pet.xp, pet.hunger, pet.shown, pet.fry = "ABCDEF"[n], 60, 0, True, 0
+            pet.stats = dict.fromkeys(contest.STATS, 90 - n)
+            pet.stamina, pet.stamina_at = 100.0, now
+        tired, hungry, away, young = game.own[0], *game.own[2:5]
+        tired.stamina, hungry.hunger, away.shown, young.xp = 10.0, g.HUNGRY, False, 0
+        game.snacks = {"tubifex": 1}
+        for page in ("trip", "cup", "race", "train"):
+            app.show_game_menu(page)
+            shown = list(test_app.texts(app.game_menu.content.body))
+            self.assertEqual([t[0] for t in shown if t[1:] in (" \u2642", " \u2640")], ["B", "F", "A"], page)
+            self.assertIn("3 more can't take part now. Feed first: C.", shown)
+        app.show_game_menu("trip")
+        page, press = app.game_menu.content, lambda text: next(w for w in test_app.buttons(app.game_menu.win) if w.cget("text").startswith(text))
+        press("Feed").invoke()
+        press("Tubifex cube").invoke()                       # fed on the spot, and ready to go
+        self.assertEqual(expedition_why(game, tired), "")
+        page.pick(tired)
+        self.assertEqual(page.team, [tired])
         self.assertEqual(self.errors, [])
 
     def test_a_lost_one(self):
@@ -554,10 +588,12 @@ class Window(test_app.AppCase):
         app.show_game_menu("trip")
         press = lambda text: next(w for w in test_app.buttons(app.game_menu.win) if w.cget("text").startswith(text)).invoke()
         self.assertEqual(next(w for w in test_app.buttons(app.game_menu.win) if w.cget("text").startswith("Set off")).cget("state"), "disabled")
-        press("Take along")
-        press("Take along")
-        for _ in range(2):
-            press("Algae wafer")
+        press("Add")
+        press("Add")
+        press("Food")
+        for _ in range(3):
+            press("Pack")
+        app.game_menu.content.take("wafer", -1)
         press("Take it if it is free")
         press("Set off")
         self.assertEqual((len(app.game.team), app.game.trip["pack"], app.game.snacks, app.game.trip_rule), (2, {"wafer": 2}, {"wafer": 3}, "free"))

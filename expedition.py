@@ -100,6 +100,17 @@ def why_not_start(game, team, level, now):
     return ""
 
 
+# how much stronger than the fish there they have to be, for one or two to do what three would
+ALONE = {1: .53, 2: .77, 3: 1.0}
+CHANCES = (1.35, "Your team looks strong enough."), (1.12, "Your team has a good chance."), (.95, "It could go either way."), (0, "This will be hard for them.")
+
+
+def chances(team, level):
+    """(0 good to 3 bad, what to expect of them there, in words): they win about 90, 70 and 45% of the time from each step up."""
+    mean = sum(sum(contest.fit(p).values()) / len(contest.STATS) for p in team) / len(team) * ALONE[len(team)]
+    return next((n, text) for n, (least, text) in enumerate(CHANCES) if mean >= least * LEVELS[level]["usual"])
+
+
 def start(game, team, level, pack, now):
     """They leave.  pack: food -> pieces, out of your stock.  False if they can't."""
     from game import SNACKS, TREATS

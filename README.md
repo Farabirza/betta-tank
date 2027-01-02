@@ -180,6 +180,8 @@ Every fish has four stats, **strength, agility, toughness and focus**, and **sta
 | SSS | 145 | bred only | 200% more |
 
 - The Training page lists the juveniles and adults that swim in your tank.
+- **The fish lists** of Training, Tournament, Races and Expedition show only fish that can take part. One that only needs a rest stays in the
+  list, below the rested ones. A line under the list says how many others there are, and which of them only need feeding.
 
 A fish can enter each cup and each race **once a day** (your PC's date): a Local cup, a Regional cup and a Creek race on one
 day is fine, two Creek races are not.
@@ -296,6 +298,9 @@ themselves in a small window you can move, hide and open again. Rules: `expediti
 
 - **Who may go:** healthy, well-fed adults from the tank with 30 stamina each. One fish has to stay in the tank. One in a
   tournament or guarding eggs can't go. Whoever is away is not hungry and earns nothing, and its place in the tank is kept.
+- **The page:** on the left is the trip (place, team, food), on the right the fish and food to choose from. Click a slot to empty it.
+  Number 1 faces trouble first. The line above **Set off** compares your team's stats with the fish there; it doesn't count the food.
+  A ✓ on a place means it was explored today.
 - **On the way** there are 12 events: coins, food, an old jar (focus), a drifting chest (agility), a net (agility), thorns
   (toughness), a place to rest, three fish that bar the way, and the boss. Natures count too.
 - **Fights** are one against one. When your first fish gives up, the next one faces what is left of the other. Energy lost stays

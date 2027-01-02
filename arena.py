@@ -107,6 +107,29 @@ def stats_text(pet, stats=contest.STATS):
     return "   ".join(f"{s.title()} {pet.stats[s]}" + (f" +{more}" if (more := contest.lift(pet, s)) else "") for s in stats)
 
 
+def fit_to_go(pets, reason):
+    """[(pet, "" or why not now)]: only those that just need a rest are kept beside the ones that can go, and come after them."""
+    return sorted(((p, why) for p in pets if not (why := reason(p)) or why.startswith("too tired")), key=lambda row: bool(row[1]))
+
+
+def left_out(page, rows, reason, young="Only adult fish can enter. Keep feeding!"):
+    """A word about the fish that are not in the list, so that none seems lost."""
+    game = page.app.game
+    here = {id(p) for p, _ in rows}
+    others = [(p, reason(p)) for p in game.own if id(p) not in here]
+    if game.sandbox or not others:
+        text = "Not in the sandbox." if game.sandbox else ""
+    elif not rows and all(p.stage == "baby" or "grown" in why or "young" in why for p, why in others):
+        text = young
+    else:
+        hungry = [p.name for p, why in others if why == "feed it first"]
+        text = (f"{len(others)} more can't take part now." if rows else "None of your fish can take part now.")
+        if hungry:
+            text += f" Feed first: {', '.join(hungry[:4])}" + (f" and {len(hungry) - 4} more." if len(hungry) > 4 else ".")
+    if text:
+        label(page.body, text, fg=SOFT, font=SMALL, anchor="w", justify="left", wraplength=430).pack(fill="x", pady=(6, 8))
+
+
 def entrant(page, pet, why, now, verb, enter, stats=contest.STATS):
     """One of your fish, that can be sent in unless there is a reason why not."""
     game = page.app.game
@@ -146,8 +169,9 @@ class Training:
 
     def refresh(self):
         game, now = self.app.game, time.time()
-        pets = [p for p in game.tank if p.stage != "baby"]
-        away = not pets and any(p.stage != "baby" for p in game.own)
+        reason = lambda p: contest.why_not_train(game, p, now)
+        grown = [p for p in game.own if p.stage != "baby"]
+        away = grown and not any(p.shown for p in grown)
         busy = self.app.training()
         if not busy:                             # not before you have seen it
             self.news.config(text=self.app.trained)
@@ -155,18 +179,18 @@ class Training:
         self.wall.config(text=f"Your wallpaper and decorations: {'. '.join(helping)}." if helping else "")
         state = busy, away, tuple(game.snacks.items()), tuple((id(p), p.name, tuple(p.stats.values()), "seagrape" in p.buffs, stamina_text(game, p, now), form_text(game, p, now),
                              contest.why_not_train(game, p, now), p.elder,
-                             tuple(game.coins >= contest.train_price(game, p, s) for s in contest.STATS)) for p in pets)
+                             tuple(game.coins >= contest.train_price(game, p, s) for s in contest.STATS)) for p in game.own)
         if state == self.shown:
             return
         self.shown = state
         clear(self.body)
-        if not pets:
-            label(self.body, "None of your grown fish are in the tank right now." if away else "No fish old enough to train yet.", pady=20).pack()
         if busy:                                 # the numbers would give away how it ends
             label(self.body, "A session is on...", pady=30).pack()
             return
-        for pet in pets:
-            why = contest.why_not_train(game, pet, now)
+        rows = fit_to_go(grown, reason)
+        if away:
+            label(self.body, "None of your grown fish are in the tank right now.", pady=20).pack()
+        for pet, why in rows:
             box = card(self.body)
             top = tk.Frame(box, bg=CARD)
             top.pack(fill="x")
@@ -190,6 +214,8 @@ class Training:
                        lambda p=pet, s=stat: self.train(p, s),
                        not why and not full and game.coins >= price).grid(row=n // 2, column=n % 2, sticky="ew", padx=(0, 4), pady=(0, 4))
             snack_row(self.app, box, pet, now, self.refresh)
+        if not away:
+            left_out(self, rows, reason, "No fish old enough to train yet.")
 
     def train(self, pet, stat):
         self.app.train(pet, stat)
@@ -244,10 +270,11 @@ class Tournament:
             prize_line(self.about, place, game.prize(coins))
         self.menu.heading(self.body, "Who will you send in?")
         adults = sorted((p for p in game.own if p.stage == "adult"), key=lambda p: -sum(contest.fit(p).values()))
-        if not adults:
-            label(self.body, "Only adult fish can enter. Keep feeding!", pady=20).pack()
-        for pet in adults:
-            entrant(self, pet, contest.why_not_enter(game, pet, self.level, now), now, "Enter", lambda p=pet: self.enter(p))
+        reason = lambda p: contest.why_not_enter(game, p, self.level, now)
+        rows = fit_to_go(adults, reason)
+        for pet, why in rows:
+            entrant(self, pet, why, now, "Enter", lambda p=pet: self.enter(p))
+        left_out(self, rows, reason)
 
     def pick(self, level):
         self.level = level
@@ -342,10 +369,11 @@ class Races:
         self.menu.heading(self.body, "Who will you send in?")
         adults = sorted((p for p in game.own if p.stage == "adult"),
                         key=lambda p: -sum(contest.fit(p)[s] * w for s, w in weights.items()))
-        if not adults:
-            label(self.body, "Only adult fish can enter. Keep feeding!", pady=20).pack()
-        for pet in adults:
-            entrant(self, pet, races.why_not_race(game, pet, self.level, now), now, "Race", lambda p=pet: self.enter(p), tuple(weights))
+        reason = lambda p: races.why_not_race(game, p, self.level, now)
+        rows = fit_to_go(adults, reason)
+        for pet, why in rows:
+            entrant(self, pet, why, now, "Race", lambda p=pet: self.enter(p), tuple(weights))
+        left_out(self, rows, reason)
 
     def pick(self, level):
         self.level = level
